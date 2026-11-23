@@ -385,3 +385,18 @@
 [submodule "packages/adapters/event-store-database"]
 	path = packages/adapters/event-store-database
 	url = http://localhost:3400/cheteck/mosaix-adapter-event-store-database.git
+[submodule "packages/setup-contracts"]
+	path = packages/setup-contracts
+	url = http://localhost:3400/mosaix/mosaix-setup-contracts.git
+[submodule "packages/setup-core"]
+	path = packages/setup-core
+	url = http://localhost:3400/mosaix/mosaix-setup-core.git
+[submodule "packages/setup-engine"]
+	path = packages/setup-engine
+	url = http://localhost:3400/mosaix/mosaix-setup-engine.git
+[submodule "packages/scaffolding"]
+	path = packages/scaffolding
+	url = http://localhost:3400/mosaix/mosaix-scaffolding.git
+[submodule "packages/create-mosaix-platform"]
+	path = packages/create-mosaix-platform
+	url = http://localhost:3400/mosaix/mosaix-create-mosaix-platform.git
