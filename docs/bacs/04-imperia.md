@@ -1,7 +1,7 @@
 # BAC Imperia — Gouvernance, Contrôle & Supervision
 
 ## 1. Vue d'ensemble
-Le BAC **Imperia** (`@apps/imperia`) est le centre de gouvernance, de supervision du Control Plane, de gestion des Dead Letter Queues (DLQ), des circuit breakers, de la gestion des plugins (style PrestaShop) et du moteur de migration de schémas de base de données.
+Le BAC **Imperia** (`@ijideals/imperia`) est le centre de gouvernance, de supervision du Control Plane, de gestion des Dead Letter Queues (DLQ), des circuit breakers, de la gestion des plugins (style PrestaShop) et du moteur de migration de schémas de base de données.
 
 ## 2. Architecture & Services
 - **`ImperiaGovernanceService`** : Supervision de la topologie du cluster MosaiX, calcul des scores de conformité des BACs.

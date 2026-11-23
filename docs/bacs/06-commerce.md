@@ -1,7 +1,7 @@
 # BAC Commerce — Offres Agnostiques, Enchères & Tunnel de Vente
 
 ## 1. Vue d'ensemble
-Le BAC **Commerce** (`@apps/commerce`) gère la vente de biens et services de manière totalement agnostique pour toute entité vendeuse (`SellerEntityRef` : Space, Tenant, User, Collective) via des offres (`CommerceOffer`), l'allocation de stock, les tunnels de paiement avec webhooks HMAC sécurisés (`Stripe/Adyen`), et un système d'enchères en temps réel avec traçabilité Merkle/SHA256.
+Le BAC **Commerce** (`@ijideals/commerce`) gère la vente de biens et services de manière totalement agnostique pour toute entité vendeuse (`SellerEntityRef` : Space, Tenant, User, Collective) via des offres (`CommerceOffer`), l'allocation de stock, les tunnels de paiement avec webhooks HMAC sécurisés (`Stripe/Adyen`), et un système d'enchères en temps réel avec traçabilité Merkle/SHA256.
 
 ## 2. Architecture & Services
 - **`CommerceOfferService`** : Gestion et publication des offres commerciales liées aux `portfolio_vendables`.
@@ -24,7 +24,7 @@ Le BAC **Commerce** (`@apps/commerce`) gère la vente de biens et services de ma
 
 ## 6. Frontières normatives (cf. `apps/commerce/responsibilities.md`, `apps/portfolio/responsibilities.md`)
 - `portfolio` définit le vendable (PIM) ; `commerce` définit l'offre et orchestre sa vente. Aucun prix, stock, promotion ou inventaire dans `portfolio`.
-- `stock_allocation` est une **référence d'allocation commerciale**, pas une propriété du vendable ; le stock physique est isolé derrière `InventoryPort` (extraction future vers `@apps/inventory` si la complexité l'exige).
+- `stock_allocation` est une **référence d'allocation commerciale**, pas une propriété du vendable ; le stock physique est isolé derrière `InventoryPort` (extraction future vers `@ijideals/inventory` si la complexité l'exige).
 - Un Space peut vendre un vendable sans en devenir propriétaire : il devient vendeur/contexte de distribution (`sellerId`/`spaceId` par ID, sans jointure).
 - Paiement et facturation sont en extraction future (`BOUND-02` Payments, `BOUND-03` Billing) : en attendant, `PaymentPort` + adapters isolés, aucune nouvelle logique financière dans Commerce.
 - Disponibilité ≠ toujours stock : `Inventory` tranche pour le stocké, `Booking` pour le réservable.

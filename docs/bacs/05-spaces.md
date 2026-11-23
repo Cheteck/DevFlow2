@@ -1,7 +1,7 @@
 # BAC Spaces — Espaces Organisationnels & Domaines
 
 ## 1. Vue d'ensemble
-Le BAC **Spaces** (`@apps/spaces`) gère la création et la configuration des espaces de travail cloisonnés (organisations, boutiques, équipes), les rôles des membres au sein d'un espace (`SpaceRolePolicyEngine`), et la liaison des domaines personnalisés avec SSL / HSTS.
+Le BAC **Spaces** (`@ijideals/spaces`) gère la création et la configuration des espaces de travail cloisonnés (organisations, boutiques, équipes), les rôles des membres au sein d'un espace (`SpaceRolePolicyEngine`), et la liaison des domaines personnalisés avec SSL / HSTS.
 
 ## 2. Architecture & Services
 - **`SpacesService`** : Cycle de vie des spaces, équipes et rôles locaux (`SpaceRolePolicyEngine`), demandes d'adhésion, capabilities activées, contexte acting-as-space + audit, business-registry (vérification d'entité uniquement). Les abonnements sont gérés par Subscription (le Space n'est que souscripteur/bénéficiaire par référence), les offres par Commerce, les réservations par Booking.

@@ -1,7 +1,7 @@
 # BAC Beam — Messagerie Instantanée Sécurisée & E2E Crypto
 
 ## 1. Vue d'ensemble
-Le BAC **Beam** (`@apps/beam`) fournit une suite de messagerie instantanée en temps réel avec gestion des conversations privées et de groupe, réponses en fil (`threads`), réactions aux messages, pièces jointes et chiffrement de bout en bout (E2E Crypto ECDH/AES-GCM).
+Le BAC **Beam** (`@ijideals/beam`) fournit une suite de messagerie instantanée en temps réel avec gestion des conversations privées et de groupe, réponses en fil (`threads`), réactions aux messages, pièces jointes et chiffrement de bout en bout (E2E Crypto ECDH/AES-GCM).
 
 ## 2. Architecture & Services
 - **`BeamMessagingService`** : Gestion des conversations, dispatching des messages instantanés et chiffrement des charges utiles.

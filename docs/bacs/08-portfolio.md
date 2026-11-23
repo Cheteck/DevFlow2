@@ -1,7 +1,7 @@
 # BAC Portfolio — PIM, Catalogue, Caractéristiques CS-Cart & Propositions
 
 ## 1. Vue d'ensemble
-Le BAC **Portfolio** (`@apps/portfolio`) est le système PIM (Product Information Management) de la plateforme. Il gère le catalogue canonique des vendables (`Vendable`), les caractéristiques techniques extensibles inspirées de **CS-Cart** (groupes, types de caractéristiques `S/E/T/N/D/C`, filtrage à facettes), la matrice de variantes, et le **workflow de proposition par les Spaces (PRD-0010)**.
+Le BAC **Portfolio** (`@ijideals/portfolio`) est le système PIM (Product Information Management) de la plateforme. Il gère le catalogue canonique des vendables (`Vendable`), les caractéristiques techniques extensibles inspirées de **CS-Cart** (groupes, types de caractéristiques `S/E/T/N/D/C`, filtrage à facettes), la matrice de variantes, et le **workflow de proposition par les Spaces (PRD-0010)**.
 
 ## 2. Architecture & Services
 - **`PortfolioService`** : Gestion du PIM, recherche multicritères, validation des règles d'invariants et score de complétude (`quality.completeness`).

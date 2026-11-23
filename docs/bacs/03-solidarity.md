@@ -1,7 +1,7 @@
 # BAC Solidarity — Coordination Humanitaire & Logistique
 
 ## 1. Vue d'ensemble
-Le BAC **Solidarity** (`@apps/solidarity`) gère la coordination de crise, la logistique humanitaire, le suivi des missions de terrain, la gestion des hubs d'approvisionnement et la répartition des allocations.
+Le BAC **Solidarity** (`@ijideals/solidarity`) gère la coordination de crise, la logistique humanitaire, le suivi des missions de terrain, la gestion des hubs d'approvisionnement et la répartition des allocations.
 
 ## 2. Architecture & Services
 - **`SolidarityCoordinationService`** : Pilotage des incidents, missions d'intervention, inventaire des ressources et traçabilité Merkle audit trail.

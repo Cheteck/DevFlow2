@@ -1,7 +1,7 @@
 # BAC Subscription — Abonnements récurrents, Metering & Entitlements
 
 ## 1. Vue d'ensemble
-Le BAC **Subscription** (`@apps/subscription`) est le bounded context des engagements récurrents : plans, souscriptions, périodes/renouvellements, prorata, metering et entitlements. Il **calcule les montants dus mais ne facture pas et n'encaisse pas** : Billing produit les documents financiers, Payments encaisse (cf. `apps/subscription/responsibilities.md`). MRR/ARR sont des projections analytics, pas un état transactionnel ; les coupons génériques appartiennent à Commerce.
+Le BAC **Subscription** (`@ijideals/subscription`) est le bounded context des engagements récurrents : plans, souscriptions, périodes/renouvellements, prorata, metering et entitlements. Il **calcule les montants dus mais ne facture pas et n'encaisse pas** : Billing produit les documents financiers, Payments encaisse (cf. `apps/subscription/responsibilities.md`). MRR/ARR sont des projections analytics, pas un état transactionnel ; les coupons génériques appartiennent à Commerce.
 
 ## 2. Architecture & Services
 - **`SubscriptionService`** : Gestion des plans, souscriptions actives, prorata et calcul des montants dus (inputs pour Billing).

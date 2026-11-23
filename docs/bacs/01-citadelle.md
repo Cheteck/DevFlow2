@@ -1,7 +1,7 @@
 # BAC Citadelle — Identité, Sécurité & RBAC
 
 ## 1. Vue d'ensemble
-Le BAC **Citadelle** (`@apps/citadelle`) gère l'authentification des utilisateurs, la gestion des identités, le hachage des mots de passe (Bcrypt / Argon2), la politique de verrouillage après échecs répétés, et le respect du RGPD (Droit à l'oubli / Anonymisation).
+Le BAC **Citadelle** (`@ijideals/citadelle`) gère l'authentification des utilisateurs, la gestion des identités, le hachage des mots de passe (Bcrypt / Argon2), la politique de verrouillage après échecs répétés, et le respect du RGPD (Droit à l'oubli / Anonymisation).
 
 ## 2. Architecture & Services
 - **`AuthService`** : Inscription, connexion, validation de session et génération de tokens JWT.

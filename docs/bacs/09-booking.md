@@ -1,7 +1,7 @@
 # BAC Booking — Réservations, Ressources & iCal
 
 ## 1. Vue d'ensemble
-Le BAC **Booking** (`@apps/booking`) est la source de vérité de la disponibilité temporelle : ressources réservables, calendriers, slots, allocations, réservations, waitlists FIFO et **planification** des rappels (T-24/T-1 — l'envoi relève de Notifications, cf. `apps/booking/responsibilities.md`). Synchronisation iCalendar (RFC 5545) via `CalendarSyncPort`. Aucun prix, stock, commande, paiement ou envoi de notification dans Booking.
+Le BAC **Booking** (`@ijideals/booking`) est la source de vérité de la disponibilité temporelle : ressources réservables, calendriers, slots, allocations, réservations, waitlists FIFO et **planification** des rappels (T-24/T-1 — l'envoi relève de Notifications, cf. `apps/booking/responsibilities.md`). Synchronisation iCalendar (RFC 5545) via `CalendarSyncPort`. Aucun prix, stock, commande, paiement ou envoi de notification dans Booking.
 
 ## 2. Architecture & Services
 - **`BookingService`** : Planification des réservations, gestion des créneaux et des ressources disponibles.

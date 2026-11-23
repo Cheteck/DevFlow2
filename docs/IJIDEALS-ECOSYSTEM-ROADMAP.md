@@ -473,27 +473,31 @@ Ces éléments sont des repères de design issus des travaux antérieurs, pas un
 
 ## 8. Socle technique et décisions de plateforme
 
-### 8.1 Stack actuelle de référence
+### 8.1 Socle technique de référence : MosaiX
 
-- **IJIDeals :** full-stack Next.js.
-- **Frontend :** Next.js App Router, avec architecture modulaire et MFE selon les besoins.
-- **UI :** React, Tailwind CSS et composants adaptés à l'expérience.
-- **État / données :** Zustand et TanStack Query ont été utilisés ou envisagés dans la documentation historique.
-- **Validation :** Zod.
-- **Temps réel :** WebSockets selon les besoins.
-- **Backend métier et runtime :** MosaiX, selon ses contrats et ses capacités.
-- **Données :** infrastructure abstraite via les ports et adapters MosaiX ; les choix concrets doivent être documentés par environnement.
+- **Fondation d'IJIDeals :** le framework MosaiX. IJIDeals est conçu et développé sur cette base ; MosaiX fournit progressivement les fondations techniques communes nécessaires à l'écosystème.
+- **État de MosaiX :** framework en cours de développement et de consolidation. Ses contrats, SDK, runtime, BAC, capacités, ports et adapters doivent être considérés selon leur niveau réel de maturité ; leur présence dans l'architecture cible ne signifie pas qu'ils sont tous stabilisés ou disponibles en production.
+- **Architecture applicative :** les applications IJIDeals doivent réutiliser les fondations et contrats MosaiX plutôt que reconstruire indépendamment leurs mécanismes transversaux.
+- **Interfaces clientes :** les technologies frontend, web, desktop ou mobile sont des choix d'implémentation des clients. Elles ne constituent pas la fondation architecturale de l'écosystème.
+- **Données et infrastructure :** les applications s'appuient sur les abstractions, ports et adapters définis par MosaiX, dans la limite de leur implémentation et de leur maturité effectives.
+- **Temps réel, validation et gestion d'état :** les technologies et bibliothèques concrètes doivent être documentées dans les décisions techniques ou les manifests concernés ; les citer ici comme stack commune serait prématuré sans décision vérifiée.
 
-**Décision à préserver :** IJIDeals n'est plus à traiter comme un projet Laravel. La référence actuelle est Next.js full-stack construit sur les fondations MosaiX.
+**Décision de référence :** IJIDeals est construit sur le framework MosaiX en cours de développement. MosaiX constitue sa fondation architecturale et technique. Les technologies de présentation et les choix d'exécution propres à chaque client ne doivent pas être confondus avec cette décision structurante.
 
-### 8.2 Frontières entre Next.js et MosaiX
+### 8.2 Relation architecturale entre IJIDeals et MosaiX
 
-Il faut définir clairement qui possède chaque responsabilité :
-- Next.js sert les surfaces web, navigation, rendu et interactions frontend.
-- MosaiX fournit les contrats, domaines, règles métier, ports, adapters et runtime selon le modèle d'intégration retenu.
-- Les appels backend doivent passer par des frontières explicites et autorisées.
-- Les règles métier critiques ne doivent pas exister uniquement dans les Server Actions ou dans le navigateur.
-- Les applications desktop peuvent consommer les mêmes contrats de domaine sans dupliquer les règles.
+MosaiX n'est pas un backend ajouté à une application construite indépendamment. MosaiX est le framework sur lequel l'écosystème IJIDeals est construit.
+
+Les responsabilités doivent être organisées ainsi :
+- **MosaiX** définit et fournit progressivement les fondations communes : contrats, SDK, runtime, cycle de vie des BAC, capacités, politiques, ports, adapters et mécanismes d'intégration.
+- **Les BAC IJIDeals** portent les domaines métier, leurs invariants, leurs données et leurs contrats, en s'appuyant sur les mécanismes MosaiX disponibles.
+- **Les applications IJIDeals** composent les BAC, capacités et interfaces nécessaires à leurs parcours ; elles ne doivent pas réimplémenter les fondations déjà prises en charge par MosaiX.
+- **Les clients web, desktop et mobiles** présentent les expériences et consomment les contrats autorisés. Leur framework frontend ou leur technologie d'exécution ne définit pas à lui seul l'architecture métier de l'écosystème.
+- **Les échanges entre clients et domaines** doivent respecter les contrats et frontières d'accès définis par l'architecture MosaiX.
+- **Les règles métier critiques et les autorisations** doivent être garanties par les domaines et mécanismes backend appropriés, et non dépendre uniquement du navigateur ou d'un framework de présentation.
+- **La maturité doit rester explicite :** une capacité prévue dans l'architecture cible ne peut être considérée comme opérationnelle qu'après implémentation et validation.
+
+Les décisions relatives aux frameworks frontend, aux runtimes de déploiement et aux bibliothèques clientes doivent être documentées séparément lorsqu'elles sont effectivement prises. Elles ne doivent pas être présentées comme des décisions fondatrices d'IJIDeals sans validation explicite.
 
 ### 8.3 Sécurité et autorisations
 
@@ -578,7 +582,7 @@ Plateforme de développement et d'exécution envisagée, comparable dans son amb
 - projets et dépôts ;
 - build, preview et déploiement ;
 - services managés ;
-- exécution d'applications Next.js et d'applications MosaiX ;
+- exécution d'applications et de composants construits sur les fondations MosaiX ;
 - registre et déploiement de BAC.
 
 ### IJI Data
@@ -620,7 +624,7 @@ Chantiers :
 - distinguer BAC, application, MFE, client desktop et service transverse ;
 - établir une carte de propriété des données ;
 - établir la matrice des dépendances ;
-- conserver la décision Next.js full-stack ;
+- confirmer et préserver MosaiX comme fondation architecturale et technique d'IJIDeals ;
 - confirmer le modèle Space comme vendeur et acteur collectif ;
 - classer les idées historiques en confirmé, exploratoire, reporté ou abandonné.
 

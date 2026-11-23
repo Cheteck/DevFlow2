@@ -1,7 +1,7 @@
 # BAC Solara — Réseau Social Décentralisé & Flux
 
 ## 1. Vue d'ensemble
-Le BAC **Solara** (`@apps/solara`) fournit le moteur de réseau social de la plateforme MosaiX : publications polymorphes (Articles, Sondages, Vitrines produits), commentaires, relations d'abonnements inter-acteurs (`followers`), et pipeline de modération de contenu.
+Le BAC **Solara** (`@ijideals/solara`) fournit le moteur de réseau social de la plateforme MosaiX : publications polymorphes (Articles, Sondages, Vitrines produits), commentaires, relations d'abonnements inter-acteurs (`followers`), et pipeline de modération de contenu.
 
 ## 2. Architecture & Services
 - **`SolaraSocialService`** : Gestion des posts, types de publications extensibles via `PublicationTypeRegistry`, et modération.
