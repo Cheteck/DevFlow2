@@ -134,15 +134,17 @@ async function main() {
     // 3. Ensure registry
     await ensureRegistryRunning();
 
-    // 4. Build the submodule (in its own directory)
-    log('🔨 Building submodule...');
-    let res = runCmd('pnpm', ['install', '--frozen-lockfile'], { cwd: SUBMODULE_ABS });
+    // 4. Full workspace install & build (required for dependent packages)
+    // The publish-mosaix.mjs script expects build output in .mosaix/build & .mosaix/publish at workspace root
+    log('📦 Installing workspace dependencies...');
+    let res = runCmd('pnpm', ['install', '--frozen-lockfile'], { cwd: WORKSPACE });
     if (res.code !== 0) throw new Error(`pnpm install failed: ${res.stderr}`);
-    ok('Dependencies installed');
+    ok('Workspace dependencies installed');
 
-    res = runCmd('pnpm', ['build'], { cwd: SUBMODULE_ABS });
+    log('🔨 Building full workspace (topological order)...');
+    res = runCmd('pnpm', ['build'], { cwd: WORKSPACE });
     if (res.code !== 0) throw new Error(`pnpm build failed: ${res.stderr}`);
-    ok('Build completed');
+    ok('Full workspace build completed');
 
     // 5. Create tag in submodule repo
     log(`📝 Creating tag ${tag} in submodule...`);

@@ -22,7 +22,7 @@ import * as fs from "node:fs";
 import type { MCPToolRegistry } from "@mosaix/mcp";
 import type { PortfolioBACClient } from "@mosaix/mcp";
 // VendableRepository is loaded dynamically at runtime via workspace loader;
-// the @apps/portfolio path alias is not configured in tsconfig.
+// the @ijideals/portfolio path alias is not configured in tsconfig.
 // Structural interface mirroring VendableRepository (domain port).
 type VendableRepository = {
   save(v: unknown): Promise<void> | void;
@@ -64,7 +64,7 @@ async function loadWorkspaceModules(): Promise<{
 }> {
   const candidates = [
     ["@mosaix/mcp", "../packages/mcp/src/index.ts"],
-    ["@apps/portfolio", "../apps/portfolio/src/index.ts"],
+    ["@ijideals/portfolio", "../apps/portfolio/src/index.ts"],
     [
       "@mosaix/adapter-database-postgres",
       "../packages/adapters/database-postgres/src/index.ts",
@@ -79,7 +79,7 @@ async function loadWorkspaceModules(): Promise<{
     }
   }
   const mcp = loaded["@mosaix/mcp"] as Record<string, never>;
-  const portfolio = loaded["@apps/portfolio"] as Record<string, never>;
+  const portfolio = loaded["@ijideals/portfolio"] as Record<string, never>;
   const adapter = loaded["@mosaix/adapter-database-postgres"] as Record<
     string,
     never
@@ -103,11 +103,11 @@ async function loadWorkspaceModules(): Promise<{
       "createPortfolioBACClient",
       "@mosaix/mcp",
     ),
-    PortfolioService: need(portfolio, "PortfolioService", "@apps/portfolio"),
+    PortfolioService: need(portfolio, "PortfolioService", "@ijideals/portfolio"),
     PostgresVendableRepository: need(
       portfolio,
       "PostgresVendableRepository",
-      "@apps/portfolio",
+      "@ijideals/portfolio",
     ),
     createPostgresDatabasePort: need(
       adapter,
