@@ -49,7 +49,7 @@ export class DynamicBacRegistry {
   }
 
   static register(plugin: BacPluginRegistration): void {
-    const cleanId = plugin.id.replace(/^@apps\//, "");
+    const cleanId = plugin.id.replace(/^@(?:apps|ijideals)\//, "");
     this.registry.set(cleanId, plugin);
     this.registry.set(plugin.id, plugin);
 
@@ -66,7 +66,7 @@ export class DynamicBacRegistry {
   }
 
   static registerDynamicLoader(id: string, loader: DynamicModuleLoader): void {
-    const cleanId = id.replace(/^@apps\//, "");
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
     this.dynamicLoaders.set(cleanId, loader);
     this.dynamicLoaders.set(id, loader);
   }
@@ -74,7 +74,7 @@ export class DynamicBacRegistry {
   static async loadDynamicModule(
     id: string,
   ): Promise<BacPluginRegistration | undefined> {
-    const cleanId = id.replace(/^@apps\//, "");
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
     const existing = this.get(cleanId);
     if (existing && existing.contributions.length > 0) return existing;
 
@@ -100,12 +100,12 @@ export class DynamicBacRegistry {
   }
 
   static get(id: string): BacPluginRegistration | undefined {
-    const cleanId = id.replace(/^@apps\//, "");
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
     return this.registry.get(cleanId) || this.registry.get(id);
   }
 
   static has(id: string): boolean {
-    const cleanId = id.replace(/^@apps\//, "");
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
     return this.registry.has(cleanId) || this.dynamicLoaders.has(cleanId);
   }
 

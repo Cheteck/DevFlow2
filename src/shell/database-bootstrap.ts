@@ -142,7 +142,11 @@ export function initDatabase(
 export function databaseReady(): Promise<DatabaseBootstrapResult> {
   const current = initDatabase();
   if (!readyPromise) {
-    readyPromise = current.manager.ready().then(() => current);
+    readyPromise = current.manager.ready().then(() => current).catch(async (err) => {
+      // DB connection failed or is hanging — close stale cache and rethrow
+      await closeDatabase();
+      throw err;
+    });
   }
   return readyPromise;
 }

@@ -11,16 +11,19 @@ import type {
   PlatformSettings,
 } from "@mosaix/contracts";
 import { escapeHtml } from "@mosaix/support";
-import { apps, renderBacIcon } from "../discovery.js";
-import { DynamicBacRegistry } from "../dynamic-bac-registry.js";
+import { renderBacIcon } from "../discovery.js";
 
 export class BacOrchestrator {
   private descriptors = new Map<string, BacDescriptor>();
   private dynamicLoaders = new Map<string, () => Promise<BacDescriptor>>();
 
   constructor() {
-    // Les loaders dynamiques (vraies vues BAC) sont enregistrés d'abord pour que
-    // registerDiscoveredWorkspaceApps() ne les masque pas avec un placeholder.
+    // registerBuiltinDynamicLoaders() est désormais un no-op : le Shell ne
+    // charge plus de BAC en dur (OCP). Chaque BAC enregistre son propre
+    // loader via registerBacLoader() depuis le composition root du projet.
+    // registerDiscoveredWorkspaceApps() est conservé pour la rétrocompatibilité
+    // mais ne découvre plus d'apps : le Shell ne fait pas de découverte de
+    // manifests (responsabilité du Runtime via ApplicationDiscovery).
     this.registerBuiltinDynamicLoaders();
     this.registerDiscoveredWorkspaceApps();
   }
@@ -35,7 +38,7 @@ export class BacOrchestrator {
    * resolved before the wiring can never freeze the stale (unwired) version.
    */
   registerDynamicLoader(id: string, loader: () => Promise<BacDescriptor>): void {
-    const cleanId = id.replace(/^@apps\//, "");
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
     this.dynamicLoaders.set(cleanId, loader);
     this.dynamicLoaders.set(id, loader);
     // Evict a possibly cached fallback so the next loadDescriptor() resolves
@@ -44,74 +47,35 @@ export class BacOrchestrator {
     this.descriptors.delete(id);
   }
 
+  /**
+   * @deprecated Ne plus charger de BAC en dur dans le Shell. Chaque BAC
+   * doit enregistrer son propre loader via registerBacLoader() depuis son
+   * point d'entrée projet (composition root). Le Shell autonome ne contient
+   * aucun BAC codé en dur.
+   */
   private registerBuiltinDynamicLoaders(): void {
-    // Solara dynamic descriptor loader
-    this.registerDynamicLoader("solara", async () => {
-      const { createSolaraDescriptor } = await import("../../../apps/solara/src/presentation/solara-view.js");
-      return createSolaraDescriptor();
-    });
+    // No-op : les 11 loaders IJIDeals (solara, booking, beam, commerce,
+    // portfolio, citadelle, identity, spaces, solidarity, imperia,
+    // subscription) ont été retirés. Ils doivent être enregistrés par chaque
+    // projet via registerBacLoader(id, loader).
+  }
 
-    // Booking dynamic descriptor loader
-    this.registerDynamicLoader("booking", async () => {
-      const { createBookingDescriptor } = await import("../../../apps/booking/src/presentation/booking-view.js");
-      return createBookingDescriptor();
-    });
-
-    // Beam dynamic descriptor loader
-    this.registerDynamicLoader("beam", async () => {
-      const { createBeamDescriptor } = await import("../../../apps/beam/src/presentation/beam-view.js");
-      return createBeamDescriptor();
-    });
-
-    // Commerce dynamic descriptor loader
-    this.registerDynamicLoader("commerce", async () => {
-      const { createCommerceDescriptor } = await import("../../../apps/commerce/src/presentation/commerce-view.js");
-      return createCommerceDescriptor();
-    });
-
-    // Portfolio dynamic descriptor loader
-    this.registerDynamicLoader("portfolio", async () => {
-      const { createPortfolioDescriptor } = await import("../../../apps/portfolio/src/presentation/portfolio-view.js");
-      return createPortfolioDescriptor();
-    });
-
-    // Citadelle (Identity) dynamic descriptor loader
-    this.registerDynamicLoader("citadelle", async () => {
-      const { createCitadelleDescriptor } = await import("../../../apps/citadelle/src/presentation/citadelle-view.js");
-      return createCitadelleDescriptor();
-    });
-    this.registerDynamicLoader("identity", async () => {
-      const { createCitadelleDescriptor } = await import("../../../apps/citadelle/src/presentation/citadelle-view.js");
-      return createCitadelleDescriptor();
-    });
-
-    // Spaces dynamic descriptor loader
-    this.registerDynamicLoader("spaces", async () => {
-      const { createSpacesDescriptor } = await import("../../../apps/spaces/src/presentation/spaces-view.js");
-      return createSpacesDescriptor();
-    });
-
-    // Solidarity dynamic descriptor loader
-    this.registerDynamicLoader("solidarity", async () => {
-      const { createSolidarityDescriptor } = await import("../../../apps/solidarity/src/presentation/solidarity-view.js");
-      return createSolidarityDescriptor();
-    });
-
-    // Imperia dynamic descriptor loader
-    this.registerDynamicLoader("imperia", async () => {
-      const { createImperiaDescriptor } = await import("../../../apps/imperia/src/presentation/imperia-view.js");
-      return createImperiaDescriptor();
-    });
-
-    // Subscription dynamic descriptor loader
-    this.registerDynamicLoader("subscription", async () => {
-      const { createSubscriptionDescriptor } = await import("../../../apps/subscription/src/presentation/subscription-view.js");
-      return createSubscriptionDescriptor();
-    });
+  /**
+   * Enregistre un loader de descripteur BAC de manière externe (OCP).
+   * Appelé par le composition root du projet, jamais par le Shell lui-même.
+   *
+   * Exemple pour un projet ERP :
+   *   orchestrator.registerBacLoader("invoice", async () => {
+   *     const { createInvoiceDescriptor } = await import("../apps/invoice/src/invoice-view.js");
+   *     return createInvoiceDescriptor();
+   *   });
+   */
+  registerBacLoader(id: string, loader: () => Promise<BacDescriptor>): void {
+    this.registerDynamicLoader(id, loader);
   }
 
   async loadDescriptor(id: string): Promise<BacDescriptor | undefined> {
-    const cleanId = id.replace(/^@apps\//, "");
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
     if (this.descriptors.has(cleanId)) {
       return this.descriptors.get(cleanId);
     }
@@ -131,7 +95,7 @@ export class BacOrchestrator {
    * Registers a BAC descriptor into the orchestrator
    */
   register(descriptor: BacDescriptor): void {
-    const cleanId = descriptor.id.replace(/^@apps\//, "");
+    const cleanId = descriptor.id.replace(/^@(?:apps|ijideals)\//, "");
     this.descriptors.set(cleanId, descriptor);
     this.descriptors.set(descriptor.id, descriptor);
   }
@@ -140,7 +104,7 @@ export class BacOrchestrator {
    * Retrieves a registered descriptor by clean or full ID
    */
   getDescriptor(bacId: string): BacDescriptor | undefined {
-    const cleanId = bacId.replace(/^@apps\//, "");
+    const cleanId = bacId.replace(/^@(?:apps|ijideals)\//, "");
     return this.descriptors.get(cleanId) || this.descriptors.get(bacId);
   }
 
@@ -150,7 +114,7 @@ export class BacOrchestrator {
   listDescriptors(): BacDescriptor[] {
     const unique = new Map<string, BacDescriptor>();
     for (const [key, desc] of this.descriptors.entries()) {
-      if (!key.startsWith("@apps/")) {
+      if (!key.startsWith("@ijideals/") && !key.startsWith("@apps/")) {
         unique.set(desc.id, desc);
       }
     }
@@ -169,7 +133,7 @@ export class BacOrchestrator {
     userAllowedBacs: string[]
   ): Promise<{ descriptor: BacDescriptor; isFallback: boolean } | null> {
     const targetId = settings.defaultBacId || "solara";
-    const cleanTargetId = targetId.replace(/^@apps\//, "");
+    const cleanTargetId = targetId.replace(/^@(?:apps|ijideals)\//, "");
 
     // 1. Check if user is allowed to access target BAC
     const isTargetAllowed =
@@ -187,7 +151,7 @@ export class BacOrchestrator {
     // 2. Target BAC not available or unauthorized -> attempt configured fallback
     if (settings.fallbackBacId) {
       const fallbackId = settings.fallbackBacId;
-      const cleanFallbackId = fallbackId.replace(/^@apps\//, "");
+      const cleanFallbackId = fallbackId.replace(/^@(?:apps|ijideals)\//, "");
       const isFallbackAllowed =
         userAllowedBacs.includes("*") ||
         userAllowedBacs.includes(fallbackId) ||
@@ -270,61 +234,14 @@ export class BacOrchestrator {
   }
 
   /**
-   * Adapts existing discovered workspace apps into the new BacDescriptor contract
+   * @deprecated Le Shell ne découvre plus d'apps : c'est la responsabilité du
+   * Runtime (ApplicationDiscovery). Cette méthode est conservée pour la
+   * rétrocompatibilité mais est désormais un no-op. Les descripteurs BAC
+   * doivent être enregistrés via registerBacLoader() depuis le composition
+   * root du projet.
    */
   private registerDiscoveredWorkspaceApps(): void {
-    for (const app of apps) {
-      const cleanId = app.id.replace(/^@apps\//, "");
-      // Pas de placeholder si une vraie vue BAC existe via un loader dynamique
-      // — le loader sera résolu à la demande par loadDescriptor().
-      if (this.dynamicLoaders.has(cleanId) || this.dynamicLoaders.has(app.id)) {
-        continue;
-      }
-      const descriptor: BacDescriptor = {
-        id: app.id,
-        name: app.name,
-        version: "1.0.0",
-        routePrefix: app.route,
-        icon: app.icon,
-        isEnabled: true,
-        isAvailable: async () => true,
-        render: async (context: BacExecutionContext) => {
-          // Check if dynamic page views or custom views are registered
-          const bacInfo = DynamicBacRegistry.get(cleanId);
-          if (bacInfo && bacInfo.pageViews && bacInfo.pageViews.length > 0) {
-            const firstView = bacInfo.pageViews[0][1];
-            if (firstView && typeof (firstView as { render?: () => string }).render === "function") {
-              return {
-                contentHtml: (firstView as { render: () => string }).render(),
-                pageTitle: app.name,
-              };
-            }
-          }
-
-          // If app has its own render function (from discovery.ts)
-          if (typeof app.renderView === "function") {
-            const rendered = app.renderView(context.request.path);
-            return {
-              contentHtml: rendered,
-              pageTitle: app.name,
-            };
-          }
-
-          return {
-            contentHtml: `
-              <div class="p-8 text-center space-y-3">
-                <span class="text-4xl">${renderBacIcon(app.icon)}</span>
-                <h2 class="text-xl font-bold text-on-surface">${escapeHtml(app.name)}</h2>
-                <p class="text-sm text-on-surface-variant">${escapeHtml(app.description)}</p>
-              </div>
-            `,
-            pageTitle: app.name,
-          };
-        },
-      };
-
-      this.register(descriptor);
-    }
+    // No-op : pas de découverte d'apps dans le Shell autonome.
   }
 }
 

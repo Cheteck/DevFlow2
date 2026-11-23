@@ -11,10 +11,19 @@ export interface UserProfile {
   roleLabel: string;
   badgeClass: string;
   avatar: string;
+  /** Identity email when the profile is resolved from a real session. */
+  email?: string;
   allowedBacs: string[]; // BAC IDs visible in Primary Sidebar
   permissions: string[]; // Specific permission strings
 }
 
+/**
+ * @deprecated Données de démonstration IJIDeals en dur. Le Shell autonome
+ * ne doit contenir aucun profil, rôle ou allowedBacs codé en dur.
+ * Remplacer par ShellUserViewModel (config/view-models.ts) résolu depuis
+ * la configuration déclarative et le Runtime. Conservé pour la
+ * rétrocompatibilité pendant la migration progressive.
+ */
 export const USER_PROFILES: Record<string, UserProfile> = {
   member: {
     id: "user-1",
@@ -97,6 +106,7 @@ export const USER_PROFILES: Record<string, UserProfile> = {
       "portfolio",
       "booking",
       "subscription",
+      "developer-portal",
     ],
     permissions: [
       "identity:view:profile",
@@ -292,7 +302,11 @@ export function getActiveUserProfile(
 export { isDemoMode };
 
 /**
- * SHELL-PERM-01: Canonical catalog of BAC IDs and permissions across all 11 MosaiX BACs.
+ * @deprecated Catalogue de BAC IJIDeals en dur. Le Shell autonome ne doit
+ * contenir aucun BAC codé en dur : les BAC sont déclarés via la
+ * configuration déclarative (ShellConfiguration.bacContributions) et
+ * découverts par le Runtime (ApplicationDiscovery). Conservé pour la
+ * rétrocompatibilité des tests existants.
  */
 /* AUDIT-RESET a055b8e (2026-10-13) — TRAVAIL DE SESSION NON RETROUVÉ, ÉTAT COHÉRENT.
  * La session annonçait le remplacement de 'identity' par 'citadelle' dans CANONICAL_BAC_IDS (5 occurrences
@@ -308,6 +322,7 @@ export const CANONICAL_BAC_IDS = [
   "imperia",
   "spaces",
   "commerce",
+  "developer-portal",
   "portfolio",
   "booking",
   "beam",

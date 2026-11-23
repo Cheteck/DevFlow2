@@ -114,6 +114,13 @@ export const DEFAULT_PLATFORM_FLAGS: Record<
     variationType: "boolean",
     rolesAllowlist: ["admin", "platform-governor"],
   },
+  "apps.developer-portal.enabled": {
+    value: true,
+    description:
+      "Active le Portail Développeur Universel (Catalogue, Docs, Workspace, Tools, Publishing, Governance).",
+    category: "apps",
+    variationType: "boolean",
+  },
 
   // Functional Sub-features
   "beam.messaging.group_chats": {

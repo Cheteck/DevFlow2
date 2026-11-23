@@ -1,28 +1,28 @@
 /**
- * @shell — Phase-0 BAC migration aggregation (transverse wiring, PRD-0006 R7).
+ * @shell ÔÇö Phase-0 BAC migration aggregation (transverse wiring, PRD-0006 R7).
  *
  * The shell `MigrationRegistry` is the single aggregation point for every
- * migration provider (PRD-0006 §"le Registry est un agrégateur de providers").
+ * migration provider (PRD-0006 ┬º"le Registry est un agr├®gateur de providers").
  * This module plugs the 10 BAC providers into that registry without touching
- * BAC SQL content — each wave afterwards owns its schema (backlog
+ * BAC SQL content ÔÇö each wave afterwards owns its schema (backlog
  * DB-BAC-OWNERSHIP).
  *
  * Phase-07 adaptations:
  *
- * 1. TypeScript native migrations only — the engine no longer accepts the
+ * 1. TypeScript native migrations only ÔÇö the engine no longer accepts the
  *    SQL legacy mode (`content`/`down` strings). Every BAC provider now
  *    declares `up(context)` / `downMigration(context)`; the engine compiles
  *    the blueprints and the Runner executes the compiled statements.
- * 2. Canonical ids — the engine sorts the registry with `compareMigrationIds`,
+ * 2. Canonical ids ÔÇö the engine sorts the registry with `compareMigrationIds`,
  *    which requires `owner.module.version.sequence_name` (4 dot-parts). The
  *    BAC migrations now carry that id in the module itself: the shell
  *    registers them as they are and never re-invents their metadata
  *    (`CanonicalIdProvider` / `StaticMigrationProvider` are gone).
- * 3. Checksum continuity — the migrations converted from SQL strings keep
+ * 3. Checksum continuity ÔÇö the migrations converted from SQL strings keep
  *    their historical checksum in `legacyChecksums`: the Planner accepts an
  *    already-applied migration whose ledger checksum belongs to that list,
  *    so existing databases are not rejected (`MigrationChecksumError`).
- * 4. Subscription ownership — `shell.core.v1.002` owns `user_subscriptions`
+ * 4. Subscription ownership ÔÇö `shell.core.v1.002` owns `user_subscriptions`
  *    (already applied on `mosaix_dev`) while the subscription BAC declares
  *    a divergent schema (BOOLEAN `cancel_at_period_end` against INTEGER).
  *    The exclusion is now effective by construction in the BAC itself
@@ -36,19 +36,19 @@
  *    the local SQLite boot/migrate flow (shell tables already created by
  *    `shell.core.v1.001` would collide with BAC `CREATE TABLE`s).
  *
- * Orphan migrations DELIBERATELY excluded (broken or hardening patches —
+ * Orphan migrations DELIBERATELY excluded (broken or hardening patches ÔÇö
  * each BAC wave's job, see session report):
  *
  * - `apps/commerce/.../20260922161600_normalize_commerce_orders.ts`
  * - `apps/booking/.../20260922161800_harden_booking_constraints.ts`
- *   (indexes non-existent `startTime`/`endTime` columns — MUST NOT apply)
+ *   (indexes non-existent `startTime`/`endTime` columns ÔÇö MUST NOT apply)
  * - `apps/solidarity/.../20260922161900_add_solidarity_transaction_state.ts`
  *   (ALTERs non-existent `solidarity_offers`)
  * - `apps/citadelle/.../20260922161500_harden_citadelle_security.ts`
  *   (hardening ALTERs, to be evaluated by the citadelle wave)
  *
  * Ordering: shell providers keep rank 0, every BAC provider registers at
- * rank 1 — shell-core always first, then BAC in deterministic canonical-id
+ * rank 1 ÔÇö shell-core always first, then BAC in deterministic canonical-id
  * order (no cross-BAC foreign keys expected).
  */
 import type {
@@ -87,11 +87,12 @@ import { migration as solidaritySchemaMigration } from "../../apps/solidarity/sr
 import { migration as solidarityAllocationsMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261010090000_add_solidarity_allocations.js";
 import { migration as subscriptionSchemaMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926097000_move_to_subscription_schema.js";
 import { migration as subscriptionHardeningMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926160000_harden_subscription.js";
+import { migration as developerPortalCatalogMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261120220000_create_catalog_tables.js";
 
 /**
  * Reference of the canonical ids (`owner.module.version.sequence_name`) of
  * the BAC migrations. The ids are declared by the migration modules
- * themselves — this map is the shell-side index used by the tests to detect
+ * themselves ÔÇö this map is the shell-side index used by the tests to detect
  * any drift between the shell and the applications.
  */
 export const BAC_CANONICAL_IDS = {
@@ -128,6 +129,7 @@ export const BAC_CANONICAL_IDS = {
   subscription: "subscription.billing.v1.001_create_billing_tables",
   subscriptionSchema: "subscription.billing.v1.002_move_to_schema",
   subscriptionHardening: "subscription.billing.v1.003_harden_billing",
+  developerPortalCatalog: "developer-portal.catalog.v1.001_create_catalog_tables",
 } as const;
 
 /** Registration rank for every BAC provider: after shell-core (rank 0). */
@@ -151,6 +153,9 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       commerceSchemaMigration,
       commerceHardeningMigration,
       commerceOrderStatusMigration,
+    ]),
+    new ManifestMigrationProvider("developer-portal", [
+      developerPortalCatalogMigration,
     ]),
     new ImperiaPostgresMigrationProvider(),
     new ManifestMigrationProvider("imperia", [imperiaSchemaMigration]),
@@ -184,7 +189,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
 }
 
 /**
- * Every BAC migration, flattened — the shell-side view used by the tests to
+ * Every BAC migration, flattened ÔÇö the shell-side view used by the tests to
  * check the canonical ids and the resource ownership matrix.
  */
 export function createBacMigrations(): readonly Migration[] {

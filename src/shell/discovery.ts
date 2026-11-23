@@ -18,6 +18,7 @@ export interface ParsedBacIcon {
 
 const MATERIAL_SYMBOL_NAME = /^[a-z0-9_]+$/;
 const IMAGE_EXTENSIONS = [".ico", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif"];
+const ASSET_PATTERN = /^asset:([a-z0-9_-]+)$/i;
 
 /**
  * Typed icon parsing (single source of truth for the icon mini-syntax).
@@ -34,6 +35,11 @@ export function parseBacIcon(raw: unknown): ParsedBacIcon | null {
   if (material) {
     const name = material[1].trim().toLowerCase();
     return MATERIAL_SYMBOL_NAME.test(name) ? { kind: "material", value: name } : null;
+  }
+
+  const asset = ASSET_PATTERN.exec(value);
+  if (asset) {
+    return { kind: "image", value: `/apps/${asset[1].toLowerCase()}/assets/icon.svg` };
   }
 
   const lower = value.toLowerCase();
@@ -58,7 +64,7 @@ export function renderBacIcon(icon: string, fallback = FALLBACK_BAC_ICON): strin
     return `<span class="material-symbols-outlined" aria-hidden="true">${escapeHtml(parsed.value)}</span>`;
   }
   if (parsed.kind === "image") {
-    return `<img src="${escapeHtml(parsed.value)}" alt="" loading="lazy" aria-hidden="true" style="width:1.25em;height:1.25em;object-fit:contain;" />`;
+    return `<img src="${escapeHtml(parsed.value)}" alt="" loading="lazy" aria-hidden="true" style="width:1.75em;height:1.75em;object-fit:cover;display:block;" />`;
   }
   return escapeHtml(parsed.value);
 }
@@ -95,11 +101,19 @@ function seedShellNavigation(): void {
     path.resolve(process.cwd(), "apps"),
   )) {
     if (!isBacVisibleInNavigation(manifest)) continue;
-    const cleanId = manifest.id.replace(/^@apps\//, "");
+    const cleanId = manifest.id.replace(/^@(?:apps|ijideals)\//, "");
+    const icon = resolveManifestIcon(manifest);
+    // Register both for lookup versatility.
     shellRegistry.registerNavigationItem({
       bacId: manifest.id,
       label: manifest.experience?.appCard?.title || cleanId.charAt(0).toUpperCase() + cleanId.slice(1),
-      icon: resolveManifestIcon(manifest),
+      icon: icon,
+      route: `/${cleanId}`,
+    });
+    shellRegistry.registerNavigationItem({
+      bacId: cleanId,
+      label: manifest.experience?.appCard?.title || cleanId.charAt(0).toUpperCase() + cleanId.slice(1),
+      icon: icon,
       route: `/${cleanId}`,
     });
   }
@@ -113,7 +127,7 @@ export function discoverApps() {
   const manifests = ApplicationDiscovery.discoverWorkspaceApps(appsDir);
   return manifests.map(m => {
     const id = m.id;
-    const cleanId = id.replace(/^@apps\//, "");
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
     const name = m.name || cleanId.charAt(0).toUpperCase() + cleanId.slice(1);
     const routes = m.routes;
     const prefix =
@@ -136,7 +150,7 @@ export function discoverApps() {
       return `
         <div class="p-8 text-center space-y-4">
           <div class="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center text-3xl mx-auto shadow-inner">
-            ${shellRegistry.getIconForBac(cleanId, FALLBACK_BAC_ICON)}
+            ${renderBacIcon(shellRegistry.getIconForBac(cleanId, FALLBACK_BAC_ICON))}
           </div>
           <div>
             <h2 class="text-xl font-bold text-on-surface">${name}</h2>

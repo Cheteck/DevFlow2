@@ -161,13 +161,35 @@ describe("BacOrchestrator", () => {
   it("lets a late wired loader replace an already-cached fallback descriptor", async () => {
     const orchestrator = new BacOrchestrator();
 
-    // Simulate boot order inversion: the builtin static fallback for
-    // commerce is resolved (and cached) before the Postgres wiring runs.
+    // Register a fallback loader for commerce (simulating a static fallback
+    // registered at boot). The Shell itself no longer ships BAC loaders in
+    // durable (OCP): each project registers its own loaders via
+    // registerBacLoader().
+    const fallbackLoader = async (): Promise<BacDescriptor> => ({
+      id: "commerce",
+      name: "Commerce Store (fallback)",
+      version: "1.0.0",
+      routePrefix: "/commerce",
+      icon: "🛒",
+      isEnabled: true,
+      async isAvailable() {
+        return true;
+      },
+      async render() {
+        return { contentHtml: "<div>Fallback Store</div>", pageTitle: "Commerce" };
+      },
+    });
+    orchestrator.registerBacLoader("commerce", fallbackLoader);
+
+    // The fallback loader resolves commerce.
     const fallback = await orchestrator.loadDescriptor("commerce");
     expect(fallback).toBeDefined();
+    expect(fallback?.name).toBe("Commerce Store (fallback)");
 
+    // Simulate boot order inversion: the Postgres wiring runs later and
+    // replaces the loader for the same BAC id.
     const wired: BacDescriptor = {
-      id: "@apps/commerce",
+      id: "@ijideals/commerce",
       name: "Commerce Marketplace (wired)",
       version: "1.0.0",
       routePrefix: "/commerce",
@@ -180,12 +202,12 @@ describe("BacOrchestrator", () => {
         return { contentHtml: "<div>Wired Store</div>", pageTitle: "Commerce" };
       },
     };
-    orchestrator.registerDynamicLoader("commerce", async () => wired);
+    orchestrator.registerBacLoader("commerce", async () => wired);
 
     // The stale fallback must not stay frozen in cache.
     const resolved = await orchestrator.loadDescriptor("commerce");
     expect(resolved?.name).toBe("Commerce Marketplace (wired)");
-    expect(orchestrator.getDescriptor("@apps/commerce")?.name).toBe(
+    expect(orchestrator.getDescriptor("@ijideals/commerce")?.name).toBe(
       "Commerce Marketplace (wired)",
     );
   });

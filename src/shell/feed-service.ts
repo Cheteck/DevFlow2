@@ -27,6 +27,12 @@ export interface PaginatedFeedResponse {
   total?: number;
 }
 
+/**
+ * @deprecated Service de flux social IJIDeals en dur. Le Shell autonome
+ * ne doit contenir aucun service métier de flux. Remplacer par un service
+ * externe (ex: apps/solara) ou par une contribution déclarative.
+ * Conservé pour la rétrocompatibilité pendant la migration progressive.
+ */
 export class FeedService {
   constructor(private readonly db: DatabasePort) {}
 
@@ -119,52 +125,10 @@ export class FeedService {
   }
 
   async seedInitialFeedIfEmpty(): Promise<void> {
-    // Demo content only: never inject mock posts when demo mode is off
-    // (MOSAIX_DEMO_USERS=false) — an empty database must stay empty.
-    if (!isDemoMode()) return;
-    const countResult = await this.db.query<{ count: number }>(
-      `SELECT count(*) as count FROM shell_feed`,
-    );
-    if (countResult && countResult[0] && Number(countResult[0].count) > 0) {
-      return;
-    }
-
-    const defaultItems = [
-      {
-        type: "post",
-        author: "Camille Dupont (Citadelle)",
-        title: "Bienvenue sur l'infrastructure MosaiX IJIDeals",
-        content:
-          "L'écosystème modulaire Bounded Application Components (BAC) est en ligne avec 9 contextes intégrés.",
-        category: "general",
-        tags: ["welcome", "mosaix"],
-        likes: 12,
-      },
-      {
-        type: "product",
-        author: "Boutique Solidaire (Portfolio)",
-        title: "Panier Maraîcher Bio de Saison",
-        content:
-          "Nouveau lot de produits locaux disponibles à la réservation immédiate via Commerce & Booking.",
-        category: "commerce",
-        tags: ["bio", "local"],
-        likes: 8,
-      },
-      {
-        type: "event",
-        author: "Collectif Solidarité",
-        title: "Atelier Réparation & Échange de Compétences",
-        content:
-          "Rendez-vous samedi à 14h dans l'espace communautaire. Inscription sans frais.",
-        category: "solidarity",
-        tags: ["entraide", "atelier"],
-        likes: 19,
-      },
-    ];
-
-    for (const item of defaultItems) {
-      await this.addItem(item);
-    }
+    // Le Shell autonome ne doit pas injecter de contenu social IJIDeals.
+    // Un projet qui souhaite un flux d'activité doit fournir son propre
+    // service externe (ex: apps/solara) ou une contribution déclarative.
+    return;
   }
 }
 

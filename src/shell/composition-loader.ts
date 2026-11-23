@@ -78,7 +78,9 @@ export class CompositionManager {
   static isAppActiveInComposition(appId: string): boolean {
     const active = this.getActiveComposition();
     if (!active) return true; // Default allow all if no composition configured
-    const cleanId = appId.startsWith("@apps/") ? appId : `@apps/${appId}`;
+    const cleanId = /^@(?:apps|ijideals)\//.test(appId)
+      ? appId.replace(/^@apps\//, "@ijideals/")
+      : `@ijideals/${appId}`;
     return active.contexts.some((ctx) => ctx.id === cleanId || ctx.id === appId);
   }
 }

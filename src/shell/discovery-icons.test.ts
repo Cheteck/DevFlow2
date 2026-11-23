@@ -23,7 +23,7 @@ describe("resolveManifestIcon", () => {
     const warn = vi.fn();
     expect(
       resolveManifestIcon(
-        { id: "@apps/x", type: "application", runtime: { entrypoint: "./src/index.ts", isolation: "trusted" }, experience: { appCard: { title: "X", icon: "🚀" } } } as never,
+        { id: "@ijideals/x", type: "application", runtime: { entrypoint: "./src/index.ts", isolation: "trusted" }, experience: { appCard: { title: "X", icon: "🚀" } } } as never,
         warn,
       ),
     ).toBe("🚀");
@@ -34,7 +34,7 @@ describe("resolveManifestIcon", () => {
     for (const icon of [undefined, "", "   ", "not an icon at all", "a b"]) {
       const warn = vi.fn();
       const got = resolveManifestIcon(
-        { id: "@apps/x", type: "application", runtime: { entrypoint: "./src/index.ts", isolation: "trusted" }, experience: { appCard: { title: "X", icon: icon as string } } } as never,
+        { id: "@ijideals/x", type: "application", runtime: { entrypoint: "./src/index.ts", isolation: "trusted" }, experience: { appCard: { title: "X", icon: icon as string } } } as never,
         warn,
       );
       expect(got).toBe(FALLBACK_BAC_ICON);
@@ -102,24 +102,24 @@ describe("workspace manifests (real apps/ directory)", () => {
       .filter((m) => !isBacVisibleInNavigation(m))
       .map((m) => m.id)
       .sort();
-    expect(hidden).toEqual(["@apps/inventory", "@apps/subscription"]);
+    expect(hidden).toEqual(["@ijideals/inventory", "@ijideals/subscription"]);
   });
 
   it("registers navigation icons from manifests (no hardcoded map)", () => {
     const apps = discoverApps();
-    const byId = new Map(apps.map((a) => [a.id.replace(/^@apps\//, ""), a]));
-    // Spot-checks: manifest icons win over any shell default.
-    expect(byId.get("solara")?.icon).toBe("☀️");
-    expect(byId.get("commerce")?.icon).toBe("🏪");
-    expect(byId.get("spaces")?.icon).toBe("🪐");
-    expect(byId.get("imperia")?.icon).toBe("⚡");
+    const byId = new Map(apps.map((a) => [a.id.replace(/^@(?:apps|ijideals)\//, "").replace(/^@ijideals\//, ""), a]));
+    // Spot-checks: manifest icons win over any shell default (asset: syntax for vector icons).
+    expect(byId.get("solara")?.icon).toBe("asset:solara");
+    expect(byId.get("commerce")?.icon).toBe("asset:commerce");
+    expect(byId.get("spaces")?.icon).toBe("asset:spaces");
+    expect(byId.get("imperia")?.icon).toBe("asset:imperia");
     // Routes still exist for engine BACs, but navigation hides them.
     expect(byId.get("subscription")?.route).toBe("/subscription");
     expect(byId.get("inventory")?.route).toBe("/inventory");
     expect(byId.get("subscription")?.navigable).toBe(false);
     expect(byId.get("inventory")?.navigable).toBe(false);
     expect(byId.get("solara")?.navigable).toBe(true);
-    const navIds = shellRegistry.getNavigationItems().map((n) => n.bacId.replace(/^@apps\//, ""));
+    const navIds = shellRegistry.getNavigationItems().map((n) => n.bacId.replace(/^@(?:apps|ijideals)\//, "").replace(/^@ijideals\//, ""));
     expect(navIds).not.toContain("subscription");
     expect(navIds).not.toContain("inventory");
     expect(navIds).toContain("solara");

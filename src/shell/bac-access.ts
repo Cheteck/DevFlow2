@@ -35,7 +35,7 @@ export type BacAccessDecision =
   | { kind: "forbidden" };
 
 export interface BacAccessRule {
-  /** Clean BAC id, without `@apps/` prefix. */
+  /** Clean BAC id, without `@ijideals/` prefix. */
   bacId: string;
   /** Views open to anonymous visitors. `""` = default view (no `?view=`). */
   anonymousViews: string[];
@@ -56,31 +56,22 @@ export interface BacAccessRule {
   adminOnly?: boolean;
 }
 
-const DEFAULT_BAC_ACCESS_RULES: readonly BacAccessRule[] = [
-  // Public marketplace vitrine (read-only listing). Cart, orders and any
-  // other or unknown view require a session.
-  { bacId: "commerce", anonymousViews: ["", "offers"], defaultView: "offers", strictViews: ["", "offers", "cart", "orders"] },
-  // Social feed + profile require a session (no anonymous feed). Opening a
-  // public view later (e.g. `trending`) = one table line.
-  { bacId: "solara", anonymousViews: [], defaultView: "feed", strictViews: ["feed", "profile"] },
-  // Everything below requires a session until a product decision opens it.
-  // No strictViews yet = views pending inventory (anonymous: nothing open).
-  { bacId: "portfolio", anonymousViews: [] },
-  { bacId: "booking", anonymousViews: [] },
-  { bacId: "beam", anonymousViews: [] },
-  // Public space discovery (presentation fields only — the profile view
-  // hides the member directory and management actions from guests).
-  // Creation (`new`) requires a session.
-  { bacId: "spaces", anonymousViews: ["", "list", "profile"], defaultView: "list", strictViews: ["", "list", "profile", "new"] },
-  { bacId: "solidarity", anonymousViews: [] },
-  { bacId: "subscription", anonymousViews: [] },
-  { bacId: "citadelle", anonymousViews: [] },
-  // Platform governance: authenticated admins only (cf. VIEW-IMPERIA 403).
-  { bacId: "imperia", anonymousViews: [], adminOnly: true },
-];
-
+/**
+ * @deprecated DEFAULT_BAC_ACCESS_RULES a été retiré. Le Shell autonome ne
+ * doit contenir aucune règle d'autorisation codée en dur (pas de BAC, pas de
+ * rôles IJIDeals).
+ *
+ * L'autorisation doit être déléguée au Runtime MosaiX
+ * (PermissionRegistry.check + executeCapability) ou configurée via le
+ * composition root du projet qui enregistre les règles d'accès depuis sa
+ * configuration déclarative (shell-config.ts).
+ *
+ * Le registre commence VIDE (fail-safe : tout BAC est refusé par défaut
+ * jusqu'à ce qu'une règle soit enregistrée). Ceci respecte le principe
+ * Secure by Design / Fail-Safe Defaults.
+ */
 const bacAccessRegistry = createTypedRegistry<string, BacAccessRule>(
-  DEFAULT_BAC_ACCESS_RULES.map((rule) => [rule.bacId, rule]),
+  [],
   { name: "BacAccessRegistry" },
 );
 
@@ -98,7 +89,10 @@ export function resetBacAccessRegistry(): void {
 
 /** `identity` is an alias of the citadelle BAC route. */
 export function normalizeBacId(bacId: string): string {
-  const clean = bacId.replace(/^@apps\//, "").toLowerCase();
+  const clean = bacId
+    .replace(/^@(?:apps|ijideals)\//, "")
+    
+    .toLowerCase();
   return clean === "identity" ? "citadelle" : clean;
 }
 
@@ -122,6 +116,13 @@ export function parseBacView(params: URLSearchParams): ParsedBacView {
   return { view: (all[0] ?? "").toLowerCase(), ambiguous: false };
 }
 
+/**
+ * @deprecated Politique d'autorisation locale du Shell. À terme, l'autorisation
+ * doit être déléguée au Runtime (PermissionRegistry.check + executeCapability).
+ * Ce resolver reste comme projection d'affichage uniquement : le Shell ne doit
+ * JAMAIS être l'autorité d'ordonnance d'accès. Voir finding P0 de l'audit
+ * architectural (double autorité Shell/Runtime).
+ */
 export function resolveBacAccess(
   auth: SsrAuthContext,
   bacId: string,

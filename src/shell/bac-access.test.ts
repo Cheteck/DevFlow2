@@ -15,9 +15,46 @@ import {
   buildNavProfile,
   resolveSafeNext,
   ANONYMOUS_NAV_PROFILE,
+  registerBacAccessRule,
+  resetBacAccessRegistry,
+  type BacAccessRule,
 } from "./bac-access.js";
 import type { SsrAuthContext } from "./ssr-auth-context.js";
 import type { UserProfile } from "./profiles.js";
+
+/**
+ * Enregistre les règles d'accès pour les BAC connus dans le registre.
+ * Ceci remplace l'ancien DEFAULT_BAC_ACCESS_RULES qui était codé en dur
+ * dans bac-access.ts. Dans le Shell autonome, ces règles viennent de la
+ * configuration déclarative du projet (shell-config.ts), pas du code
+ * source du Shell.
+ *
+ * Ce helper est utilisé UNIQUEMENT par les tests pour reproduire le
+ * comportement de politique d'accès attendu.
+ */
+function registerKnownBacRules(): void {
+  resetBacAccessRegistry();
+  const rules: BacAccessRule[] = [
+    { bacId: "commerce", anonymousViews: ["", "offers"], defaultView: "offers", strictViews: ["", "offers", "cart", "orders"] },
+    { bacId: "developer-portal", anonymousViews: ["", "catalog"], defaultView: "", strictViews: ["", "catalog"] },
+    { bacId: "solara", anonymousViews: [], defaultView: "feed", strictViews: ["feed", "profile"] },
+    { bacId: "portfolio", anonymousViews: [] },
+    { bacId: "booking", anonymousViews: [] },
+    { bacId: "beam", anonymousViews: [] },
+    { bacId: "spaces", anonymousViews: ["", "list", "profile"], defaultView: "list", strictViews: ["", "list", "profile", "new"] },
+    { bacId: "solidarity", anonymousViews: [] },
+    { bacId: "subscription", anonymousViews: [] },
+    { bacId: "citadelle", anonymousViews: [] },
+    { bacId: "imperia", anonymousViews: [], adminOnly: true },
+  ];
+  for (const rule of rules) {
+    registerBacAccessRule(rule);
+  }
+}
+
+beforeEach(() => {
+  registerKnownBacRules();
+});
 
 const ANON: SsrAuthContext = { kind: "anonymous" };
 const MEMBER: SsrAuthContext = {
@@ -53,8 +90,8 @@ const KNOWN_BACS = [
 ];
 
 describe("normalizeBacId", () => {
-  it("strips @apps/ prefix and maps the identity alias", () => {
-    expect(normalizeBacId("@apps/solara")).toBe("solara");
+  it("strips @ijideals/ prefix and maps the identity alias", () => {
+    expect(normalizeBacId("@ijideals/solara")).toBe("solara");
     expect(normalizeBacId("identity")).toBe("citadelle");
     expect(normalizeBacId("SOLARA")).toBe("solara");
   });
@@ -116,7 +153,7 @@ describe("resolveBacAccess — anonymous", () => {
 
   it("denies unknown BACs by default (login, never open)", () => {
     expect(resolveBacAccess(ANON, "nope")).toEqual({ kind: "login" });
-    expect(resolveBacAccess(ANON, "@apps/nope")).toEqual({ kind: "login" });
+    expect(resolveBacAccess(ANON, "@ijideals/nope")).toEqual({ kind: "login" });
   });
 });
 
@@ -162,7 +199,7 @@ describe("resolveBacAccess — demo personas", () => {
 });
 
 describe("visibleBacIds + buildNavProfile (navigation derived from policy)", () => {
-  const catalog = [...KNOWN_BACS, "@apps/commerce"];
+  const catalog = [...KNOWN_BACS, "@ijideals/commerce"];
 
   it("shows only commerce and spaces to anonymous visitors", () => {
     const visible = visibleBacIds(ANON, catalog);
