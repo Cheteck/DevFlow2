@@ -1,0 +1,228 @@
+/**
+ * @shell/config — Contrats de configuration déclarative du Shell MosaiX.
+ *
+ * Un nouveau projet MosaiX configure le Shell uniquement par ces contrats,
+ * sans modifier le code source du Shell. Chaque contrat est consommé par le
+ * Shell au boot via un chargeur de configuration.
+ *
+ * Principes :
+ * - Configuration over Customization : tout est déclaratif.
+ * - La configuration n'est JAMAIS une autorité de sécurité : les permissions
+ *   sont toujours validées côté serveur par le Runtime.
+ * - Pas de profils, rôles ou BAC codés en dur.
+ */
+
+// ─── Identité visuelle et branding ──────────────────────────────────────────
+
+export interface BrandingConfig {
+  /** Identifiant du thème par défaut (résolu dans le catalogue thèmes MosaiX). */
+  defaultThemeId: string;
+  /** Nom de la plateforme affiché dans l'en-tête. */
+  platformName: string;
+  /** URL de la page d'accueil publique (vitrine). */
+  publicHomeRoute: string;
+  /** Route de connexion. */
+  loginRoute: string;
+  /** Route d'inscription. */
+  registerRoute: string;
+}
+
+/** Valeurs par défaut du branding MosaiX (peuvent être surchargées par projet). */
+export const DEFAULT_BRANDING: BrandingConfig = {
+  defaultThemeId: "mosaix-default",
+  platformName: "MosaiX Platform",
+  publicHomeRoute: "/",
+  loginRoute: "/login",
+  registerRoute: "/register",
+};
+
+// ─── Contributions de navigation (déclaratives) ─────────────────────────────
+
+export interface NavItem {
+  id: string;
+  label: string;
+  route: string;
+  icon?: string;
+  category?: string;
+  visible?: boolean;
+  /** Permission requise pour voir l'item (validée côté serveur, pas par le Shell). */
+  permission?: string;
+}
+
+export interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
+export interface NavigationConfig {
+  /** Groupes de navigation affichés dans la barre latérale primaire. */
+  groups: NavGroup[];
+  /** Items de navigation globaux (en dehors des groupes). */
+  globalItems: NavItem[];
+  /** Route par défaut après connexion. */
+  defaultAfterLoginRoute: string;
+}
+
+// ─── Contributions de BAC ───────────────────────────────────────────────────
+
+export interface BacContribution {
+  /** Identifiant canonique du BAC (ex: "commerce", "inventory", "payroll"). */
+  id: string;
+  /** Nom affiché. */
+  name: string;
+  /** Route de montage du BAC. */
+  route: string;
+  /** Icône Material Symbols ou emoji (optionnel). */
+  icon?: string;
+  /** Identifiant du thème associé (optionnel). */
+  themeId?: string;
+  /** Le BAC est-il visible dans la navigation principale ? */
+  visibleInNavigation: boolean;
+  /** Le BAC nécessite-t-il une authentification ? */
+  requiresAuth: boolean;
+  /** Le BAC est-il réservé aux administrateurs ? */
+  adminOnly: boolean;
+  /**
+   * Vues ouvertes aux visiteurs anonymes. `""` = vue par défaut (sans
+   * `?view=`). Absent = dérivé de `requiresAuth` (public → `[""]`,
+   * protégé → `[]`). Une politique par vue ne peut pas s'exprimer avec le
+   * seul booléen `requiresAuth` : ce champ la rend déclarative.
+   */
+  anonymousViews?: string[];
+  /**
+   * Vue rendue quand `?view=` est absent. Doit correspondre à la vue par
+   * défaut réelle du BAC (ex: solara → `feed`).
+   */
+  defaultView?: string;
+  /**
+   * Liste exhaustive des vues connues. Quand elle est fournie, toute vue
+   * hors liste est refusée, y compris pour un utilisateur authentifié.
+   * Absent = les sessions authentifiées conservent le comportement par vue.
+   */
+  strictViews?: string[];
+  /** Actions contextuelles proposées par le BAC (déclaratives, pas de code JS). */
+  actions: BacAction[];
+  /**
+   * Sections optionnelles d'actions contextuelles. Quand elles sont fournies,
+   * la sidebar secondaire les rend comme des groupes titrés (ex: « Gouvernance »
+   * et « Gestion Plateforme » pour Imperia). `actions` reste la liste plate de
+   * repli pour les BACs qui n'utilisent pas de groupes.
+   */
+  actionGroups?: BacActionGroup[];
+}
+
+/** Groupe titré d'actions contextuelles déclaratives. */
+export interface BacActionGroup {
+  id: string;
+  label: string;
+  icon?: string;
+  items: BacAction[];
+}
+
+/** Action contextuelle déclarative (jamais de chaîne JavaScript brute). */
+export interface BacAction {
+  id: string;
+  label: string;
+  icon?: string;
+  route?: string;
+  /** Type d'action déclarative. "navigate" = changement de route, "open" = ouverture modale, "custom" = action gérée par le client. */
+  type: "navigate" | "open" | "custom";
+  /** Permission requise (validée côté serveur). */
+  permission?: string;
+  badge?: string;
+  badgeClass?: string;
+}
+
+// ─── Expériences publiques et authentifiées ─────────────────────────────────
+
+export type AuthExperience = "redirect_login" | "render_public_landing" | "render_auth_bac";
+
+export interface ExperienceConfig {
+  /** Comportement pour les visiteurs non authentifiés. */
+  unauthenticatedStrategy: AuthExperience;
+  /** BAC d'authentification (pour le rendu de login). */
+  authBacId?: string;
+  /** Expérience invité (indépendante du contexte authentifié). */
+  guestExperience: {
+    mode: "landing" | "login" | "public-bac";
+    bacId?: string;
+    route?: string;
+  };
+}
+
+// ─── Thèmes et capacités UI ─────────────────────────────────────────────────
+
+export interface ThemeConfig {
+  /** Thèmes disponibles dans ce projet. Les thèmes sont découverts dans le dossier themes/ au boot. */
+  availableThemeIds: string[];
+  /** Permettre le changement de thème par l'utilisateur final. */
+  userSelectable: boolean;
+}
+
+/** Capacités UI offertes par le Shell dans ce projet. */
+export interface UICapabilities {
+  /** Commande globale (⌘K). */
+  commandPalette: boolean;
+  /** Éditeur de composition live. */
+  liveEditor: boolean;
+  /** Notifications (toast, badge). */
+  notifications: boolean;
+  /** Drawer mobile. */
+  mobileDrawer: boolean;
+  /** Présence (en ligne, occupé, absent…). */
+  presence: boolean;
+}
+
+// ─── Configuration complète du Shell ────────────────────────────────────────
+
+export interface ShellConfiguration {
+  version: string;
+  branding: BrandingConfig;
+  navigation: NavigationConfig;
+  bacContributions: BacContribution[];
+  experience: ExperienceConfig;
+  theme: ThemeConfig;
+  uiCapabilities: UICapabilities;
+}
+
+/** Configuration minimale valide (projet vierge). */
+export const MINIMAL_SHELL_CONFIG: ShellConfiguration = {
+  version: "1.0.0",
+  branding: DEFAULT_BRANDING,
+  navigation: {
+    groups: [],
+    globalItems: [],
+    defaultAfterLoginRoute: "/",
+  },
+  bacContributions: [],
+  experience: {
+    unauthenticatedStrategy: "redirect_login",
+    guestExperience: { mode: "landing", bacId: undefined, route: undefined },
+  },
+  theme: {
+    availableThemeIds: ["mosaix-default"],
+    userSelectable: true,
+  },
+  uiCapabilities: {
+    commandPalette: true,
+    liveEditor: false,
+    notifications: true,
+    mobileDrawer: true,
+    presence: false,
+  },
+};
+
+// ─── Contrat de chargement de configuration ─────────────────────────────────
+
+/** Port : charge la configuration du Shell pour un projet donné. */
+export interface ShellConfigLoader {
+  load(): Promise<ShellConfiguration>;
+}
+
+/** Résultat de chargement avec métadonnées. */
+export interface ShellConfigResult {
+  config: ShellConfiguration;
+  source: string; // fichier, variable d'env, etc.
+  loadedAt: number;
+}

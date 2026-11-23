@@ -1,0 +1,92 @@
+{
+  "version": "1.0.0",
+  "branding": {
+    "defaultThemeId": "mosaix-default",
+    "platformName": "ERP Platform — Acme Corp",
+    "publicHomeRoute": "/",
+    "loginRoute": "/login",
+    "registerRoute": "/register"
+  },
+  "navigation": {
+    "groups": [],
+    "globalItems": [
+      { "id": "dashboard", "label": "Tableau de bord", "icon": "dashboard", "route": "/", "visible": true },
+      { "id": "help", "label": "Aide", "icon": "help", "route": "/help", "visible": true }
+    ],
+    "defaultAfterLoginRoute": "/"
+  },
+  "bacContributions": [
+    {
+      "id": "invoicing",
+      "name": "Facturation",
+      "route": "/invoicing",
+      "icon": "receipt",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "inv-list", "label": "Factures", "icon": "list_alt", "route": "/invoicing", "type": "navigate" },
+        { "id": "inv-new", "label": "Nouvelle facture", "icon": "add_circle", "route": "/invoicing/new", "type": "navigate" }
+      ]
+    },
+    {
+      "id": "inventory",
+      "name": "Gestion de Stock",
+      "route": "/inventory",
+      "icon": "inventory_2",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "inv-stock", "label": "Niveaux de stock", "icon": "storefront", "route": "/inventory/stock", "type": "navigate" },
+        { "id": "inv-movements", "label": "Mouvements", "icon": "swap_horiz", "route": "/inventory/movements", "type": "navigate" }
+      ]
+    },
+    {
+      "id": "payroll",
+      "name": "Paie",
+      "route": "/payroll",
+      "icon": "payments",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": true,
+      "actions": [
+        { "id": "pay-runs", "label": "Paies", "icon": "schedule", "route": "/payroll/runs", "type": "navigate", "permission": "payroll:view:payslips" },
+        { "id": "pay-admin", "label": "Admin Paie", "icon": "admin_panel_settings", "route": "/payroll/admin", "type": "navigate", "permission": "payroll:admin:manage" }
+      ]
+    },
+    {
+      "id": "accounting",
+      "name": "Comptabilité",
+      "route": "/accounting",
+      "icon": "account_balance",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "acc-ledger", "label": "Grand Livre", "icon": "book", "route": "/accounting/ledger", "type": "navigate" },
+        { "id": "acc-reports", "label": "Rapports", "icon": "assessment", "route": "/accounting/reports", "type": "navigate" }
+      ]
+    }
+  ],
+  "experience": {
+    "unauthenticatedStrategy": "redirect_login",
+    "authBacId": null,
+    "guestExperience": {
+      "mode": "landing",
+      "bacId": null,
+      "route": null
+    }
+  },
+  "theme": {
+    "availableThemeIds": ["mosaix-default"],
+    "userSelectable": true
+  },
+  "uiCapabilities": {
+    "commandPalette": true,
+    "liveEditor": false,
+    "notifications": true,
+    "mobileDrawer": true,
+    "presence": false
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "version": "1.0.0",
+  "branding": {
+    "defaultThemeId": "mosaix-default",
+    "platformName": "MosaiX Platform — IJIDeals",
+    "publicHomeRoute": "/",
+    "loginRoute": "/login",
+    "registerRoute": "/register"
+  },
+  "navigation": {
+    "groups": [],
+    "globalItems": [],
+    "defaultAfterLoginRoute": "/"
+  },
+  "bacContributions": [
+    {
+      "id": "commerce",
+      "name": "Boutique",
+      "route": "/commerce",
+      "visibleInNavigation": true,
+      "requiresAuth": false,
+      "adminOnly": false,
+      "anonymousViews": ["", "offers"],
+      "defaultView": "offers",
+      "strictViews": ["", "offers", "cart", "orders"],
+      "actions": [
+        { "id": "com-catalog", "label": "Catalogue", "icon": "storefront", "route": "/commerce", "type": "navigate" },
+        { "id": "com-cart", "label": "Panier", "icon": "shopping_cart", "route": "/commerce?view=cart", "type": "navigate" }
+      ]
+    },
+    {
+      "id": "solara",
+      "name": "Réseau Social",
+      "route": "/solara",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "anonymousViews": [],
+      "defaultView": "feed",
+      "strictViews": ["feed", "profile"],
+      "actions": [
+        { "id": "sol-feed", "label": "Fil d'actualité", "icon": "dynamic_feed", "route": "/", "type": "navigate", "permission": "solara:read:feed" }
+      ]
+    },
+    {
+      "id": "booking",
+      "name": "Agenda",
+      "route": "/booking",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "book-res", "label": "Prendre RDV", "icon": "calendar_month", "route": "/booking", "type": "navigate" }
+      ]
+    },
+    {
+      "id": "spaces",
+      "name": "Espaces",
+      "route": "/spaces",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "anonymousViews": ["", "list", "profile"],
+      "defaultView": "list",
+      "strictViews": ["", "list", "profile", "new"],
+      "actions": [
+        { "id": "spc-dash", "label": "Tous mes Espaces", "icon": "dashboard", "route": "/spaces", "type": "navigate", "permission": "spaces:view:dashboard" }
+      ]
+    },
+    {
+      "id": "beam",
+      "name": "Messagerie",
+      "route": "/beam",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "bm-chats", "label": "Messages", "icon": "chat", "route": "/beam", "type": "navigate", "permission": "beam:send:message" }
+      ]
+    },
+    {
+      "id": "portfolio",
+      "name": "Portfolio",
+      "route": "/portfolio",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "port-catalog", "label": "Galerie", "icon": "palette", "route": "/portfolio", "type": "navigate", "permission": "portfolio:view:catalog" }
+      ]
+    },
+    {
+      "id": "citadelle",
+      "name": "Citadelle (Sécurité)",
+      "route": "/citadelle",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "id-account", "label": "Mon Compte", "icon": "account_circle", "route": "/citadelle?tab=account", "type": "navigate", "permission": "identity:view:profile" }
+      ]
+    },
+    {
+      "id": "imperia",
+      "name": "Gouvernance",
+      "route": "/imperia",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": true,
+      "actions": [
+        { "id": "imp-status", "label": "Statut & Conformité", "icon": "monitoring", "route": "/imperia?tab=status", "type": "navigate", "permission": "imperia:governance:vote" },
+        { "id": "imp-policies", "label": "Policies Rego", "icon": "policy", "route": "/imperia?tab=policies", "type": "navigate", "permission": "imperia:governance:vote" },
+        { "id": "imp-audit", "label": "Journal d'Audit", "icon": "history", "route": "/imperia?tab=audit", "type": "navigate", "permission": "imperia:governance:vote" },
+        { "id": "imp-platform", "label": "Paramètres & Thèmes", "icon": "settings", "route": "/imperia?tab=plateforme", "type": "navigate", "permission": "imperia:platform:manage" },
+        { "id": "imp-ai", "label": "IJIDeals Intelligence", "icon": "neurology", "route": "/imperia?tab=ai", "type": "navigate", "permission": "imperia:platform:manage" }
+      ],
+      "actionGroups": [
+        {
+          "id": "governance",
+          "label": "Gouvernance",
+          "icon": "account_balance",
+          "items": [
+            { "id": "imp-status", "label": "Statut & Conformité", "icon": "monitoring", "route": "/imperia?tab=status", "type": "navigate", "permission": "imperia:governance:vote" },
+            { "id": "imp-policies", "label": "Policies Rego", "icon": "policy", "route": "/imperia?tab=policies", "type": "navigate", "permission": "imperia:governance:vote" },
+            { "id": "imp-audit", "label": "Journal d'Audit", "icon": "history", "route": "/imperia?tab=audit", "type": "navigate", "permission": "imperia:governance:vote" }
+          ]
+        },
+        {
+          "id": "platform",
+          "label": "Gestion Plateforme",
+          "icon": "admin_panel_settings",
+          "items": [
+            { "id": "imp-platform", "label": "Paramètres & Thèmes", "icon": "settings", "route": "/imperia?tab=plateforme", "type": "navigate", "permission": "imperia:platform:manage" },
+            { "id": "imp-ai", "label": "IJIDeals Intelligence", "icon": "neurology", "route": "/imperia?tab=ai", "type": "navigate", "permission": "imperia:platform:manage" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "developer-portal",
+      "name": "Portail Développeur",
+      "route": "/developer-portal",
+      "visibleInNavigation": true,
+      "requiresAuth": false,
+      "adminOnly": false,
+      "anonymousViews": ["catalog"],
+      "defaultView": "catalog",
+      "actions": [
+        { "id": "dp-catalog", "label": "Catalogue", "icon": "apps", "route": "/developer-portal", "type": "navigate" }
+      ]
+    },
+    {
+      "id": "solidarity",
+      "name": "Solidarité d'Urgence",
+      "route": "/solidarity",
+      "visibleInNavigation": true,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "sol-campaigns", "label": "Campagnes", "icon": "volunteer_activism", "route": "/solidarity", "type": "navigate" }
+      ]
+    },
+    {
+      "id": "subscription",
+      "name": "Abonnements & Facturation",
+      "route": "/subscription",
+      "visibleInNavigation": false,
+      "requiresAuth": true,
+      "adminOnly": false,
+      "actions": [
+        { "id": "sub-plans", "label": "Plans & Forfaits", "icon": "credit_card", "route": "/subscription", "type": "navigate" }
+      ]
+    }
+  ],
+  "experience": {
+    "unauthenticatedStrategy": "redirect_login",
+    "authBacId": null,
+    "guestExperience": {
+      "mode": "landing",
+      "bacId": null,
+      "route": null
+    }
+  },
+  "theme": {
+    "availableThemeIds": ["mosaix-default"],
+    "userSelectable": true
+  },
+  "uiCapabilities": {
+    "commandPalette": true,
+    "liveEditor": false,
+    "notifications": true,
+    "mobileDrawer": true,
+    "presence": false
+  }
+}

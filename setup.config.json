@@ -1,0 +1,10 @@
+{
+  "name": "MosaiX / IJIDeals",
+  "steps": [
+    { "id": "node", "label": "Node.js", "min": "20" },
+    { "id": "env-file", "label": "Env file", "from": ".env.example", "to": ".env" },
+    { "id": "docker", "label": "Docker Compose (db, cache)", "composeFile": "compose.yml" },
+    { "id": "script", "label": "Database migrations", "name": "mosaix migrate", "manager": "pnpm" },
+    { "id": "port", "label": "HTTP port", "port": 3000, "expect": "free" }
+  ]
+}
