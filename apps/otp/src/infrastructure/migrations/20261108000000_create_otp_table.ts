@@ -6,7 +6,7 @@ export const MIGRATION_CHECKSUM =
 /* checksum:end */
 
 /**
- * @apps/otp — Create otp table (SchemaBuilder DSL, TypeScript).
+ * @ijideals/otp — Create otp table (SchemaBuilder DSL, TypeScript).
  *
  * Builds the schema programmatically via `@mosaix/migrations` SchemaBuilder
  * instead of hand-written SQL strings, so the same blueprint compiles for

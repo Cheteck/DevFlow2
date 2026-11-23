@@ -3,7 +3,7 @@ import { Container } from "@mosaix/container";
 import type { MosaixApp, RuntimeKernel } from "@mosaix/sdk";
 
 export const MANIFEST = {
-  id: "@apps/__APP_ID__",
+  id: "@ijideals/__APP_ID__",
   name: "__APP_NAME__",
   version: "0.1.0",
   routes: { prefix: "/api/__APP_ID__" }

@@ -6,7 +6,7 @@ export const MIGRATION_CHECKSUM =
 /* checksum:end */
 
 /**
- * @apps/otp — Durable TOTP replay protection.
+ * @ijideals/otp — Durable TOTP replay protection.
  *
  * One row per consumed RFC 6238 time step. The composite primary key is what
  * makes `INSERT ... ON CONFLICT DO NOTHING` an atomic "first one wins" gate
