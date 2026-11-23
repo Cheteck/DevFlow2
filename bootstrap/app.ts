@@ -21,6 +21,7 @@ import {
   validateEnv,
   type NormalizedEnv,
   type ReadonlyAppConfig,
+  type PlatformConfig,
 } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import type { IdentityStore } from "@mosaix/ports-identity-store";
@@ -66,6 +67,7 @@ export interface Application {
   readonly dbAdapter: DatabasePort;
   readonly identityStore: IdentityStore;
   readonly config: DatabaseConfig;
+  readonly appConfig: ReadonlyAppConfig;
   readonly compositionOverrideManager: CompositionOverrideManager;
   readonly providers: readonly ProviderDescriptor[];
   /**
@@ -209,6 +211,7 @@ export class ApplicationBuilder {
       dbAdapter: db.dbAdapter,
       identityStore: db.identityStore,
       config: db.config,
+      appConfig,
       compositionOverrideManager,
       providers: applicationProviders,
       close: () => closeDatabase(),

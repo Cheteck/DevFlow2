@@ -12,7 +12,8 @@ import * as crypto from "node:crypto";
 import type { ThemeMode, BacExecutionContext } from "@mosaix/contracts";
 import { escapeHtml } from "@mosaix/support";
 import {
-  platformSettingsService,
+  PostgresPlatformSettingsStore,
+  createPlatformSettingsService,
   loadConfig,
   ConsoleLogger,
   FileLogger,
@@ -49,6 +50,7 @@ import {
   parseBacView,
   buildNavProfile,
   resolveSafeNext,
+  registerBacAccessRule,
 } from "./shell/bac-access.js";
 import { renderLoginPage, renderRegisterPage } from "./shell/pages/auth-pages.js";
 import {
@@ -61,17 +63,41 @@ import { getAnonymizationOrchestrator } from "./shell/anonymization-orchestrator
 import { bacOrchestrator } from "./shell/orchestrator/bac-orchestrator.js";
 import {
   renderThemeStyleTag,
-  generateUnifiedThemeCssVariables,
-  getResolvedTheme,
+  getUnifiedThemeCssVariables,
   ShellThemeProvider,
   applyThemeMode,
   runWithThemeContext,
 } from "./shell/theme/theme-bridge.js";
 import { renderContext } from "./server/context/render-context.js";
 import { resolveTheme } from "./server/services/theme-resolution.service.js";
+import { getPlatformThemeId } from "./shell/theme/theme-persistence.js";
+import type { PlatformConfig } from "@mosaix/core";
 import { renderBacAdminSafely } from "./shell/renderer.js";
 import { PRIMARY_RAIL_SHARED_CSS } from "./shell/renderer.js";
 import { getPlatformFeatureFlags } from "./shell/feature-flags.js";
+
+// ─── Configuration déclarative du Shell (autonomie projet) ──────────────────
+// Le Shell ne contient aucune donnée spécifique à un projet. Toute
+// personnalisation (branding, navigation, BAC, thèmes, capacités UI) est
+// lue depuis un fichier de configuration déclarative via FileShellConfigLoader.
+// Aucun profil, rôle ou BAC n'est codé en dur dans le Shell.
+import { FileShellConfigLoader } from "./shell/config/config-loader.js";
+import type { ShellConfiguration, BacAction } from "./shell/config/shell-config.js";
+import { buildBacAccessRules } from "./shell/config/bac-access-rules.js";
+import type {
+  ShellPageContext,
+  ShellPrimaryNavViewModel,
+  ShellSecondaryNavViewModel,
+  ShellActionGroupViewModel,
+  ShellNavItemViewModel,
+  ShellActionViewModel,
+} from "./shell/config/view-models.js";
+
+// Chargeur de configuration : lit config/shell.config.json à la racine du projet.
+const shellConfigLoader = new FileShellConfigLoader(
+  FileShellConfigLoader.defaultConfigPath(process.cwd()),
+);
+let shellConfiguration: ShellConfiguration | null = null;
 
 // ─── Configuration centralisée (Lot 1 — socle) ─────────────────────
 // Chargement et validation de l'environnement au point de composition.
@@ -129,11 +155,17 @@ function appEnvIsProduction(): boolean {
 // Server decoupling modules
 import { handleMaintenanceGate } from "./server/middleware/maintenance-gate.js";
 import { dispatchApiRequest } from "./server/api-dispatcher.js";
-import { PortfolioService } from "../apps/portfolio/src/domain/portfolio-service.js";
-import { ProposalService } from "../apps/portfolio/src/domain/proposal-service.js";
-import { PostgresProposalRepository } from "../apps/portfolio/src/infrastructure/postgres-proposal-repository.js";
-import { PostgresVendableRepository } from "../apps/portfolio/src/infrastructure/postgres-vendable-repository.js";
 import { wireBacDescriptors } from "./server/bac-wiring.js";
+
+// ─── Services métier BAC (hors périmètre du Shell) ─────────────────────────
+// Le Shell n'importe AUCUN service métier concret (DIP). Chaque projet
+// fournit ses propres services via la configuration déclarative et les
+// contrats de l'API dispatcher. `buildProposalServices` est optionnel dans
+// ApiDispatcherContext : s'il est absent, la route /api/spaces/*/proposals
+// n'est tout simplement pas gérée par le Shell.
+// Exemple pour un projet ERP :
+//   import { InvoiceService } from "../apps/invoice/src/domain/invoice-service.js";
+//   buildProposalServices: (db) => ({ proposalService: new InvoiceService(db) }),
 import { renderBacPage } from "./shell/pages/bac-page.js";
 import { renderHomePage } from "./shell/pages/home-page.js";
 
@@ -158,6 +190,37 @@ function generateRequestId(): string {
 logger.info("Boot: createApplication starting");
 const app = await createApplication();
 logger.info("Boot: createApplication done");
+
+// Chargement de la configuration déclarative du Shell (autonomie projet).
+// En cas d'absence de fichier, la configuration minimale est utilisée.
+const configResult = await shellConfigLoader.load();
+shellConfiguration = configResult.config;
+logger.info(
+  `Boot: Shell configuration loaded from ${shellConfiguration?.version ?? "minimal"}`,
+);
+
+/**
+ * Enregistre les règles d'accès BAC depuis la configuration déclarative.
+ * Cette fonction fait le pont entre la configuration projet (BacContribution)
+ * et le registre d'autorisation du Shell (BacAccessRule).
+ *
+ * SECURITE : ce n'est qu'une projection d'affichage. L'autorisation réelle
+ * doit être validée côté serveur par le Runtime (PermissionRegistry.check).
+ * Le Shell ne doit JAMAIS accorder une autorisation lui-même.
+ *
+ * Mapping BacContribution → BacAccessRule :
+ * - anonymousViews : [""] si le BAC n'exige pas l'authentification, sinon []
+ * - strictViews : [""] (toutes les vues accessibles aux authentifiés — le
+ *   détail de la politique d'accès vient du Runtime)
+ * - adminOnly : bac.adminOnly
+ */
+function loadAccessRulesFromConfig(config: ShellConfiguration): void {
+  for (const rule of buildBacAccessRules(config)) {
+    registerBacAccessRule(rule);
+  }
+}
+
+loadAccessRulesFromConfig(shellConfiguration);
 const { compositionOverrideManager } = app;
 const PORT = app.env.resolvedPort;
 
@@ -198,13 +261,73 @@ if (authContainer.authManager) {
   });
 }
 
+// Identity facts (roles/display name) for the SSR display profile. The
+// IdentityStore port exposes no `roles` field, so the same `identities` row
+// is read through the DatabasePort (`?` placeholders, rewritten for pgsql).
+// A failure resolves to null → neutral member profile, never an upgrade.
+async function resolveSsrIdentity(
+  identityId: string,
+): Promise<{ displayName?: string; email?: string; roles: string[] } | null> {
+  try {
+    const rows = await app.dbAdapter.query<{
+      email: string | null;
+      displayName: string | null;
+      roles: string | null;
+    }>(
+      `SELECT email, display_name AS "displayName", roles FROM identities WHERE id = ?`,
+      [identityId],
+    );
+    const row = rows[0];
+    if (!row) return null;
+
+    let roles: string[] = [];
+    if (typeof row.roles === "string") {
+      try {
+        const parsed: unknown = JSON.parse(row.roles);
+        if (Array.isArray(parsed)) roles = parsed.map((role) => String(role));
+      } catch (_err) {
+        roles = [];
+      }
+    }
+
+    return {
+      roles,
+      ...(row.displayName ? { displayName: row.displayName } : {}),
+      ...(row.email ? { email: row.email } : {}),
+    };
+  } catch (err) {
+    logger.warn("[ssr-auth] identity roles lookup failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
 // Initialize platform feature flags with database adapter for persistent storage
 await getPlatformFeatureFlags(app.dbAdapter);
+
+// Initialize platform settings service with persistent Postgres store (platform_settings table created by migration)
+const platformSettingsStore = new PostgresPlatformSettingsStore(app.dbAdapter);
+const platformSettingsService = createPlatformSettingsService(platformSettingsStore);
+logger.info("Boot: platformSettingsService initialized with PostgresPlatformSettingsStore");
 
 // Connect BAC descriptors to their domain services (Postgres-backed).
 // A wiring failure never blocks boot: the static fallback renders honest
 // empty states and the error is logged loudly.
 await wireBacDescriptors(app.dbAdapter);
+
+// Resolve and apply persisted platform theme at boot (admin choice in platform_settings)
+// This establishes the platform-level theme before per-request resolution.
+let persistedPlatformThemeId: string | null = null;
+try {
+  persistedPlatformThemeId = await getPlatformThemeId(app.dbAdapter);
+  logger.info(`Boot: persisted platform theme resolved to "${persistedPlatformThemeId}"`);
+} catch (err) {
+  logger.warn(
+    "[theme] cannot read persisted platform theme at boot:",
+    { message: err instanceof Error ? err.message : String(err) },
+  );
+}
 
 // Static MIME types (module-level: never rebuilt per request).
 // Extended set for PWA assets and common static files.
@@ -239,7 +362,7 @@ const STRICT_RATE_LIMIT_PREFIXES = [
 function getSharedStyles(mode: ThemeMode): string {
   return `
     :root {
-      ${generateUnifiedThemeCssVariables(getResolvedTheme(mode))}
+      ${getUnifiedThemeCssVariables(mode)}
       --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
     }
@@ -247,6 +370,166 @@ function getSharedStyles(mode: ThemeMode): string {
       font-family: var(--font-sans);
       background-color: var(--background);
       color: var(--on-surface);
+    }
+    /* Mode sombre : les cartes .glass-card sont volontairement SANS bordure.
+       L'opacité des couleurs de thème est désormais correcte (cf.
+       src/shell/theme/tailwind-config.ts) ; ceci reste une décision de design
+       unique pour les cartes, sans toucher aux bordures sémantiques
+       (success / warning / error / primary / rose…). */
+    .dark .glass-card[class*="border-outline-variant"],
+    html.dark .glass-card[class*="border-outline-variant"],
+    [data-theme-mode="dark"] .glass-card[class*="border-outline-variant"] {
+      border-color: transparent;
+    }
+    /* ── Composants BAC partagés — style CENTRAL, tous les projets ───────────
+       Restaurés depuis l'ancien src/shell/styles.css (fichier jamais chargé).
+       Source unique : solara / portfolio / solidarity / booking / citadelle.
+       Couleurs issues exclusivement des tokens de thème (var(--color-*)) :
+       le rendu suit automatiquement le thème et le mode clair/sombre. */
+    .bac-page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--color-outline-variant);
+    }
+    .bac-page-header h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--color-on-surface);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .bac-page-header .bac-page-subtitle {
+      font-size: 0.75rem;
+      color: var(--color-on-surface-variant);
+      margin-top: 0.25rem;
+    }
+    /* Badges standard */
+    .bac-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.125rem 0.625rem;
+      border-radius: 9999px;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .bac-badge-success { background-color: var(--color-success-container); color: var(--color-on-success); }
+    .bac-badge-warning { background-color: var(--color-warning-container); color: var(--color-on-warning); }
+    .bac-badge-error   { background-color: var(--color-error-container);   color: var(--color-on-error);   }
+    .bac-badge-info    { background-color: var(--color-info-container);    color: var(--color-on-info);    }
+    .bac-badge-neutral { background-color: var(--color-surface-container); color: var(--color-on-surface-variant); border: 1px solid var(--color-outline-variant); }
+    /* Cartes standard */
+    .bac-card { padding: 1.25rem; border-radius: 1rem; }
+    .bac-card-compact { padding: 0.875rem; border-radius: 1rem; }
+    /* KPI card */
+    .bac-kpi-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+      padding: 1rem;
+      border-radius: 1rem;
+      background-color: var(--color-surface-container);
+      border: 1px solid var(--color-outline-variant);
+    }
+    .bac-kpi-label {
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--color-on-surface-variant);
+    }
+    .bac-kpi-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--color-on-surface);
+      font-variant-numeric: tabular-nums;
+    }
+    /* Empty state */
+    .bac-empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 3rem 1.5rem;
+      border-radius: 1rem;
+      background-color: var(--color-surface-container);
+      border: 1px solid var(--color-outline-variant);
+      gap: 0.75rem;
+    }
+    .bac-empty-state h3 {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--color-on-surface);
+    }
+    .bac-empty-state p {
+      font-size: 0.75rem;
+      color: var(--color-on-surface-variant);
+      max-width: 24rem;
+    }
+    /* Onglet admin actif (sidebar admin) — état piloté par switchAdminTab(). */
+    .admin-tab-btn.active {
+      background-color: color-mix(in srgb, var(--color-primary) 14%, transparent) !important;
+      color: var(--color-primary) !important;
+      border-color: color-mix(in srgb, var(--color-primary) 30%, transparent) !important;
+      font-weight: 600 !important;
+      box-shadow: 0 1px 3px color-mix(in srgb, #000 10%, transparent),
+        inset 0 0 12px color-mix(in srgb, var(--color-primary) 8%, transparent);
+    }
+    .admin-tab-btn.active .material-symbols-outlined {
+      color: var(--color-primary) !important;
+      transform: scale(1.08);
+    }
+    /* ── Onglets BAC (chips segmentés) — style CENTRAL, tous les projets ─────
+       Utilisé par solara / portfolio / solidarity / citadelle via .bac-tab-btn.
+       Couleurs issues exclusivement des tokens de thème (var(--color-*)) via
+       color-mix : le rendu suit automatiquement le thème et le mode clair/sombre.
+       Ne pas redéfinir .bac-tab-btn dans un app : modifier ICI uniquement. */
+    .bac-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.4rem 0.75rem;
+      border-radius: 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      text-decoration: none;
+      cursor: pointer;
+      color: var(--color-on-surface-variant);
+      background-color: color-mix(in srgb, var(--color-surface-container) 65%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-outline-variant) 28%, transparent);
+      transition: background-color 0.15s ease, color 0.15s ease,
+        border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    }
+    .bac-tab-btn:hover {
+      color: var(--color-on-surface);
+      background-color: color-mix(in srgb, var(--color-surface-container-high) 75%, transparent);
+      border-color: color-mix(in srgb, var(--color-outline-variant) 50%, transparent);
+    }
+    .bac-tab-btn:active {
+      transform: translateY(1px);
+    }
+    .bac-tab-btn.active,
+    .bac-tab-btn[aria-selected="true"] {
+      color: var(--color-on-primary);
+      background-color: var(--color-primary);
+      border-color: transparent;
+      font-weight: 700;
+      box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--color-primary) 55%, transparent);
+    }
+    .bac-tab-btn:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
     }
     .sidebar-collapsed .secondary-sidebar {
       display: none !important;
@@ -258,9 +541,9 @@ function getSharedStyles(mode: ThemeMode): string {
        les pages BAC + tooltips flottants. Source unique : renderer.ts. */
     ${PRIMARY_RAIL_SHARED_CSS}
   `;
-  /* NOTE: .glass-card is defined exclusively in src/shell/styles.css using
-     --color-* tokens so it adapts to all themes and modes automatically.
-     Do not add hardcoded RGBA overrides here — they bypass the Theme Manager. */
+  /* NOTE: les couleurs de thème viennent EXCLUSIVEMENT de theme-bridge
+     (generateUnifiedThemeCssVariables). Ne pas ajouter d'override RGBA codé en
+     dur ici : cela contournerait le Theme Manager. */
 }
 
 function headersToRecord(
@@ -272,6 +555,138 @@ function headersToRecord(
     else if (Array.isArray(value)) out[key] = value.join(", ");
   }
   return out;
+}
+
+/**
+ * Construit le ViewModel de navigation primaire depuis la configuration
+ * déclarative du Shell. Aucune autorisation n'est calculée ici : c'est une
+ * projection d'affichage. Le filtrage par auth est purement visuel (guest
+ * voit les BAC non protégés, authentifié voit tous les BAC déclarés).
+ *
+ * Conforme au principe ISP : le renderer reçoit uniquement les données
+ * dont il a besoin pour l'affichage.
+ */
+function buildPrimaryNavViewModel(
+  config: ShellConfiguration,
+  ssrAuth: SsrAuthContext,
+  activeRoute: string,
+): ShellPrimaryNavViewModel {
+  const isAnonymous = ssrAuth.kind === "anonymous";
+  const items: ShellNavItemViewModel[] = [];
+
+  // Items globaux déclarés dans la config
+  for (const item of config.navigation.globalItems) {
+    if (item.visible === false) continue;
+    if (item.permission && isAnonymous) continue; // permission → authentifié requis
+    items.push({
+      id: item.id,
+      label: item.label,
+      route: item.route,
+      icon: item.icon,
+      active: activeRoute === item.route || activeRoute.startsWith(item.route + "/"),
+      visible: true,
+    });
+  }
+
+  // Contributions BAC visibles en navigation
+  for (const bac of config.bacContributions) {
+    if (!bac.visibleInNavigation) continue;
+    if (bac.requiresAuth && isAnonymous) continue;
+    items.push({
+      id: bac.id,
+      label: bac.name,
+      route: bac.route,
+      icon: bac.icon,
+      active: activeRoute === bac.route || activeRoute.startsWith(bac.route + "/"),
+      visible: true,
+    });
+  }
+
+  const activeItemId = items.find((i) => i.active)?.id;
+
+  return {
+    items,
+    activeItemId,
+    branding: {
+      platformName: config.branding.platformName,
+      defaultThemeId: config.branding.defaultThemeId,
+    },
+  };
+}
+
+/**
+ * Construit le ViewModel de navigation secondaire (actions contextuelles)
+ * pour un BAC donné, depuis la configuration déclarative.
+ */
+function buildSecondaryNavViewModel(
+  config: ShellConfiguration,
+  bacId: string,
+  currentUrl: string,
+): ShellSecondaryNavViewModel | undefined {
+  // The Shell passes manifest ids (`@ijideals/<bac>`) while the project
+  // configuration keys contributions by clean id (`<bac>`). Normalize here so
+  // every call site gets the same lookup (a mismatch silently fell back to the
+  // legacy "Contexte introuvable." sidebar).
+  const cleanBacId = bacId.replace(/^@(?:apps|ijideals)\//, "");
+  const bac = config.bacContributions.find(
+    (b) => b.id === cleanBacId || b.id === bacId,
+  );
+  if (!bac) return undefined;
+
+  // Query-aware active detection: `/imperia?tab=policies` and
+  // `/imperia?tab=status` share a pathname but are different sections. A
+  // route without a query matches its path regardless of the current query.
+  const isActive = (route: string | undefined): boolean => {
+    if (!route) return false;
+    const [routePath, routeQuery = ""] = route.split("?");
+    const [currentPath, currentQuery = ""] = currentUrl.split("?");
+    if (currentPath !== routePath) {
+      return currentUrl === route || currentUrl.startsWith(route + "/");
+    }
+    if (!routeQuery) return true;
+    const routeParams = new URLSearchParams(routeQuery);
+    const currentParams = new URLSearchParams(currentQuery);
+    for (const [key, value] of routeParams.entries()) {
+      if (currentParams.get(key) !== value) return false;
+    }
+    return true;
+  };
+
+  const mapAction = (action: BacAction): ShellActionViewModel => ({
+    id: action.id,
+    label: action.label,
+    icon: action.icon,
+    route: action.route,
+    type: action.type,
+    active: isActive(action.route),
+    badge: action.badge,
+    badgeClass: action.badgeClass,
+    permission: action.permission,
+  });
+
+  const actions: ShellActionViewModel[] = bac.actions.map(mapAction);
+
+  const groups: ShellActionGroupViewModel[] | undefined = bac.actionGroups?.length
+    ? bac.actionGroups.map((group) => ({
+        id: group.id,
+        label: group.label,
+        icon: group.icon,
+        actions: group.items.map(mapAction),
+      }))
+    : undefined;
+
+  const cta = actions.find((a) => a.type === "navigate") ?? undefined;
+
+  return {
+    bacId: bac.id,
+    bacName: bac.name,
+    bacRoute: bac.route,
+    contextTitle: bac.name,
+    contextSubtitle: undefined,
+    actions,
+    groups,
+    cta,
+  };
 }
 
 async function handleRequest(
@@ -308,10 +723,14 @@ async function handleRequest(
 
     // 1. Static Assets Delivery (public/ root serves both /public/* and root assets like /site.webmanifest)
     const publicDir = path.resolve(process.cwd(), "public");
+    const appsDir = path.resolve(process.cwd(), "apps");
     let staticPath: string | null = null;
     
     if (pathname.startsWith("/public/")) {
       // Explicit /public/* path
+      staticPath = path.resolve(process.cwd(), "." + pathname);
+    } else if (pathname.startsWith("/apps/")) {
+      // BAC assets path (e.g. /apps/commerce/assets/icon.svg)
       staticPath = path.resolve(process.cwd(), "." + pathname);
     } else if (
       // Root-level static assets (favicon, manifest, etc.)
@@ -324,7 +743,7 @@ async function handleRequest(
     }
     
     if (staticPath) {
-      if (!staticPath.startsWith(publicDir)) {
+      if (!staticPath.startsWith(publicDir) && !staticPath.startsWith(appsDir)) {
         res.writeHead(403, { "Content-Type": "text/plain" });
         res.end("Forbidden");
         return;
@@ -343,21 +762,40 @@ async function handleRequest(
     // Single source of truth: profiles.ts (S-01/A-01). The role cookie is a
     // demo credential — never a trust boundary; production gates live in
     // SecurityGuard + isDemoMode().
-    const currentUser: UserProfile = getActiveUserProfile(req, parsedUrl);
     // AUTH-07: request identity for the navbar boundary. Real sessions win;
     // demo personas only when demo mode is on; otherwise explicit anonymous
-    // (auth buttons, never the user menu). Sidebar/authorization flows keep
-    // using `currentUser` until AUTH-05 ports land — the navbar is the only
-    // consumer of `ssrAuth` for now.
-    const ssrAuth: SsrAuthContext = await buildSsrAuthContext(req, parsedUrl);
+    // (auth buttons, never the user menu). Identity roles are read from the
+    // session's identity row so admin/superadmin BACs (e.g. Imperia) are
+    // reachable by real accounts.
+    const ssrAuth: SsrAuthContext = await buildSsrAuthContext(req, parsedUrl, {
+      resolveIdentity: resolveSsrIdentity,
+    });
+    // `currentUser` stays the rendering/execution projection: the resolved
+    // session profile when authenticated/demo, the neutral profile otherwise.
+    const currentUser: UserProfile =
+      ssrAuth.kind === "anonymous"
+        ? getActiveUserProfile(req, parsedUrl)
+        : ssrAuth.profile;
     // Navigation profile derived from the SAME access policy as the route
     // guard below (never `allowedBacs` as a competing authority). Display
     // only — enforcement happens in the guard.
     const navProfile: UserProfile = buildNavProfile(ssrAuth, apps);
     const activeSpaceProfile = await getActiveSpaceProfile(req, parsedUrl, app.dbAdapter);
     const currentSpace = activeSpaceProfile ? activeSpaceProfile.id : null;
+    // TEMPORARY theme palette override (dev switch): a `mosaix_theme_id` cookie
+    // previews any theme from themes/ at the HIGHEST priority. Invalid values
+    // simply fall through the normal hierarchy inside resolveTheme().
+    // Remove together with `theme-palette-routes.ts` and the header selector.
+    const themeIdCookie = (req.headers.cookie || "").match(
+      /mosaix_theme_id=([a-z0-9-]+)/i,
+    );
+    const themeOverride = themeIdCookie ? themeIdCookie[1] : undefined;
     // Resolve the theme for the resolved space (or fallback to platform default)
-    const resolvedTheme = await resolveTheme(activeSpaceProfile?.themeId);
+    const resolvedTheme = await resolveTheme(
+      themeOverride ?? activeSpaceProfile?.themeId,
+      persistedPlatformThemeId ?? undefined,
+      app.appConfig.platform,
+    );
     // Store in AsyncLocalStorage so downstream rendering can access it without globals
     renderContext.enterWith({ space: activeSpaceProfile, theme: resolvedTheme });
 
@@ -365,8 +803,13 @@ async function handleRequest(
     // Initialize with defaults; they will be assigned inside runWithThemeContext
     let currentThemeMode: ThemeMode = "dark" as ThemeMode;
     let sharedStyles: string = "";
+    let primaryNav: ShellPrimaryNavViewModel | undefined;
 
-    await runWithThemeContext(async () => {
+    // P0-1 : `handled` indique si la requête a déjà été répondue DANS le
+    // contexte de thème. Sans ce booléen, le pipeline reprenait au routage BAC
+    // après la fermeture du contexte et écrivait des en-têtes déjà envoyés
+    // (ERR_HTTP_HEADERS_SENT sur chaque requête API/login).
+    const handled = await runWithThemeContext(async (): Promise<boolean> => {
       // Tell the theme bridge the active theme id
       ShellThemeProvider.setActiveThemeId(resolvedTheme.themeId);
       const themeCookie = (req.headers.cookie || "").match(
@@ -383,6 +826,12 @@ async function handleRequest(
 
       sharedStyles = getSharedStyles(currentThemeMode);
 
+      // Navigation primaire depuis la configuration déclarative (projection d'affichage).
+      // Aucune autorisation calculée ici : le route guard reste le point d'application.
+      primaryNav = shellConfiguration
+        ? buildPrimaryNavViewModel(shellConfiguration, ssrAuth, pathname)
+        : undefined;
+
       // 3. Platform Maintenance Gate Middleware (FEAT-01)
       if (
         handleMaintenanceGate(
@@ -394,7 +843,7 @@ async function handleRequest(
           sharedStyles,
         )
       ) {
-        return;
+        return true;
       }
 
       // 4. API Request Dispatcher (Theme, User, Flags, Compositions, Auth, Feed, GDPR, SSE)
@@ -406,14 +855,13 @@ async function handleRequest(
         eventBackplane: distributedEventBackplane,
         anonymizationOrchestrator: getAnonymizationOrchestrator(app.dbAdapter),
         db: app.dbAdapter,
-        buildProposalServices: (db) => {
-          const portfolioService = new PortfolioService(new PostgresVendableRepository(db));
-          const proposalService = new ProposalService(new PostgresProposalRepository(db), portfolioService);
-          return { portfolioService, proposalService };
-        },
+        identityStore,
+        // buildProposalServices non fourni par le Shell : le projet doit
+        // injecter ses propres services métier via la configuration.
+        // Voir commentaire aux imports (suppression des imports Portfolio concrets).
       });
       if (isApiHandled) {
-        return;
+        return true;
       }
 
       // 4b. Public auth pages (login + public registration, both functional).
@@ -422,13 +870,13 @@ async function handleRequest(
         if (req.method !== "GET") {
           res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
           res.end("Method not allowed");
-          return;
+          return true;
         }
         const safeNext = resolveSafeNext(parsedUrl.searchParams.get("next"));
         if (ssrAuth.kind !== "anonymous") {
           res.writeHead(302, { Location: safeNext });
           res.end();
-          return;
+          return true;
         }
         const html =
           pathname === "/login"
@@ -446,10 +894,26 @@ async function handleRequest(
               });
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(html);
-        return;
+        return true;
       }
+
+      // Aucun handler du contexte n'a répondu : le pipeline parent poursuit
+      // (routage BAC, BAC par défaut, home).
+      return false;
     });
 
+    if (handled) {
+      return;
+    }
+
+
+    // Legacy route: the former "identity" module is now Citadelle.
+    // Old bookmarks must not silently fall through to the default BAC.
+    if (pathname === "/identity" || pathname.startsWith("/identity/")) {
+      res.writeHead(302, { Location: "/citadelle?tab=account" });
+      res.end();
+      return;
+    }
 
     // 5. BAC Workspace Views Routing
     const matchedApp = apps.find(
@@ -457,7 +921,7 @@ async function handleRequest(
     );
 
     if (matchedApp) {
-      const cleanAppId = matchedApp.id.replace(/^@apps\//, "");
+      const cleanAppId = matchedApp.id.replace(/^@(?:apps|ijideals)\//, "");
       // Global BAC access policy (guest boundary): same resolver as nav
       // filtering. `?view=` normalization is shared so a request can never
       // be authorized under one interpretation and rendered under another.
@@ -513,6 +977,8 @@ async function handleRequest(
             ? { id: "guest", roles: [] as string[], permissions: [] as string[], isAuthenticated: false as const }
             : {
                 id: currentUser.id,
+                displayName: currentUser.name,
+                ...(currentUser.email ? { email: currentUser.email } : {}),
                 roles: [currentUser.role],
                 permissions: currentUser.permissions,
                 isAuthenticated: true as const,
@@ -547,6 +1013,10 @@ async function handleRequest(
         renderedContent = renderBacAdminSafely(matchedApp.id, appContributions);
       }
 
+      const secondaryNav = shellConfiguration
+        ? buildSecondaryNavViewModel(shellConfiguration, matchedApp.id, req.url || pathname)
+        : undefined;
+
       const html = renderBacPage({
         activeMode: currentThemeMode,
         sharedStyles,
@@ -558,6 +1028,8 @@ async function handleRequest(
         requestUrl: req.url,
         auth: ssrAuth,
         navProfile,
+        primaryNav,
+        secondaryNav,
       });
 
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -581,7 +1053,7 @@ async function handleRequest(
 
     if (defaultBacResolution) {
       const { descriptor } = defaultBacResolution;
-      const cleanAppId = descriptor.id.replace(/^@apps\//, "");
+      const cleanAppId = descriptor.id.replace(/^@(?:apps|ijideals)\//, "");
       // Same global policy as explicit BAC routes: the default BAC is not
       // a backdoor for anonymous visitors (e.g. unknown path rendering the
       // solara feed).
@@ -607,6 +1079,8 @@ async function handleRequest(
             ? { id: "guest", roles: [] as string[], permissions: [] as string[], isAuthenticated: false as const }
             : {
                 id: currentUser.id,
+                displayName: currentUser.name,
+                ...(currentUser.email ? { email: currentUser.email } : {}),
                 roles: [currentUser.role],
                 permissions: currentUser.permissions,
                 isAuthenticated: true as const,
@@ -631,6 +1105,10 @@ async function handleRequest(
         category: "Application Principale",
       };
 
+      const secondaryNav = shellConfiguration
+        ? buildSecondaryNavViewModel(shellConfiguration, descriptor.id, req.url || "/")
+        : undefined;
+
       const html = renderBacPage({
         activeMode: currentThemeMode,
         sharedStyles,
@@ -642,6 +1120,8 @@ async function handleRequest(
         requestUrl: req.url,
         auth: ssrAuth,
         navProfile,
+        primaryNav,
+        secondaryNav,
       });
 
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -676,6 +1156,7 @@ async function handleRequest(
       requestUrl: req.url,
       auth: ssrAuth,
       navProfile,
+      primaryNav,
     });
 
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
