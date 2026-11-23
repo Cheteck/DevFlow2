@@ -4,7 +4,7 @@
  * profile) and asserted here without booting HTTP.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import {
   renderMobileCreateSheet,
   renderMobileNotificationsSheet,
@@ -17,6 +17,31 @@ import { getShellClientScripts } from "./client/shell-client-scripts.js";
 import { ANONYMOUS_NAV_PROFILE } from "./bac-access.js";
 import { buildNavProfile } from "./bac-access.js";
 import { USER_PROFILES } from "./profiles.js";
+import { shellRegistry } from "@mosaix/core";
+import { registerProjectBacAccessRules } from "../../tests/support/register-project-bac-rules.js";
+
+beforeEach(() => {
+  registerProjectBacAccessRules();
+  // Contributions contextuelles : depuis le refactor d'autonomie, le Shell
+  // n'en code plus aucune en dur. Le test enregistre la contribution commerce
+  // que le composition root du projet fournit normalement.
+  shellRegistry.register({
+    bacId: "commerce",
+    context: {
+      title: "Boutique",
+      subtitle: "Commerce",
+      ctaLabel: "Voir mon Panier",
+    },
+    actions: [
+      {
+        id: "com-catalog",
+        label: "Catalogue",
+        icon: "storefront",
+        route: "/commerce",
+      },
+    ],
+  });
+});
 
 const GUEST = ANONYMOUS_NAV_PROFILE;
 const MEMBER = USER_PROFILES.member;
@@ -68,13 +93,13 @@ describe("mobile bottom nav", () => {
 });
 
 describe("primary sidebar", () => {
-  it("sends the guest avatar to login, members to identity", () => {
+  it("sends the guest avatar to login, members to their Citadelle account", () => {
     const guest = renderPrimarySidebar(GUEST, "/commerce", null);
-    expect(guest).not.toContain('href="/identity"');
+    expect(guest).not.toContain('href="/citadelle?tab=account"');
     expect(guest).toContain("/login?next=");
 
     const member = renderPrimarySidebar(MEMBER, "/commerce", null);
-    expect(member).toContain('href="/identity"');
+    expect(member).toContain('href="/citadelle?tab=account"');
   });
 
   it("shows only policy-derived BAC icons to guests", () => {
@@ -143,5 +168,50 @@ describe("secondary sidebar", () => {
 
     const member = renderSecondarySidebar(MEMBER, "commerce", "/commerce", null);
     expect(member).toContain("Voir mon Panier");
+  });
+
+  it("renders no sidebar (never a broken placeholder) for an unconfigured BAC", () => {
+    const html = renderSecondarySidebar(MEMBER, "unknown-bac", "/unknown-bac", null);
+    expect(html).toBe("");
+    expect(html).not.toContain("Contexte introuvable");
+  });
+
+  it("balances its own tags — never closes the shell flex wrapper early", () => {
+    const legacy = renderSecondarySidebar(MEMBER, "commerce", "/commerce", null);
+    const fromViewModel = renderSecondarySidebar(MEMBER, "commerce", "/commerce", null, {
+      bacId: "commerce",
+      bacName: "Commerce",
+      bacRoute: "/commerce",
+      contextTitle: "Commerce",
+      actions: [
+        {
+          id: "cart",
+          label: "Panier",
+          icon: "shopping_cart",
+          route: "/commerce?view=cart",
+          type: "navigate",
+          active: true,
+        },
+      ],
+      cta: {
+        id: "checkout",
+        label: "Voir mon Panier",
+        icon: "shopping_cart",
+        route: "/commerce?view=cart",
+        type: "navigate",
+      },
+    });
+
+    for (const html of [legacy, fromViewModel]) {
+      // A stray </div> would close the shell's `flex min-h-screen` wrapper
+      // in the browser, pushing .main-workspace below a full empty viewport.
+      expect((html.match(/<div\b/g) || []).length).toBe(
+        (html.match(/<\/div>/g) || []).length,
+      );
+      expect((html.match(/<nav\b/g) || []).length).toBe(
+        (html.match(/<\/nav>/g) || []).length,
+      );
+      expect(html.trimEnd().endsWith("</nav>")).toBe(true);
+    }
   });
 });

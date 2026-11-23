@@ -22,8 +22,7 @@
  * négligeable). Condition d'isolation : tout contenu variant par tenant /
  * contexte DOIT transiter par `themeStyleTagHtml` ou `sharedStylesHtml`
  * (couverts par hash) — jamais par un global non cléf (les couleurs Tailwind
- * et le CSS `.glass-card` dérivent uniquement de `bridgeMode` + theme id,
- * eux-mêmes cléf).
+ * dérivent uniquement de `bridgeMode` + theme id, eux-mêmes cléf).
  *
  * BREAKING (2026-10-13) : `renderHeadBlock()` retourne désormais le contenu
  * INTÉRIEUR du `<head>` (sans balises `<head>` englobantes) afin que les
@@ -38,6 +37,7 @@ import { escapeHtml } from "@mosaix/support";
 import {
   getActiveThemeId,
 } from "./theme/theme-bridge.js";
+import { buildTailwindConfigScript } from "./theme/tailwind-config.js";
 
 // Single canonical escapeHtml lives in @mosaix/support (A-03).
 // This module re-exports it so existing deep imports keep working.
@@ -112,59 +112,32 @@ export function renderHeadBlock(
       <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
       <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
       <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-      <script id="tailwind-config">
-        tailwind.config = {
-          darkMode: "class",
-          theme: {
-            extend: {
-              fontFamily: {
-                'sans': ['var(--font-sans)', 'system-ui', '-apple-system', 'sans-serif'],
-                'mono': ['var(--font-mono)', 'JetBrains Mono', 'ui-monospace', 'monospace'],
-              },
-              colors: {
-                'primary': 'var(--color-primary)',
-                'primary-hover': 'var(--color-primary-hover)',
-                'on-primary': 'var(--color-on-primary)',
-                'secondary': 'var(--color-secondary)',
-                'surface': 'var(--color-surface)',
-                'on-surface': 'var(--color-on-surface)',
-                'on-surface-variant': 'var(--color-on-surface-variant)',
-                'surface-variant': 'var(--color-surface-variant)',
-                'surface-container-lowest': 'var(--color-surface-container-lowest)',
-                'surface-container-low': 'var(--color-surface-container-low)',
-                'surface-container': 'var(--color-surface-container)',
-                'surface-container-high': 'var(--color-surface-container-high)',
-                'surface-container-highest': 'var(--color-surface-container-highest)',
-                'outline-variant': 'var(--color-outline-variant)',
-                'success': 'var(--color-success)',
-                'success-hover': 'var(--color-success-hover)',
-                'success-container': 'var(--color-success-container)',
-                'on-success': 'var(--color-on-success)',
-                'warning': 'var(--color-warning)',
-                'warning-hover': 'var(--color-warning-hover)',
-                'warning-container': 'var(--color-warning-container)',
-                'on-warning': 'var(--color-on-warning)',
-                'error': 'var(--color-error)',
-                'error-hover': 'var(--color-error-hover)',
-                'error-container': 'var(--color-error-container)',
-                'on-error': 'var(--color-on-error)',
-                'info': 'var(--color-info)',
-                'info-hover': 'var(--color-info-hover)',
-                'info-container': 'var(--color-info-container)',
-                'on-info': 'var(--color-on-info)',
-                'background': 'var(--color-background, #ffffff)',
-              }
-            }
-          }
-        }
-      </script>
+      ${buildTailwindConfigScript()}
       <style>
         ${sharedStylesHtml}
-        /* NOTE: .glass-card canonical definition is in styles.css via --color-* tokens.
-           No RGBA overrides here — the Theme Manager controls all visual properties. */
+        /* Forms & Inputs dark mode contrast overrides (overriding @tailwindcss/forms defaults) */
+        input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+        textarea,
+        select {
+          color: var(--color-on-surface);
+          border-color: var(--color-outline-variant);
+        }
+        input:-webkit-autofill,
+        input:-webkit-autofill:hover,
+        input:-webkit-autofill:focus,
+        textarea:-webkit-autofill,
+        textarea:-webkit-autofill:hover,
+        textarea:-webkit-autofill:focus {
+          -webkit-text-fill-color: var(--color-on-surface) !important;
+          -webkit-box-shadow: 0 0 0 1000px var(--color-surface-container) inset !important;
+          transition: background-color 5000s ease-in-out 0s;
+        }
+        /* NOTE: aucun override .glass-card ici — l'apparence vient des
+           utilitaires Tailwind + des tokens de thème (Theme Manager), jamais
+           de RGBA codés en dur. */
         .glass-hover-glow:hover {
-          box-shadow: 0 0 20px color-mix(in srgb, var(--color-primary) 15%, transparent);
-          border-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
+          box-shadow: 0 0 20px rgba(var(--color-primary), 0.15);
+          border-color: rgba(var(--color-primary), 0.3);
           transition: all var(--mx-motion-durationNormal, 300ms) var(--mx-motion-easing, cubic-bezier(0.4, 0, 0.2, 1));
         }
         .no-scrollbar::-webkit-scrollbar { display: none; }

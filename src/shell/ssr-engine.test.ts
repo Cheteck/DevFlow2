@@ -46,8 +46,7 @@ describe("renderHeadBlock cache key (P1)", () => {
   it("maps unknown modes to the light bridge variant and uses token-based glass styles", () => {
     ssrFragmentCache.invalidate("head:");
     const out = renderHeadBlock("M", "system", THEME_A, SHARED_A);
-    // glass-card is now defined in styles.css via --color-* tokens (no hardcoded RGBA).
-    // The head block should contain the sharedStyles and NOT override .glass-card inline.
+    // The head block should contain sharedStyles and must NOT hardcode .glass-card RGBA.
     expect(out).not.toContain("rgba(255, 255, 255, 0.7)");
     expect(out).toContain("--mx-a:1");
   });
@@ -83,9 +82,13 @@ describe("renderHeadBlock safety & composition", () => {
 });
 
 describe("renderHeadBlock Tailwind token bridge", () => {
-  it("maps every semantic status token to its --color-* variable", () => {
+  it("maps every semantic status token through the centralized color-mix bridge", () => {
     ssrFragmentCache.invalidate("head:");
     const out = renderHeadBlock("T", "dark", THEME_A, SHARED_A);
+    expect(out).toContain('id="tailwind-config"');
+    expect(out).toContain("color-mix(in srgb, var(--color-success)");
+    // Legacy opacity helper is incompatible with hex theme vars — must be gone.
+    expect(out).not.toContain("withOpacity");
     for (const token of [
       "success",
       "success-hover",
@@ -104,7 +107,7 @@ describe("renderHeadBlock Tailwind token bridge", () => {
       "info-container",
       "on-info",
     ]) {
-      expect(out).toContain(`'${token}': 'var(--color-${token})'`);
+      expect(out).toContain(`var(--color-${token})`);
     }
   });
 });

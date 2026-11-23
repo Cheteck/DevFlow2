@@ -21,6 +21,10 @@ import type { SsrAuthContext } from "../ssr-auth-context.js";
 import { renderHeadBlock } from "../ssr-engine.js";
 import { renderThemeStyleTag } from "../theme/theme-bridge.js";
 import { getShellClientScripts } from "../client/shell-client-scripts.js";
+import type {
+  ShellPrimaryNavViewModel,
+  ShellSecondaryNavViewModel,
+} from "../config/view-models.js";
 
 export interface HomePageOptions {
   activeMode: ThemeMode;
@@ -40,6 +44,16 @@ export interface HomePageOptions {
    * only — the route guard stays the enforcement point.
    */
   navProfile?: UserProfile;
+  /**
+   * Navigation primaire déclarative (projection du composition root).
+   * Si fournie, utilisée par renderPrimarySidebar au lieu du calcul local.
+   */
+  primaryNav?: ShellPrimaryNavViewModel;
+  /**
+   * Navigation secondaire déclarative (actions contextuelles du BAC actif).
+   * Si fournie, utilisée par renderSecondarySidebar au lieu du calcul local.
+   */
+  secondaryNav?: ShellSecondaryNavViewModel;
 }
 
 export function renderHomePage(opts: HomePageOptions): string {
@@ -82,10 +96,10 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
   <div class="flex min-h-screen">
 
     <!-- 1. PRIMARY SIDEBAR (RBAC FILTERED) -->
-    ${renderPrimarySidebar(nav, "/", currentSpace)}
+    ${renderPrimarySidebar(nav, "/", currentSpace, opts.primaryNav)}
 
     <!-- 2. SECONDARY CONTEXTUAL SIDEBAR (PERMISSION FILTERED) -->
-    ${renderSecondarySidebar(nav, "shell_home", requestUrl || "/", currentSpace)}
+    ${renderSecondarySidebar(nav, "shell_home", requestUrl || "/", currentSpace, opts.secondaryNav)}
 
     <!-- MOBILE NAVIGATION DRAWER -->
     ${renderMobileDrawer(nav, "/", activeMode)}
@@ -94,7 +108,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
     <div class="main-workspace flex-1 flex flex-col min-w-0 md:ml-[72px] lg:ml-[336px]">
       
       <!-- TOP NAVIGATION BAR WITH USER SWITCHER (PRE-PRODUCTION GRADE) -->
-      <header class="h-[68px] sticky top-0 z-40 bg-surface/85 backdrop-blur-2xl border-b border-outline-variant/15 px-4 sm:px-6 flex items-center justify-between gap-4 select-none">
+      <header class="h-14 sticky top-0 z-40 bg-surface/85 backdrop-blur-2xl border-b border-white/[0.06] px-4 sm:px-6 flex items-center justify-between gap-4 select-none">
         
         <!-- Left Title / Context / Breadcrumb -->
         <div class="flex items-center gap-3 min-w-0">

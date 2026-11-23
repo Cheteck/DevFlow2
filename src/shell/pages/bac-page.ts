@@ -18,17 +18,11 @@ import {
 } from "../renderer.js";
 import type { SsrAuthContext } from "../ssr-auth-context.js";
 import { getShellClientScripts } from "../client/shell-client-scripts.js";
-const TAILWIND_COLOR_KEYS: readonly string[] = [
-  "primary", "primary-hover", "on-primary", "secondary", "surface",
-  "on-surface", "on-surface-variant", "surface-variant",
-  "surface-container-lowest", "surface-container-low", "surface-container",
-  "surface-container-high", "surface-container-highest", "outline-variant",
-  "success", "success-hover", "success-container", "on-success",
-  "warning", "warning-hover", "warning-container", "on-warning",
-  "error", "error-hover", "error-container", "on-error",
-  "info", "info-hover", "info-container", "on-info",
-  "background",
-] as const;
+import { buildTailwindConfigScript } from "../theme/tailwind-config.js";
+import type {
+  ShellPrimaryNavViewModel,
+  ShellSecondaryNavViewModel,
+} from "../config/view-models.js";
 
 export interface BacPageOptions {
   activeMode: ThemeMode;
@@ -54,6 +48,16 @@ export interface BacPageOptions {
    * only — the route guard stays the enforcement point.
    */
   navProfile?: UserProfile;
+  /**
+   * Navigation primaire déclarative (projection du composition root).
+   * Si fournie, utilisée par renderPrimarySidebar au lieu du calcul local.
+   */
+  primaryNav?: ShellPrimaryNavViewModel;
+  /**
+   * Navigation secondaire déclarative (actions contextuelles du BAC actif).
+   * Si fournie, utilisée par renderSecondarySidebar au lieu du calcul local.
+   */
+  secondaryNav?: ShellSecondaryNavViewModel;
 }
 
 export function renderBacPage(opts: BacPageOptions): string {
@@ -77,21 +81,9 @@ export function renderBacPage(opts: BacPageOptions): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(matchedApp.name)} — MosaiX Experience</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <!-- Couleurs issues de themes/*.json (< neutralisé, pas de breakout script). sharedStyles/themeStyle : fragments internes, jamais de données utilisateur brutes. -->
-  <script id="tailwind-config">
-    tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          colors: ${JSON.stringify(
-            Object.fromEntries(
-              TAILWIND_COLOR_KEYS.map((k) => [k, `var(--color-${k})`])
-            )
-          ).replace(/</g, "\\u003c")}
-        }
-      }
-    };
-  </script>
+  <!-- Source unique de la config Tailwind : src/shell/theme/tailwind-config.ts.
+       Les couleurs restent des var(--color-*) (thème sélectionnable à chaud). -->
+  ${buildTailwindConfigScript()}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
   
@@ -126,10 +118,10 @@ export function renderBacPage(opts: BacPageOptions): string {
   <div class="flex min-h-screen">
     
     <!-- PRIMARY SIDEBAR (RBAC FILTERED) -->
-    ${renderPrimarySidebar(nav, matchedApp.route, currentSpace)}
+    ${renderPrimarySidebar(nav, matchedApp.route, currentSpace, opts.primaryNav)}
 
     <!-- SECONDARY CONTEXTUAL SIDEBAR (PERMISSION FILTERED) -->
-    ${renderSecondarySidebar(nav, matchedApp.id, requestUrl || matchedApp.route, currentSpace)}
+    ${renderSecondarySidebar(nav, matchedApp.id, requestUrl || matchedApp.route, currentSpace, opts.secondaryNav)}
 
     <!-- MOBILE NAVIGATION DRAWER -->
     ${renderMobileDrawer(nav, matchedApp.route, activeMode)}
@@ -138,7 +130,7 @@ export function renderBacPage(opts: BacPageOptions): string {
     <div class="main-workspace flex-1 flex flex-col min-w-0 md:ml-[72px] lg:ml-[336px]">
       
       <!-- TOP BAR WITH USER SWITCHER (PRE-PRODUCTION GRADE) -->
-      <header class="h-[68px] sticky top-0 z-40 bg-surface/85 backdrop-blur-2xl border-b border-outline-variant/15 px-4 sm:px-6 flex items-center justify-between gap-4 select-none">
+      <header class="h-14 sticky top-0 z-40 bg-surface/85 backdrop-blur-2xl border-b border-white/[0.06] px-4 sm:px-6 flex items-center justify-between gap-4 select-none">
         <div class="flex items-center gap-3 min-w-0">
           <!-- Mobile Menu Trigger -->
           <button onclick="toggleMobileDrawer()" class="md:hidden p-2 rounded-xl hover:bg-surface-variant/40 transition text-on-surface-variant hover:text-on-surface cursor-pointer shrink-0" title="Menu Principal">
@@ -181,6 +173,16 @@ export function renderBacPage(opts: BacPageOptions): string {
             <button onclick="setTheme('dark')" class="px-2 py-1 rounded-lg transition ${activeMode === "dark" ? "bg-primary text-on-primary font-bold shadow-sm" : "text-on-surface-variant hover:bg-surface-variant/30"}" title="Thème Sombre">Dark</button>
             <button onclick="setTheme('system')" class="px-2 py-1 rounded-lg transition ${activeMode === "system" ? "bg-primary text-on-primary font-bold shadow-sm" : "text-on-surface-variant hover:bg-surface-variant/30"}" title="Thème Automatique">Auto</button>
             
+          </div>
+
+          <!-- TEMPORARY: Theme palette switch (preview any themes/ entry in real time).
+               Remove with /api/theme/palette, the cookie override in start.ts and
+               the setThemePalette block in shell-client-scripts.ts. -->
+          <div class="hidden lg:flex items-center gap-1 bg-surface-container-low border border-outline-variant/20 p-0.5 pl-2 rounded-xl text-xs" title="Changer de thème (temporaire)">
+            <span class="material-symbols-outlined text-sm text-on-surface-variant">palette</span>
+            <select id="mosaix-theme-palette" onchange="setThemePalette(this.value)" class="bg-surface-container text-on-surface outline-none cursor-pointer pr-1 max-w-[9rem] rounded-lg border border-transparent hover:border-outline-variant/30 transition" aria-label="Sélecteur de thème">
+              <option value="">Thème…</option>
+            </select>
           </div>
 
           <div class="hidden lg:block h-5 w-px bg-outline-variant/20"></div>

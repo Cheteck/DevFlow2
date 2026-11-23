@@ -33,7 +33,7 @@ export function renderMaintenancePage(reason?: string, estimatedDurationMinutes?
           <p class="text-[11px] text-on-surface-variant/80">
             Les services reprendront automatiquement dès la fin des opérations.
           </p>
-          <a href="/identity" class="text-xs font-semibold text-primary hover:underline flex items-center gap-1.5">
+          <a href="/citadelle?tab=account" class="text-xs font-semibold text-primary hover:underline flex items-center gap-1.5">
             <span class="material-symbols-outlined text-sm">admin_panel_settings</span>
             Accès Administration Plateforme
           </a>

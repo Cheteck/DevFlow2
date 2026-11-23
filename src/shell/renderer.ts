@@ -15,6 +15,24 @@ import {
 import { IMPERIA_NAV_SECTIONS } from "./imperia-nav.js";
 import "./contextual-actions";
 
+// ─── ViewModels de présentation (Shell autonome, pas de données IJIDeals en dur) ──
+import type {
+  ShellUserViewModel,
+  ShellSpaceViewModel,
+  ShellPrimaryNavViewModel,
+  ShellSecondaryNavViewModel,
+  ShellActionViewModel,
+  ShellPageContext,
+  ANONYMOUS_USER_VIEW_MODEL,
+} from "./config/view-models.js";
+
+/**
+ * @deprecated Les renderers doivent recevoir un ShellPageContext (ViewModels)
+ * plutôt que de lire USER_PROFILES / SPACES_LIST / IMPERIA_NAV_SECTIONS.
+ * Ces importations sont conservées pour la rétrocompatibilité pendant la
+ * migration progressive vers la configuration déclarative.
+ */
+
 /**
  * CSS partagé du rail primaire — source unique embarquée par `getSharedStyles`
  * (`src/start.ts`) sur TOUTES les pages. Indépendant du mode : couleurs via
@@ -69,23 +87,25 @@ export const PRIMARY_RAIL_SHARED_CSS = `
   }
 `;
 
+/**
+ * @deprecated Utiliser ShellUserViewModel.visibleBacIds (projection fournie
+ * par le composition root) plutôt que de reconstruire une liste d'autorisation
+ * locale. ⚠️ FAIL-SAFE : retourne [] quand allowedBacs est absent — jamais une
+ * autorisation positive par défaut. Les 9 BAC IJIDeals en dur ont été retirés
+ * pour rendre le Shell autonome (pas de profil/role codé en dur).
+ */
 function getUserAllowedBacs(user?: UserProfile): string[] {
   if (user && Array.isArray(user.allowedBacs)) {
     return user.allowedBacs;
   }
-  return [
-    "identity",
-    "solara",
-    "solidarity",
-    "commerce",
-    "spaces",
-    "portfolio",
-    "booking",
-    "beam",
-    "subscription",
-  ];
+  return [];
 }
 
+/**
+ * @deprecated Utiliser ShellUserViewModel.availableActions (projection fournie
+ * par le composition root) plutôt que de reconstruire des permissions locales.
+ * Retourne [] par défaut (fail-safe).
+ */
 function getUserPermissions(user?: UserProfile): string[] {
   if (user && Array.isArray(user.permissions)) {
     return user.permissions;
@@ -100,21 +120,34 @@ export function renderPrimarySidebar(
   user: UserProfile,
   activeRoute: string,
   activeSpace?: SpaceProfile | string | null,
+  primaryNav?: ShellPrimaryNavViewModel,
 ): string {
   if (typeof activeSpace === "string") {
     activeSpace = SPACES_LIST.find((s) => s.id === activeSpace) ?? null;
   }
-  // Filter visible BACs based on user's allowedBacs permission AND dynamic feature flags
-  const userBacs = getUserAllowedBacs(user);
-  const allowedApps = apps.filter((app) => {
-    const isAllowedByRole =
-      userBacs.includes(app.id) ||
-      userBacs.includes(app.id.replace(/^@apps\//, ""));
-    if (!isAllowedByRole) return false;
-    const flagKey =
-      app.featureFlag || `apps.${app.id.replace(/^@apps\//, "")}.enabled`;
-    return platformFeatureFlags.isEnabledSync(flagKey, true);
-  });
+  // Si un ViewModel de navigation est fourni, l'utiliser (projection fournie
+  // par le composition root — aucune autorisation calculée ici).
+  // Sinon, comportement historique avec filtrage local (déprécié, voir finding P0).
+  let allowedApps: typeof apps;
+  if (primaryNav) {
+    const visibleIds = new Set(primaryNav.items.map((i) => i.id));
+    allowedApps = apps.filter((app) => {
+      const cleanId = app.id.replace(/^@(?:apps|ijideals)\//, "");
+      return visibleIds.has(app.id) || visibleIds.has(cleanId);
+    });
+  } else {
+    const userBacs = getUserAllowedBacs(user);
+    allowedApps = apps.filter((app) => {
+      const cleanId = app.id.replace(/^@(?:apps|ijideals)\//, "");
+      const isAllowedByRole =
+        userBacs.includes(app.id) ||
+        userBacs.includes(cleanId);
+      if (!isAllowedByRole) return false;
+      const flagKey =
+        app.featureFlag || `apps.${cleanId}.enabled`;
+      return platformFeatureFlags.isEnabledSync(flagKey, true);
+    });
+  }
 
   // Determine synchronized identity details for bottom avatar
   const displayAvatar = activeSpace ? activeSpace.avatar : user.avatar;
@@ -143,8 +176,8 @@ export function renderPrimarySidebar(
            [data-rail-tip] — aucun élément absolu ne déborde du rail. -->
       <nav id="mosaix-slot-shell-sidebar-primary" data-mosaix-slot="shell.sidebar.primary" aria-label="Navigation principale" class="flex flex-col gap-3 w-full items-center overflow-y-auto overflow-x-hidden no-scrollbar py-1 transition-all">
         <!-- Home Navigation Item -->
-        <a data-rail-tip="Accueil Fil Social" data-rail-sub="Flux Général MosaiX" aria-label="Accueil Fil Social — Flux Général MosaiX" class="w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-300 group relative ${activeRoute === "/" ? "text-primary bg-primary/15 font-bold shadow-md shadow-primary/10 border border-primary/30" : "text-on-surface-variant/80 hover:text-on-surface hover:bg-surface-variant/40 border border-transparent"}" href="/">
-          <span class="material-symbols-outlined text-xl group-hover:scale-110 transition-transform">home</span>
+        <a data-rail-tip="Accueil Fil Social" data-rail-sub="Flux Général MosaiX" aria-label="Accueil Fil Social — Flux Général MosaiX" class="w-11 h-11 flex items-center justify-center transition-all duration-300 group relative ${activeRoute === "/" ? "text-primary font-bold" : "text-on-surface-variant/80 hover:text-on-surface"}" href="/">
+          <span class="material-symbols-outlined text-2xl group-hover:scale-110 transition-transform">home</span>
 
           <!-- Active Pill Indicator -->
           <div class="absolute left-0 w-1 bg-primary rounded-r-full transition-all duration-300 origin-left
@@ -159,10 +192,10 @@ export function renderPrimarySidebar(
             const isActive =
               activeRoute === app.route ||
               activeRoute.startsWith(app.route + "/");
-            const isBeam = app.id === "@apps/beam" || app.id === "beam";
+            const isBeam = app.id === "@ijideals/beam" || app.id === "beam";
             return `
-            <a data-rail-tip="${escapeHtml(app.name)}" data-rail-sub="${escapeHtml(app.category)}" aria-label="${escapeHtml(app.name)} — ${escapeHtml(app.category)}" class="w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-300 group relative ${isActive ? "text-primary bg-primary/15 font-bold shadow-md shadow-primary/10 border border-primary/30" : "text-on-surface-variant/80 hover:text-on-surface hover:bg-surface-variant/40 border border-transparent"}" href="${app.route}">
-              <span class="text-xl group-hover:scale-110 transition-transform">${renderBacIcon(app.icon)}</span>
+            <a data-rail-tip="${escapeHtml(app.name)}" data-rail-sub="${escapeHtml(app.category)}" aria-label="${escapeHtml(app.name)} — ${escapeHtml(app.category)}" class="w-11 h-11 flex items-center justify-center transition-all duration-300 group relative ${isActive ? "text-primary font-bold" : "text-on-surface-variant/80 hover:text-on-surface"}" href="${app.route}">
+              <span class="text-2xl group-hover:scale-110 transition-transform">${renderBacIcon(app.icon)}</span>
 
               <!-- Badge notification indicator for Beam/Solara -->
               ${isBeam ? `<span class="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-surface animate-pulse"></span>` : ""}
@@ -182,8 +215,8 @@ export function renderPrimarySidebar(
           <span class="material-symbols-outlined text-lg">menu</span>
         </button>
 
-        <!-- Synchronized Bottom Profile Avatar (guests go to login, never /identity) -->
-        <a href="${isGuestProfile(user) ? `/login?next=${encodeURIComponent(activeRoute)}` : "/identity"}" data-rail-tip="${escapeHtml(displayLabel)}" data-rail-sub="${escapeHtml(displayRole)}" aria-label="${escapeHtml(displayLabel)} — ${escapeHtml(displayRole)}" class="w-11 h-11 ${activeSpace ? "rounded-2xl" : "rounded-full"} border-2 ${activeSpace ? "border-emerald-500/60 hover:border-emerald-400 shadow-lg shadow-emerald-500/20" : "border-outline-variant/30 hover:border-primary shadow-lg shadow-primary/10"} transition-all duration-300 cursor-pointer flex items-center justify-center ${activeSpace ? "bg-emerald-600/20 text-emerald-400" : "bg-primary/25 text-primary"} font-bold text-base relative group/avatar">
+        <!-- Synchronized Bottom Profile Avatar (guests go to login, members to their Citadelle account) -->
+        <a href="${isGuestProfile(user) ? `/login?next=${encodeURIComponent(activeRoute)}` : "/citadelle?tab=account"}" data-rail-tip="${escapeHtml(displayLabel)}" data-rail-sub="${escapeHtml(displayRole)}" aria-label="${escapeHtml(displayLabel)} — ${escapeHtml(displayRole)}" class="w-11 h-11 ${activeSpace ? "rounded-2xl" : "rounded-full"} border-2 ${activeSpace ? "border-emerald-500/60 hover:border-emerald-400 shadow-lg shadow-emerald-500/20" : "border-outline-variant/30 hover:border-primary shadow-lg shadow-primary/10"} transition-all duration-300 cursor-pointer flex items-center justify-center ${activeSpace ? "bg-emerald-600/20 text-emerald-400" : "bg-primary/25 text-primary"} font-bold text-base relative group/avatar">
           <span>${displayAvatar}</span>
           <span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full ${activeSpace ? "bg-emerald-400" : "bg-emerald-500"} border-2 border-surface flex items-center justify-center text-[7px] font-bold text-surface-container-lowest">✓</span>
         </a>
@@ -269,9 +302,9 @@ const ctaConfigFactories: Record<string, CtaConfigFactory> = {
     action: "window.location.href='/booking';",
   }),
   identity: (customLabel) => ({
-    label: customLabel || "Gérer Profil SSO",
+    label: customLabel || "Gérer mon compte",
     icon: "manage_accounts",
-    action: "window.location.href='/identity';",
+    action: "window.location.href='/citadelle?tab=account';",
   }),
 };
 
@@ -293,20 +326,132 @@ export function getCtaConfig(bacId: string, customLabel?: string): CtaConfig {
 // -----------------------------------------------------------------------------
 // SECONDARY SIDEBAR RENDERER (CONTEXTUAL ACTIONS FILTERED BY PERMISSION)
 // -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// SECONDARY SIDEBAR RENDERER (FROM VIEWMODEL — DÉCLARATIF, AUCUN BAC EN DUR)
+// -----------------------------------------------------------------------------
+/**
+ * Rendu de la barre latérale secondaire à partir d'un ShellSecondaryNavViewModel
+ * (projection déclarative fournie par le composition root).
+ * Aucune branche BAC spécifique n'est codée en dur : les actions, titres et
+ * libellés viennent entièrement de la configuration du projet.
+ */
+export function renderSecondaryNavFromViewModel(
+  secondaryNav: ShellSecondaryNavViewModel,
+  // `activeSpace` reste accepté pour compatibilité d'appel : l'indicateur
+  // d'espace décoratif (« Réseau Principal · Connecté ») a été supprimé.
+  _activeSpace: SpaceProfile | string | null,
+  currentUrl: string,
+): string {
+  const renderActionLink = (action: ShellActionViewModel): string => {
+    const isActive = action.active || action.route === currentUrl;
+    return `
+              <a class="sidebar-nav-item flex items-center justify-between px-3 py-2 rounded-xl transition-all duration-200 group text-xs font-medium ${isActive ? "bg-primary/15 text-primary font-semibold border border-primary/25 shadow-sm" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/30 hover:translate-x-0.5 border border-transparent"}" href="${action.route || "#"}" data-search="${escapeHtml(action.label.toLowerCase())}">
+                <div class="flex items-center gap-2.5 truncate">
+                  ${isActive ? `<span class="w-1 h-3.5 rounded-full bg-primary shrink-0"></span>` : ""}
+                  <span class="material-symbols-outlined text-base ${isActive ? "text-primary" : "text-primary/80"} group-hover:scale-110 transition-transform">${escapeHtml(action.icon || "bolt")}</span>
+                  <span class="truncate">${escapeHtml(action.label)}</span>
+                </div>
+                ${action.badge ? `<span class="px-1.5 py-0.2 text-[9px] font-bold rounded ${action.badgeClass || "bg-primary/20 text-primary"}">${escapeHtml(action.badge)}</span>` : ""}
+              </a>
+            `;
+  };
+
+  const groups = secondaryNav.groups ?? [];
+  const actionsHtml =
+    groups.length > 0
+      ? groups
+          .map(
+            (group, index) => `
+            <div class="flex items-center justify-between px-2 ${index === 0 ? "pt-1" : "pt-3 border-t border-outline-variant/10 mt-1"} pb-1">
+              <span class="text-[10px] font-bold text-on-surface-variant/70 uppercase tracking-wider">${escapeHtml(group.label)}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-surface-variant/40 text-on-surface-variant/80">${group.actions.length}</span>
+            </div>
+            ${group.actions.map(renderActionLink).join("")}
+          `,
+          )
+          .join("")
+      : secondaryNav.actions.map(renderActionLink).join("");
+
+  return `
+    <nav id="mosaix-secondary-sidebar" class="secondary-sidebar hidden lg:flex flex-col w-64 shrink-0 bg-surface-container-low/80 fixed left-[72px] top-0 h-full border-r border-outline-variant/20 backdrop-blur-2xl py-5 px-3.5 gap-4 z-40 transition-all duration-300 select-none shadow-2xl">
+      <!-- Context Header -->
+      <div class="flex items-center justify-between pb-3.5 border-b border-outline-variant/15">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-surface-container-high/90 border border-outline-variant/30 flex items-center justify-center text-lg shrink-0 shadow-inner">
+            <span class="material-symbols-outlined text-lg">business</span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <h1 class="font-bold text-sm text-on-surface tracking-tight truncate">${escapeHtml(secondaryNav.contextTitle)}</h1>
+              ${secondaryNav.contextSubtitle ? `<p class="text-[11px] text-primary/90 font-medium truncate mt-0.5">${escapeHtml(secondaryNav.contextSubtitle)}</p>` : ""}
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapse Trigger Inside Header -->
+        <button onclick="toggleSecondarySidebar()" title="Replier la barre latérale" class="p-1.5 rounded-lg text-on-surface-variant/70 hover:text-on-surface hover:bg-surface-variant/40 transition cursor-pointer shrink-0" aria-label="Replier la barre latérale">
+          <span class="material-symbols-outlined text-base">chevron_left</span>
+        </button>
+      </div>
+
+      <!-- Quick Instant Filter -->
+      <div class="relative px-0.5">
+        <input
+          type="text"
+          id="secondary-sidebar-filter"
+          placeholder="Rechercher une section..."
+          oninput="filterSecondarySidebar(this.value)"
+          class="w-full bg-surface-container/60 hover:bg-surface-container focus:bg-surface-container border border-outline-variant/20 focus:border-primary/40 rounded-xl px-3 py-1.5 pl-8 text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:outline-none transition shadow-inner"
+        >
+        <span class="material-symbols-outlined text-xs text-on-surface-variant/50 absolute left-3 top-2.5 pointer-events-none">search</span>
+        <button
+          id="secondary-sidebar-filter-clear"
+          onclick="clearSecondarySidebarFilter()"
+          class="hidden absolute right-2.5 top-2 text-on-surface-variant/60 hover:text-on-surface text-xs font-bold w-4 h-4 rounded-full items-center justify-center cursor-pointer"
+        >&times;</button>
+      </div>
+
+      <!-- Contextual Action Items (déclaratifs, provenant de la configuration du projet) -->
+      <div id="mosaix-slot-shell-sidebar-secondary" data-mosaix-slot="shell.sidebar.secondary" class="flex flex-col gap-1 flex-grow overflow-y-auto pr-1 secondary-sidebar-scroll transition-all">
+        <div class="flex items-center justify-between px-2 pt-1 mb-1">
+          <span class="text-[10px] font-bold text-on-surface-variant/70 uppercase tracking-wider">Navigation & Outils</span>
+          <span class="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-surface-variant/40 text-on-surface-variant/80">${secondaryNav.actions.length}</span>
+        </div>
+
+        ${secondaryNav.actions.length > 0
+          ? actionsHtml
+          : `<p class="text-xs text-on-surface-variant/60 p-2 italic">Aucune action disponible pour votre niveau d'accès.</p>`}
+      </div>
+
+      <!-- Context CTA -->
+      ${secondaryNav.cta ? `
+      <div class="mt-auto pt-3 border-t border-outline-variant/15 flex flex-col gap-2">
+        <button onclick="${secondaryNav.cta.route ? `window.location.href='${escapeHtml(secondaryNav.cta.route)}'` : `console.log('CTA custom: ${secondaryNav.cta.id}')`}" class="w-full bg-primary hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
+          <span class="material-symbols-outlined text-sm">${escapeHtml(secondaryNav.cta.icon || "bolt")}</span>
+          <span>${escapeHtml(secondaryNav.cta.label)}</span>
+        </button>
+      </div>
+      ` : ""}
+    </nav>
+  `;
+}
+
 export function renderSecondarySidebar(
   user: UserProfile,
   activeBacId: string,
   currentUrl: string = "/",
   activeSpace?: SpaceProfile | string | null,
+  secondaryNav?: ShellSecondaryNavViewModel,
 ): string {
-  if (typeof activeSpace === "string") {
-    activeSpace = SPACES_LIST.find((s) => s.id === activeSpace) ?? null;
-  }
-  const cleanBacId = (activeBacId || "").replace(/^@apps\//, "");
+  const cleanBacId = (activeBacId || "").replace(/^@(?:apps|ijideals)\//, "");
   const isImperia = cleanBacId === "imperia";
-  const spaceLabel = activeSpace
-    ? `${activeSpace.badge} ${activeSpace.name}`
-    : "Réseau Principal";
+
+  // Si un ViewModel de navigation secondaire est fourni, l'utiliser (actions
+  // déclaratives fournies par la configuration du projet). Aucune branche
+  // BAC spécifique n'est codée en dur dans le Shell.
+  if (secondaryNav) {
+    return renderSecondaryNavFromViewModel(secondaryNav, activeSpace ?? null, currentUrl);
+  }
 
   if (isImperia) {
     return `
@@ -413,11 +558,14 @@ export function renderSecondarySidebar(
   const contextContribution =
     shellRegistry.getForBac(activeBacId) ||
     shellRegistry.getForBac(cleanBacId) ||
-    shellRegistry.getForBac(`@apps/${cleanBacId}`) ||
+    shellRegistry.getForBac(`@ijideals/${cleanBacId}`) ||
     shellRegistry.getForBac("shell_home");
 
   if (!contextContribution) {
-    return `<div class="p-6 text-center text-on-surface-variant text-xs italic">Contexte introuvable.</div>`;
+    // No declarative context for this BAC (new BAC not yet projected in the
+    // project configuration): render no secondary sidebar at all. A broken
+    // placeholder ("Contexte introuvable.") is never shown to end users.
+    return "";
   }
 
   const { context, actions } = contextContribution;
@@ -523,13 +671,6 @@ export function renderSecondarySidebar(
           <span>${escapeHtml(cta.label)}</span>
         </button>`}
 
-        <div class="flex items-center justify-between px-1 text-[10px] text-on-surface-variant/60">
-          <span class="flex items-center gap-1.5 truncate">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
-            <span class="truncate">${escapeHtml(spaceLabel)}</span>
-          </span>
-          <span class="font-medium text-[10px] text-emerald-400">Connecté</span>
-        </div>
       </div>
     </nav>
   `;
@@ -578,14 +719,16 @@ export function renderUserSwitcherWidget(
   const displayLabel = activeSpace
     ? `${activeSpace.badge} Space`
     : user.roleLabel;
-  // Demo-only fabricated address: with demo mode off
-  // (MOSAIX_DEMO_USERS=false) no fake identity is displayed — the neutral
-  // local profile shows a plain state label instead.
-  const userEmail = isDemoMode()
-    ? user.role === "admin"
-      ? "admin@mosaix.network"
-      : `${user.role}@mosaix.network`
-    : "accès local";
+  // Identity line under the display name. Prefer the real session email when
+  // available (identity row); demo mode keeps its fabricated address; otherwise
+  // fall back to a neutral, non-misleading label.
+  const userEmail = user.email
+    ? user.email
+    : isDemoMode()
+      ? user.role === "admin"
+        ? "admin@mosaix.network"
+        : `${user.role}@mosaix.network`
+      : "Session authentifiée";
 
   return `
     <div class="relative" id="user-menu-container">
@@ -621,7 +764,7 @@ export function renderUserSwitcherWidget(
         onclick="toggleUserDropdown(event)"
       >
         <div
-          class="w-full sm:w-84 max-w-lg sm:max-w-none bg-surface-container-high border-t sm:border border-outline-variant/25 rounded-t-3xl sm:rounded-2xl shadow-2xl p-4 sm:p-3.5 backdrop-blur-2xl space-y-3.5 select-none max-h-[88vh] sm:max-h-none overflow-y-auto no-scrollbar animate-slide-up-mobile pb-8 sm:pb-3.5"
+          class="w-full sm:w-[22rem] max-w-lg sm:max-w-[calc(100vw_-_2rem)] bg-surface-container-high border-t sm:border border-outline-variant/25 rounded-t-3xl sm:rounded-2xl shadow-2xl p-4 sm:p-3.5 backdrop-blur-2xl space-y-3 select-none max-h-[88vh] sm:max-h-[min(80vh,42rem)] overflow-y-auto overscroll-contain no-scrollbar animate-slide-up-mobile pb-[calc(2rem_+_env(safe-area-inset-bottom))] sm:pb-3.5"
           onclick="event.stopPropagation()"
         >
           <!-- Mobile Drag Handle -->
@@ -629,7 +772,7 @@ export function renderUserSwitcherWidget(
 
           <!-- SECTION 1: Unified Active Identity Header Card -->
         <div class="rounded-xl border border-outline-variant/15 bg-surface-variant/15 p-3 space-y-2.5">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-3 min-w-0">
               <div class="relative shrink-0">
                 <div class="w-11 h-11 rounded-xl ${activeSpace ? "bg-emerald-600/20 text-emerald-400 border border-emerald-400/30" : "bg-primary/20 text-primary border border-primary/30"} flex items-center justify-center font-bold text-lg shadow-inner">
@@ -638,7 +781,7 @@ export function renderUserSwitcherWidget(
                 <span class="user-presence-dot absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-surface-container-high animate-pulse"></span>
               </div>
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
                   <h4 class="font-bold text-xs text-on-surface truncate">${escapeHtml(displayName)}</h4>
                   <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${activeSpace ? "bg-emerald-500/20 text-emerald-300" : "bg-primary/20 text-primary"} shrink-0">${displayLabel}</span>
                 </div>
@@ -663,16 +806,16 @@ export function renderUserSwitcherWidget(
           </div>
 
           <!-- Presence Selector Bar -->
-          <div class="flex items-center justify-between pt-2 border-t border-outline-variant/10 text-xs">
-            <span class="text-[10px] font-semibold text-on-surface-variant flex items-center gap-1.5">
-              <span>Disponibilité :</span>
-              <strong id="usermenu-presence-text" class="text-on-surface">En ligne</strong>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/10 text-xs">
+            <span class="text-[10px] font-semibold text-on-surface-variant flex items-center gap-1.5 min-w-0">
+              <span class="shrink-0">Disponibilité :</span>
+              <strong id="usermenu-presence-text" class="text-on-surface truncate">En ligne</strong>
             </span>
-            <div class="flex items-center gap-1">
-              <button onclick="updatePresenceStatus('online')" title="En ligne" class="w-5 h-5 rounded-full bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-[10px] cursor-pointer">●</button>
-              <button onclick="updatePresenceStatus('busy')" title="Occupé" class="w-5 h-5 rounded-full bg-amber-500/20 hover:bg-amber-500/40 text-amber-400 border border-amber-500/30 flex items-center justify-center text-[10px] cursor-pointer">●</button>
-              <button onclick="updatePresenceStatus('away')" title="Absent" class="w-5 h-5 rounded-full bg-slate-500/20 hover:bg-slate-500/40 text-slate-300 border border-slate-500/30 flex items-center justify-center text-[10px] cursor-pointer">●</button>
-              <button onclick="updatePresenceStatus('dnd')" title="Ne pas déranger" class="w-5 h-5 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-400 border border-rose-500/30 flex items-center justify-center text-[10px] cursor-pointer">■</button>
+            <div class="flex items-center gap-1.5 shrink-0" role="group" aria-label="Changer la disponibilité">
+              <button type="button" onclick="updatePresenceStatus('online')" aria-label="En ligne" title="En ligne" class="w-8 h-8 sm:w-6 sm:h-6 rounded-full bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-[10px] cursor-pointer transition-colors">●</button>
+              <button type="button" onclick="updatePresenceStatus('busy')" aria-label="Occupé" title="Occupé" class="w-8 h-8 sm:w-6 sm:h-6 rounded-full bg-amber-500/20 hover:bg-amber-500/40 text-amber-400 border border-amber-500/30 flex items-center justify-center text-[10px] cursor-pointer transition-colors">●</button>
+              <button type="button" onclick="updatePresenceStatus('away')" aria-label="Absent" title="Absent" class="w-8 h-8 sm:w-6 sm:h-6 rounded-full bg-slate-500/20 hover:bg-slate-500/40 text-slate-300 border border-slate-500/30 flex items-center justify-center text-[10px] cursor-pointer transition-colors">●</button>
+              <button type="button" onclick="updatePresenceStatus('dnd')" aria-label="Ne pas déranger" title="Ne pas déranger" class="w-8 h-8 sm:w-6 sm:h-6 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-rose-400 border border-rose-500/30 flex items-center justify-center text-[10px] cursor-pointer transition-colors">■</button>
             </div>
           </div>
 
@@ -684,15 +827,15 @@ export function renderUserSwitcherWidget(
               <p class="text-[9px] font-bold text-on-surface-variant/70 uppercase tracking-wider px-1">Espaces & Organisations</p>
 
               <!-- Personal Account -->
-              <button onclick="switchActiveSpace('none')" class="w-full flex items-center justify-between p-1.5 rounded-lg hover:bg-surface-variant/40 transition text-left cursor-pointer ${!activeSpace ? "bg-primary/10 border border-primary/20" : ""}">
+              <button onclick="switchActiveSpace('none')" class="w-full flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-surface-variant/40 transition text-left cursor-pointer ${!activeSpace ? "bg-primary/10 border border-primary/20" : ""}">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="text-xs">${user.avatar}</span>
+                  <span class="text-xs shrink-0">${user.avatar}</span>
                   <div class="min-w-0">
                     <p class="text-[11px] font-bold text-on-surface truncate">${user.name}</p>
                     <p class="text-[9px] text-on-surface-variant truncate">Compte Principal</p>
                   </div>
                 </div>
-                ${!activeSpace ? '<span class="material-symbols-outlined text-primary text-xs font-bold">check</span>' : ""}
+                ${!activeSpace ? '<span class="material-symbols-outlined text-primary text-xs font-bold shrink-0">check</span>' : ""}
               </button>
 
               <!-- Available Spaces -->
@@ -700,15 +843,15 @@ export function renderUserSwitcherWidget(
                 .map((space) => {
                   const isCurrent = activeSpace && activeSpace.id === space.id;
                   return `
-                  <button onclick="switchActiveSpace('${escapeHtml(space.id)}')" class="w-full flex items-center justify-between p-1.5 rounded-lg hover:bg-surface-variant/40 transition text-left cursor-pointer ${isCurrent ? "bg-emerald-500/10 border border-emerald-500/20" : ""}">
+                  <button onclick="switchActiveSpace('${escapeHtml(space.id)}')" class="w-full flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-surface-variant/40 transition text-left cursor-pointer ${isCurrent ? "bg-emerald-500/10 border border-emerald-500/20" : ""}">
                     <div class="flex items-center gap-2 min-w-0">
-                      <span class="text-xs">${space.avatar}</span>
+                      <span class="text-xs shrink-0">${space.avatar}</span>
                       <div class="min-w-0">
                         <p class="text-[11px] font-bold text-on-surface truncate">${space.name}</p>
                         <p class="text-[9px] text-on-surface-variant truncate">${space.handle} • ${space.badge}</p>
                       </div>
                     </div>
-                    ${isCurrent ? '<span class="material-symbols-outlined text-emerald-400 text-xs font-bold">check</span>' : ""}
+                    ${isCurrent ? '<span class="material-symbols-outlined text-emerald-400 text-xs font-bold shrink-0">check</span>' : ""}
                   </button>
                 `;
                 })
@@ -719,28 +862,51 @@ export function renderUserSwitcherWidget(
           }
         </div>
 
-        <!-- SECTION 2: Core Workspace Navigation -->
-        <div class="space-y-0.5 text-xs font-medium">
-          <a href="/identity" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-primary transition">
-            <span class="material-symbols-outlined text-base text-primary/80">account_circle</span>
-            <span>Mon Profil SSO & Identité</span>
-          </a>
+        <!-- SECTION 2: Workspace Navigation — grouped by the BAC that owns each
+             feature (responsible bounded context), not by technical area. -->
+        <nav class="space-y-2 text-xs font-medium" aria-label="Navigation du compte">
+          <p class="px-3 text-[9px] font-bold uppercase tracking-wider text-on-surface-variant/60">Navigation par BAC</p>
 
-          <a href="/spaces" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-emerald-400 transition">
-            <span class="material-symbols-outlined text-base text-emerald-400/80">workspaces</span>
-            <span>Espaces & Équipes</span>
-          </a>
+          <!-- Citadelle — Compte & Sécurité -->
+          <div class="space-y-0.5">
+            <p class="px-3 pt-0.5 text-[9px] font-bold uppercase tracking-wider text-primary/70">Citadelle · Compte &amp; Sécurité</p>
+            <a href="/citadelle?tab=account" class="flex items-center gap-2.5 px-3 py-2.5 sm:py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-primary transition min-w-0">
+              <span class="material-symbols-outlined text-base text-primary/80 shrink-0">account_circle</span>
+              <span class="truncate">Mon Compte &amp; Identité</span>
+            </a>
+            <a href="/citadelle?tab=security" class="flex items-center gap-2.5 px-3 py-2.5 sm:py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-amber-400 transition min-w-0">
+              <span class="material-symbols-outlined text-base text-amber-400/80 shrink-0">shield</span>
+              <span class="truncate">Sécurité, Clés API &amp; MFA</span>
+            </a>
+          </div>
 
-          <a href="/imperia" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-primary transition">
-            <span class="material-symbols-outlined text-base text-primary/80">account_balance</span>
-            <span>Sénat & Gouvernance Imperia</span>
-          </a>
+          <!-- Espaces — Collaboration -->
+          <div class="space-y-0.5">
+            <p class="px-3 pt-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-400/70">Espaces · Collaboration</p>
+            <a href="/spaces" class="flex items-center gap-2.5 px-3 py-2.5 sm:py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-emerald-400 transition min-w-0">
+              <span class="material-symbols-outlined text-base text-emerald-400/80 shrink-0">workspaces</span>
+              <span class="truncate">Espaces &amp; Équipes</span>
+            </a>
+          </div>
 
-          <a href="/identity" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-amber-400 transition">
-            <span class="material-symbols-outlined text-base text-amber-400/80">shield</span>
-            <span>Sécurité, Clés API & MFA</span>
-          </a>
-        </div>
+          <!-- Imperia — Gouvernance -->
+          <div class="space-y-0.5">
+            <p class="px-3 pt-0.5 text-[9px] font-bold uppercase tracking-wider text-primary/70">Imperia · Gouvernance</p>
+            <a href="/imperia" class="flex items-center gap-2.5 px-3 py-2.5 sm:py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-primary transition min-w-0">
+              <span class="material-symbols-outlined text-base text-primary/80 shrink-0">account_balance</span>
+              <span class="truncate">Sénat &amp; Gouvernance</span>
+            </a>
+          </div>
+
+          <!-- Portail Développeur — Outils -->
+          <div class="space-y-0.5">
+            <p class="px-3 pt-0.5 text-[9px] font-bold uppercase tracking-wider text-on-surface-variant/70">Portail Développeur · Outils</p>
+            <a href="/developer-portal" class="flex items-center gap-2.5 px-3 py-2.5 sm:py-2 rounded-xl text-on-surface hover:bg-surface-variant/30 hover:text-primary transition min-w-0">
+              <span class="material-symbols-outlined text-base text-primary/80 shrink-0">terminal</span>
+              <span class="truncate">Console &amp; Catalogue API</span>
+            </a>
+          </div>
+        </nav>
 
         <div class="h-px bg-outline-variant/15"></div>
 
@@ -749,12 +915,12 @@ export function renderUserSwitcherWidget(
           isDemoMode()
             ? `
         <details class="group/rbac rounded-xl border border-outline-variant/15 bg-surface-variant/10 p-1">
-          <summary class="flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-surface-variant/30 transition text-xs font-semibold text-on-surface cursor-pointer list-none">
-            <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-primary text-base">switch_account</span>
-              <span>Changer de rôle (Aperçu Démo)</span>
+          <summary class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-surface-variant/30 transition text-xs font-semibold text-on-surface cursor-pointer list-none">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="material-symbols-outlined text-primary text-base shrink-0">switch_account</span>
+              <span class="truncate">Changer de rôle (Aperçu Démo)</span>
             </div>
-            <span class="material-symbols-outlined text-xs text-on-surface-variant group-open/rbac:rotate-180 transition-transform">expand_more</span>
+            <span class="material-symbols-outlined text-xs text-on-surface-variant shrink-0 group-open/rbac:rotate-180 transition-transform">expand_more</span>
           </summary>
           <div class="pt-2 px-1 pb-1 space-y-1">
             <p class="text-[10px] text-on-surface-variant/80 px-2 pb-1">Testez l'interface avec différents niveaux de permissions :</p>
@@ -781,22 +947,12 @@ export function renderUserSwitcherWidget(
             : ""
         }
 
-        <!-- SECTION 4: Developer Tools Shortcut -->
-        <div class="p-2 rounded-xl bg-surface-container/40 border border-outline-variant/10 flex items-center justify-between text-xs">
-          <div class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-primary text-sm">terminal</span>
-            <span class="text-[11px] font-semibold text-on-surface">Outils Développeur</span>
-          </div>
-          <button onclick="openDevInspector(); toggleUserDropdown(event);" class="px-2 py-1 rounded-lg bg-surface-container-highest hover:bg-surface-variant text-[10px] font-bold text-primary transition cursor-pointer">
-            Ouvrir la Console
-          </button>
-        </div>
-
-        <!-- SECTION 5: Log Out Action -->
+        <!-- SECTION 4: Log Out Action -->
         <div class="pt-1">
           <button
+            type="button"
             onclick="handleLogout()"
-            class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/20 transition text-xs font-bold cursor-pointer"
+            class="w-full flex items-center justify-center gap-2 px-3 py-2.5 sm:py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/20 transition text-xs font-bold cursor-pointer"
           >
             <span class="material-symbols-outlined text-sm">logout</span>
             <span>Déconnexion de la Session</span>
@@ -846,10 +1002,10 @@ export function renderMobileDrawer(
   const allowedApps = apps.filter((app) => {
     const isAllowedByRole =
       userBacs.includes(app.id) ||
-      userBacs.includes(app.id.replace(/^@apps\//, ""));
+      userBacs.includes(app.id.replace(/^@(?:apps|ijideals)\//, ""));
     if (!isAllowedByRole) return false;
     const flagKey =
-      app.featureFlag || `apps.${app.id.replace(/^@apps\//, "")}.enabled`;
+      app.featureFlag || `apps.${app.id.replace(/^@(?:apps|ijideals)\//, "")}.enabled`;
     return platformFeatureFlags.isEnabledSync(flagKey, true);
   });
 
@@ -1592,7 +1748,7 @@ export function renderMaintenancePage(
         <div class="text-xs text-on-surface-variant/80 space-y-3">
           <p>Les administrateurs peuvent se connecter avec leurs identifiants de gouvernance ou utiliser les en-têtes d'authentification privilégiés.</p>
           <div class="flex items-center justify-center gap-3 pt-2">
-            <a href="/identity" class="px-4 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 text-xs font-semibold transition">
+            <a href="/citadelle?tab=account" class="px-4 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 text-xs font-semibold transition">
               Connexion Administrateur
             </a>
             <button onclick="window.location.reload()" class="px-4 py-2 rounded-xl bg-surface-variant/40 hover:bg-surface-variant/60 text-on-surface text-xs font-semibold transition">
@@ -1618,7 +1774,7 @@ export function renderBacAdminSafely(
   appId: string,
   _contributions: unknown[] = [],
 ): string {
-  const cleanId = (appId || "").replace(/^@apps\//, "");
+  const cleanId = (appId || "").replace(/^@(?:apps|ijideals)\//, "");
   const icon = shellRegistry.getIconForBac(cleanId, "📦");
   const title = cleanId.charAt(0).toUpperCase() + cleanId.slice(1);
 

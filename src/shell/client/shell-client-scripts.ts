@@ -307,12 +307,24 @@ export function getShellClientScripts(): string {
             'Déconnexion de MosaiX',
             'Voulez-vous vraiment clore votre session de travail actuelle ?'
           );
-          if (confirmed) {
-            window.showToast('Déconnexion réussie. Redirection...', 'success');
-            setTimeout(() => {
-              window.location.href = '/api/user/switch?role=member';
-            }, 600);
+          if (!confirmed) return;
+
+          try {
+            // Real sign-out: revokes the server session and clears the
+            // __Host-mosaix_session cookie. Never the demo role switcher
+            // (/api/user/switch is 403 outside demo mode and does not log out).
+            await fetch('/api/auth/logout', {
+              method: 'POST',
+              credentials: 'same-origin',
+            });
+          } catch (e) {
+            // Network failure: redirect anyway, the cookie may already be gone.
           }
+
+          window.showToast('Déconnexion réussie. Redirection...', 'success');
+          setTimeout(() => {
+            window.location.href = '/login';
+          }, 600);
         };
 
         // Theme Mode Engine (Light / Dark / System) with hot switching & cross-tab sync
@@ -354,6 +366,76 @@ export function getShellClientScripts(): string {
           const nextMode = current === "dark" ? "light" : current === "light" ? "system" : "dark";
           window.setTheme(nextMode);
         };
+
+        // TEMPORARY theme palette switch (preview any themes/ entry in real time).
+        // Remove together with /api/theme/palette, the header selector and the
+        // cookie override in start.ts.
+        window.setThemePalette = function(themeId) {
+          if (!themeId) return;
+          fetch('/api/theme/palette?themeId=' + encodeURIComponent(themeId), {
+            method: 'POST',
+            credentials: 'same-origin',
+          }).then(function(res) {
+            if (!res.ok) throw new Error('palette switch failed');
+            return res.json();
+          }).then(function(data) {
+            if (data && data.success && data.styleTag) {
+              // Swap the full SSR theme tag (light + dark blocks + --color-*
+              // mappings). Replacing only --mx-* would drop the --color-*
+              // mappings that Tailwind actually consumes.
+              var existing = document.getElementById('mosaix-compiled-theme');
+              var holder = document.createElement('div');
+              holder.innerHTML = data.styleTag;
+              var next = holder.firstElementChild;
+              if (next && next.textContent) {
+                if (existing) {
+                  existing.textContent = next.textContent;
+                } else {
+                  document.head.appendChild(next);
+                }
+              }
+              // Update the selector to reflect the new active theme
+              var sel = document.getElementById('mosaix-theme-palette');
+              if (sel) sel.value = themeId;
+              if (window.showToast) {
+                window.showToast('Thème ' + themeId + ' appliqué', 'success', 2000);
+              }
+            } else {
+              // Fallback to reload if dynamic application failed
+              window.location.reload();
+            }
+          }).catch(function() {
+            if (window.showToast) {
+              window.showToast('Impossible de changer de thème', 'error');
+            }
+          });
+        };
+
+        (function populateThemePalette() {
+          function fill() {
+            var sel = document.getElementById('mosaix-theme-palette');
+            if (!sel) return;
+            fetch('/api/theme/palette', { credentials: 'same-origin' })
+              .then(function(r) { return r.json(); })
+              .then(function(data) {
+                if (!data || !Array.isArray(data.themes)) return;
+                sel.innerHTML = '';
+                data.themes.forEach(function(t) {
+                  var opt = document.createElement('option');
+                  opt.value = t.id;
+                  opt.textContent = t.name || t.id;
+                  if (t.id === data.activeThemeId) opt.selected = true;
+                  sel.appendChild(opt);
+                });
+              })
+              .catch(function() {});
+          }
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', fill);
+          } else {
+            fill();
+          }
+        })();
 
         // System OS Dark Preference Change Listener
         if (window.matchMedia) {

@@ -106,6 +106,16 @@ const AUTH_EXTRA_STYLES = `<style>
   }
   .auth-skip:focus { transform: translateY(0); }
 
+  /* Fix browser autofill override (background/text color in dark & light mode) */
+  .auth-floating input:-webkit-autofill,
+  .auth-floating input:-webkit-autofill:hover,
+  .auth-floating input:-webkit-autofill:focus,
+  .auth-floating input:-webkit-autofill:active {
+    -webkit-text-fill-color: var(--color-on-surface) !important;
+    -webkit-box-shadow: 0 0 0 1000px var(--color-surface-container) inset !important;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+
   /* Champs : transitions limitées aux couleurs / ombres */
   .auth-floating input {
     transition: border-color var(--auth-dur-field) var(--auth-ease),
@@ -389,7 +399,7 @@ const AUTH_CLIENT_RUNTIME = `<script>
 // ─── En-tête globale MosaiX (partagée avec le shell) ─────────────────────────
 function authTopHeader(): string {
   return `
-    <header class="w-full border-b border-outline-variant/15 bg-surface/75 backdrop-blur-xl px-4 sm:px-8 py-3.5 flex items-center justify-between sticky top-0 z-30 select-none">
+    <header class="w-full border-b border-white/[0.06] bg-surface/75 backdrop-blur-xl px-4 sm:px-8 py-3.5 flex items-center justify-between sticky top-0 z-30 select-none">
       <a href="/commerce" class="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl">
         <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-primary via-primary-hover to-secondary flex items-center justify-center shadow-lg shadow-primary/25 border border-primary/20 group-hover:scale-105 active:scale-95 transition-all">
           <span class="material-symbols-outlined text-surface-container-lowest font-extrabold text-2xl group-hover:rotate-12 transition-transform">auto_awesome</span>
