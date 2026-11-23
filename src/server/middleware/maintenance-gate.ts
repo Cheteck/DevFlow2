@@ -23,9 +23,9 @@ export function handleMaintenanceGate(
     return false; // Not in maintenance, continue normal request processing
   }
 
-  // Exempt internal identity and role switching endpoints to prevent lockout
+  // Exempt internal identity (Citadelle) and role switching endpoints to prevent lockout
   const isAuthOrSwitchRoute =
-    pathname.startsWith("/identity") ||
+    pathname.startsWith("/citadelle") ||
     pathname.startsWith("/api/auth/") ||
     pathname === "/api/user/switch" ||
     pathname === "/api/theme";

@@ -12,10 +12,13 @@ import type { FeedService } from "../shell/feed-service.js";
 import type { DistributedEventBackplane } from "../shell/event-backplane.js";
 import type { AnonymizationOrchestrator } from "../shell/anonymization-orchestrator.js";
 import type { DatabasePort } from "@mosaix/ports-database";
+import type { IdentityStore } from "@mosaix/ports-identity-store";
 import { sendProblemResponse } from "../shell/http-errors.js";
 
 import { handleMaintenanceRoutes } from "./routes/maintenance-routes.js";
 import { handleThemeRoutes } from "./routes/theme-routes.js";
+import { handleThemePaletteRoutes } from "./routes/theme-palette-routes.js";
+import { handleProfileRoutes } from "./routes/profile-routes.js";
 import { handlePlatformThemeRoutes } from "./routes/platform-theme-routes.js";
 import { handleSpaceThemeRoutes } from "./routes/space-theme-routes.js";
 import { handleUserAndSpaceRoutes } from "./routes/user-routes.js";
@@ -48,6 +51,9 @@ export interface ApiDispatcherContext {
   eventBackplane: DistributedEventBackplane;
   anonymizationOrchestrator: AnonymizationOrchestrator;
   db: DatabasePort;
+  // Self-service identity profile (Citadelle "Compte"). Optional so unit
+  // tests can build a dispatcher context without a persistence layer.
+  identityStore?: IdentityStore;
   // Injected factory (OCP): avoids concrete imports in the dispatcher.
   buildProposalServices?: (db: DatabasePort) => ProposalServices;
 }
@@ -105,6 +111,16 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
     ctx.currentUser.role,
     ctx.compositionOverrideManager,
   ),
+);
+
+// 2a. TEMPORARY theme palette switch (any user, cookie-based preview).
+apiRouteRegistry.register((req, res, parsedUrl) =>
+  handleThemePaletteRoutes(req, res, parsedUrl),
+);
+
+// 2c. Self-service account profile (Citadelle "Compte").
+apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
+  handleProfileRoutes(req, res, parsedUrl, ctx.currentUser, ctx.identityStore),
 );
 
 // 2b. Platform theme administration (V2.3: admin-owned identity, persisted).

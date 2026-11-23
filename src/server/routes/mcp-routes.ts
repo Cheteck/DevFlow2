@@ -56,7 +56,7 @@ async function wirePortfolioClient(
   db?: DatabasePort,
 ): Promise<PortfolioBACClient | undefined> {
   const candidates = [
-    "@apps/portfolio",
+    "@ijideals/portfolio",
     new URL("../../../apps/portfolio/src/index.ts", import.meta.url).href,
   ];
   for (const specifier of candidates) {
@@ -87,7 +87,7 @@ async function wirePortfolioClient(
 
 async function wireSpacesClient(db?: DatabasePort): Promise<SpacesBACClient | undefined> {
   const candidates = [
-    "@apps/spaces",
+    "@ijideals/spaces",
     new URL("../../../apps/spaces/src/index.ts", import.meta.url).href,
   ];
   for (const specifier of candidates) {
@@ -120,7 +120,7 @@ async function wireSpacesClient(db?: DatabasePort): Promise<SpacesBACClient | un
  */
 async function wireCommerceClient(db?: DatabasePort): Promise<CommerceBACClient | undefined> {
   const candidates = [
-    "@apps/commerce",
+    "@ijideals/commerce",
     new URL("../../../apps/commerce/src/index.ts", import.meta.url).href,
   ];
   for (const specifier of candidates) {
