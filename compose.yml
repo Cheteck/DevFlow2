@@ -70,6 +70,9 @@ services:
   cache:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      # Host-local dev (tsx hors container, .env MOSAIX_REDIS_URL sur localhost)
+      - "6379:6379"
     volumes:
       - redisdata:/data
     healthcheck:

@@ -11,7 +11,10 @@ importers:
 
   .:
     dependencies:
-      '@apps/portfolio':
+      '@ijideals/developer-portal':
+        specifier: workspace:*
+        version: link:apps/developer-portal
+      '@ijideals/portfolio':
         specifier: workspace:*
         version: link:apps/portfolio
       '@mosaix/adapter-auth-local':
@@ -122,6 +125,9 @@ importers:
       '@mosaix/support':
         specifier: workspace:*
         version: link:packages/support
+      '@mosaix/theme':
+        specifier: workspace:*
+        version: link:packages/theme
       zod:
         specifier: ^3.25.76
         version: 3.25.76
@@ -129,6 +135,9 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@9.39.5)
+      '@graphify-sf/cli-win32-x64':
+        specifier: ^0.6.1
+        version: 0.6.1
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.3
@@ -150,6 +159,9 @@ importers:
       globals:
         specifier: ^17.9.0
         version: 17.12.0
+      graphify-opencode:
+        specifier: ^1.1.1
+        version: 1.1.1
       prettier:
         specifier: ^3.3.0
         version: 3.9.8
@@ -259,9 +271,18 @@ importers:
       '@mosaix/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mosaix/otp':
+        specifier: workspace:*
+        version: link:../../packages/otp
+      '@mosaix/ports-clock':
+        specifier: workspace:*
+        version: link:../../packages/ports/clock
       '@mosaix/ports-credential-store':
         specifier: workspace:*
         version: link:../../packages/ports/credential-store
+      '@mosaix/ports-crypto':
+        specifier: workspace:*
+        version: link:../../packages/ports/crypto
       '@mosaix/ports-database':
         specifier: workspace:*
         version: link:../../packages/ports/database
@@ -271,6 +292,9 @@ importers:
       '@mosaix/ports-identity-store':
         specifier: workspace:*
         version: link:../../packages/ports/identity-store
+      '@mosaix/ports-logging':
+        specifier: workspace:*
+        version: link:../../packages/ports/logging
       '@mosaix/ports-secrets':
         specifier: workspace:*
         version: link:../../packages/ports/secrets
@@ -331,6 +355,40 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@25.9.7)(tsx@4.23.13)
 
+  apps/developer-portal:
+    dependencies:
+      '@mosaix/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@mosaix/http':
+        specifier: workspace:*
+        version: link:../../packages/http
+      '@mosaix/migrations':
+        specifier: workspace:*
+        version: link:../../packages/migrations
+      '@mosaix/ports-database':
+        specifier: workspace:*
+        version: link:../../packages/ports/database
+      '@mosaix/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@mosaix/security':
+        specifier: workspace:*
+        version: link:../../packages/security
+      '@mosaix/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.3)(tsx@4.23.13)
+
   apps/imperia:
     dependencies:
       '@mosaix/conformance':
@@ -369,6 +427,9 @@ importers:
       '@mosaix/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
+      '@mosaix/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@mosaix/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -864,6 +925,25 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@25.9.7)(tsx@4.23.13)
 
+  packages/adapters/event-store-database:
+    dependencies:
+      '@mosaix/ports-database':
+        specifier: workspace:*
+        version: link:../../ports/database
+      '@mosaix/ports-event-store':
+        specifier: workspace:*
+        version: link:../../ports/event-store
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.3)(tsx@4.23.13)
+
   packages/adapters/featureflags-launchdarkly:
     dependencies:
       '@mosaix/ports-feature-flags':
@@ -1068,6 +1148,39 @@ importers:
       vitest:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@25.9.7)(tsx@4.23.13)
+
+  packages/adapters/otp-database:
+    dependencies:
+      '@mosaix/otp':
+        specifier: workspace:*
+        version: link:../../otp
+      '@mosaix/ports-database':
+        specifier: workspace:*
+        version: link:../../ports/database
+
+  packages/adapters/otp-delivery:
+    dependencies:
+      '@mosaix/otp':
+        specifier: workspace:*
+        version: link:../../otp
+      '@mosaix/ports-email':
+        specifier: workspace:*
+        version: link:../../ports/email
+      '@mosaix/ports-sms':
+        specifier: workspace:*
+        version: link:../../ports/sms
+      '@mosaix/ports-whatsapp':
+        specifier: workspace:*
+        version: link:../../ports/whatsapp
+
+  packages/adapters/otp-rate-limiter:
+    dependencies:
+      '@mosaix/otp':
+        specifier: workspace:*
+        version: link:../../otp
+      '@mosaix/ports-cache':
+        specifier: workspace:*
+        version: link:../../ports/cache
 
   packages/adapters/rabbitmq:
     dependencies:
@@ -1336,6 +1449,15 @@ importers:
       '@mosaix/schemas':
         specifier: workspace:*
         version: link:../schemas
+      '@mosaix/setup-contracts':
+        specifier: workspace:*
+        version: link:../setup-contracts
+      '@mosaix/setup-core':
+        specifier: workspace:*
+        version: link:../setup-core
+      '@mosaix/setup-engine':
+        specifier: workspace:*
+        version: link:../setup-engine
       '@mosaix/types':
         specifier: workspace:*
         version: link:../types
@@ -1456,6 +1578,9 @@ importers:
       '@mosaix/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@mosaix/events':
+        specifier: workspace:*
+        version: link:../events
       '@mosaix/http':
         specifier: workspace:*
         version: link:../http
@@ -1478,6 +1603,12 @@ importers:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+
+  packages/create-mosaix-platform:
+    dependencies:
+      '@mosaix/scaffolding':
+        specifier: workspace:*
+        version: link:../scaffolding
 
   packages/database:
     dependencies:
@@ -1525,9 +1656,21 @@ importers:
 
   packages/events:
     dependencies:
+      '@mosaix/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@mosaix/migrations':
+        specifier: workspace:*
+        version: link:../migrations
       '@mosaix/orm':
         specifier: workspace:*
         version: link:../orm
+      '@mosaix/ports-database':
+        specifier: workspace:*
+        version: link:../ports/database
+      '@mosaix/types':
+        specifier: workspace:*
+        version: link:../types
     devDependencies:
       '@types/node':
         specifier: ^22.20.1
@@ -1539,7 +1682,11 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.3)(tsx@4.23.13)
 
-  packages/feed-engine: {}
+  packages/feed-engine:
+    dependencies:
+      '@mosaix/support':
+        specifier: workspace:*
+        version: link:../support
 
   packages/filesystem:
     dependencies:
@@ -1940,6 +2087,16 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
+  packages/scaffolding:
+    dependencies:
+      '@mosaix/support':
+        specifier: workspace:*
+        version: link:../support
+    devDependencies:
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   packages/schemas:
     dependencies:
       zod:
@@ -1975,8 +2132,78 @@ importers:
       '@mosaix/types':
         specifier: workspace:*
         version: link:../types
+    devDependencies:
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@25.9.7)(tsx@4.23.13)
 
   packages/security: {}
+
+  packages/setup-contracts:
+    dependencies:
+      '@mosaix/types':
+        specifier: workspace:*
+        version: link:../types
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.3)(tsx@4.23.13)
+
+  packages/setup-core:
+    dependencies:
+      '@mosaix/config':
+        specifier: workspace:*
+        version: link:../config
+      '@mosaix/database':
+        specifier: workspace:*
+        version: link:../database
+      '@mosaix/migrations':
+        specifier: workspace:*
+        version: link:../migrations
+      '@mosaix/ports-database':
+        specifier: workspace:*
+        version: link:../ports/database
+      '@mosaix/setup-contracts':
+        specifier: workspace:*
+        version: link:../setup-contracts
+      '@mosaix/types':
+        specifier: workspace:*
+        version: link:../types
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.3)(tsx@4.23.13)
+
+  packages/setup-engine:
+    dependencies:
+      '@mosaix/setup-contracts':
+        specifier: workspace:*
+        version: link:../setup-contracts
+      '@mosaix/types':
+        specifier: workspace:*
+        version: link:../types
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.3)(tsx@4.23.13)
 
   packages/support: {}
 
@@ -1987,6 +2214,15 @@ importers:
       '@mosaix/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@mosaix/events':
+        specifier: workspace:*
+        version: link:../events
+      '@mosaix/migrations':
+        specifier: workspace:*
+        version: link:../migrations
+      '@mosaix/ports-database':
+        specifier: workspace:*
+        version: link:../ports/database
       '@mosaix/schemas':
         specifier: workspace:*
         version: link:../schemas
@@ -2009,7 +2245,11 @@ importers:
 
   packages/types: {}
 
-  packages/ui-runtime: {}
+  packages/ui-runtime:
+    dependencies:
+      '@mosaix/support':
+        specifier: workspace:*
+        version: link:../support
 
   plugins/commerce-badge-plugin: {}
 
@@ -2022,6 +2262,19 @@ importers:
   plugins/commerce-wishlist-plugin: {}
 
   plugins/solara-content-moderator: {}
+
+  src/workbench:
+    dependencies:
+      '@mosaix/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@mosaix/support':
+        specifier: workspace:*
+        version: link:../../packages/support
+    devDependencies:
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
 
 packages:
 
@@ -2348,6 +2601,10 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
+  '@graphify-sf/cli-win32-x64@0.6.1':
+    resolution: {integrity: sha512-X2lj3MO72hQtMgmHpdQ7DeatRoFO3tD/ou8qtpbyhG+h0zU8coBWGdOLNugPMRQrBerfBy3JRmQXypGrGD490g==}
+    os: [win32]
+
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
     engines: {node: '>=18.18.0'}
@@ -2547,6 +2804,9 @@ packages:
   '@smithy/core@3.34.1':
     resolution: {integrity: sha512-dLcOUxz8YCv1RZUMKq6GbyUf95pLbrqh34bPvpCZ1+CByFF31BEAFewZjsGCnVsZTKdThNENfGyAgk2TJqVwSw==}
     engines: {node: '>=18.0.0'}
+    deprecated: |-
+      Deprecated due to a bug in custom logger data redaction. Upgrade to the latest version. If you used a custom logger with this
+        version, review your logs and rotate any credentials or other secrets. See https://github.com/aws/aws-sdk-js-v3/issues/8393.
 
   '@smithy/credential-provider-imds@4.5.2':
     resolution: {integrity: sha512-A9uSdn72ozbRUSit0eib0TW7nXuNPlaeM0zcGkJ+nE6tFcSDbnmtwoxbTCFBukVQcszDAyvsd7+rTduPTXpygg==}
@@ -3074,6 +3334,9 @@ packages:
   globals@17.12.0:
     resolution: {integrity: sha512-cezEd/DTyyht9cvSSURyygXPfy04GtWO/5e6ZPvH7fCtjKz9PYOmuawphw1Ctd1f6C+5JypXfGD7ahNMXvevBA==}
     engines: {node: '>=18'}
+
+  graphify-opencode@1.1.1:
+    resolution: {integrity: sha512-onZhJRQ7EyYRxEVGVDhszaVRACIIXzZW2MRfR8hHdV3LgZH0N4CfaAdzfOs4s/x++oIqv39syR8+BYQf+LWGYA==}
 
   has-flag@4.0.0:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
@@ -4156,6 +4419,8 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
+  '@graphify-sf/cli-win32-x64@0.6.1': {}
+
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -4890,6 +5155,8 @@ snapshots:
   globals@14.0.0: {}
 
   globals@17.12.0: {}
+
+  graphify-opencode@1.1.1: {}
 
   has-flag@4.0.0: {}
 

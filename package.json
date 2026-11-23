@@ -81,7 +81,7 @@
     "vitest": "^3.0.0"
   },
   "dependencies": {
-    "@apps/portfolio": "workspace:*",
+    "@ijideals/portfolio": "workspace:*",
     "@ijideals/developer-portal": "workspace:*",
     "@mosaix/adapter-auth-local": "workspace:*",
     "@mosaix/adapter-credential-store-sqlite": "workspace:*",
