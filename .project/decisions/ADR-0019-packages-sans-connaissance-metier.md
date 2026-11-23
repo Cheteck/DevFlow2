@@ -8,7 +8,7 @@
 
 ## Context
 
-L'analyse dogfooding `@apps/portfolio` (2026-10-11) a établi que `packages/schemas`
+L'analyse dogfooding `@ijideals/portfolio` (2026-10-11) a établi que `packages/schemas`
 hébergeait 5 schémas Zod miroirs de domaines BAC — `VendableCharacteristicsSchema`,
 `MediaItemMetadataSchema` (portfolio), `CommerceOfferMetadataSchema` (commerce),
 `PostMetadataSchema` (solara), `AuditLogMetadataSchema` — créés par DATA-08.
