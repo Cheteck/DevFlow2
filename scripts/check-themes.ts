@@ -69,7 +69,7 @@ function checkThemes() {
           hasError = true;
         }
 
-        // 3. Grep-guard: check theme files for forbidden references (@apps/, @mosaix-plugin/, /checkout, /cart)
+        // 3. Grep-guard: check theme files for forbidden references (@ijideals/, @ijideals/, @mosaix-plugin/, /checkout, /cart)
         const checkFileForForbiddenRefs = (dir: string) => {
           const subEntries = fs.readdirSync(dir, { withFileTypes: true });
           for (const sub of subEntries) {
@@ -78,7 +78,7 @@ function checkThemes() {
               checkFileForForbiddenRefs(fullPath);
             } else if (sub.isFile()) {
               const content = fs.readFileSync(fullPath, "utf-8");
-              if (content.includes("@apps/") || content.includes("@mosaix-plugin/") || content.includes("/checkout") || content.includes("/cart")) {
+              if (content.includes("@ijideals/") || content.includes("@ijideals/") || content.includes("@mosaix-plugin/") || content.includes("/checkout") || content.includes("/cart")) {
                 console.error(`[Check Themes] Error: Forbidden reference found in theme '${entry.name}' file '${fullPath}': themes must not reference business apps, plugins, or commercial routes.`);
                 hasError = true;
               }

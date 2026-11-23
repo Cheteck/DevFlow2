@@ -63,7 +63,7 @@ export function listDiscoverableThemes(): AdminThemeSummary[] {
 }
 
 /** Effective (non-secret) platform configuration snapshot, read-only. */
-export function getEffectivePlatformSettings(activeThemeId: string): {
+export function getEffectivePlatformSettings(activeThemeId: string | null): {
   key: string;
   label: string;
   value: string;
@@ -104,7 +104,7 @@ export function getEffectivePlatformSettings(activeThemeId: string): {
     {
       key: "platform_theme_id",
       label: "Thème de la plateforme",
-      value: activeThemeId,
+      value: activeThemeId ?? "default",
       source: "database",
     },
   ];

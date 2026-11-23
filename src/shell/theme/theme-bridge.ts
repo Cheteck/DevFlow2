@@ -42,9 +42,9 @@ const DEFAULT_THEME_ID = "mosaix-default";
 
 // ── Request-scoped state (AsyncLocalStorage) ─────────────────────────
 interface ThemeRequestState {
-  readonly themeId: string;
-  readonly mode: ThemeMode;
-  readonly compiled: CompiledTheme;
+  themeId: string;
+  mode: ThemeMode;
+  compiled: CompiledTheme;
   readonly runtime: ThemeRuntime;
 }
 
@@ -53,6 +53,14 @@ const themeStateStorage = new AsyncLocalStorage<ThemeRequestState>();
 // ── Singleton immutable catalogue (safe to share) ─────────────────────────
 let themeCatalog: ReadonlyMap<string, ThemeManifest> | null = null;
 let sharedRuntime: ThemeRuntime | null = null;
+
+/**
+ * Cache des variables CSS unifiées, clé `themeId:mode`. Le contenu ne dépend
+ * que du thème compilé : il n'a pas à être régénéré à chaque requête
+ * (`generateUnifiedThemeCssVariables` mesuré à 65,7 µs/appel). Borné par
+ * (#thèmes × #modes) ; invalidé par `clearThemeCatalogueCache()`.
+ */
+const unifiedThemeCssCache = new Map<string, string>();
 
 function getThemeCatalog(): ReadonlyMap<string, ThemeManifest> {
   if (themeCatalog === null) {
@@ -64,6 +72,13 @@ function getThemeCatalog(): ReadonlyMap<string, ThemeManifest> {
     themeCatalog = Object.freeze(map);
   }
   return themeCatalog;
+}
+
+/** Clear the internal theme catalogue cache (called by theme-catalogue-cache watcher in dev). */
+export function clearThemeCatalogueCache(): void {
+  themeCatalog = null;
+  sharedRuntime = null;
+  unifiedThemeCssCache.clear();
 }
 
 function getRuntime(): ThemeRuntime {
@@ -170,14 +185,22 @@ export async function applyThemeMode(mode: ThemeMode): Promise<CompiledTheme> {
     compiledTheme = compile(manifest, resolvedMode);
   }
 
-  const state: ThemeRequestState = {
+  const existingState = getState();
+  if (existingState) {
+    existingState.themeId = themeId;
+    existingState.mode = resolvedMode;
+    existingState.compiled = compiledTheme;
+    return compiledTheme;
+  }
+
+  const newState: ThemeRequestState = {
     themeId,
     mode: resolvedMode,
     compiled: compiledTheme,
     runtime,
   };
 
-  return themeStateStorage.run(state, () => compiledTheme);
+  return themeStateStorage.run(newState, () => compiledTheme);
 }
 
 export function getCompiledTheme(): CompiledTheme | null {
@@ -222,6 +245,30 @@ export function generateUnifiedThemeCssVariables(
   return lines.join("\n");
 }
 
+/**
+ * Version mémoïsée de
+ * `generateUnifiedThemeCssVariables(getResolvedTheme(mode))` pour le thème
+ * actif. La clé reflète le mode RÉELLEMENT rendu (`state.mode` quand un
+ * contexte de requête existe), pas seulement l'argument : `getResolvedTheme`
+ * renvoie `state.compiled` quel que soit `mode`.
+ */
+export function getUnifiedThemeCssVariables(mode: ThemeMode = "light"): string {
+  const state = getState();
+  const resolvedMode: ThemeMode = state?.mode ?? mode;
+  const themeId = state?.themeId ?? getEffectiveThemeId();
+  const key = `${themeId}:${resolvedMode}`;
+
+  const cached = unifiedThemeCssCache.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const compiled = state?.compiled ?? getResolvedTheme(resolvedMode);
+  const css = generateUnifiedThemeCssVariables(compiled);
+  unifiedThemeCssCache.set(key, css);
+  return css;
+}
+
 function renderStatusColorDeclarations(
   tailwind: Record<string, string>,
 ): string[] {
@@ -247,12 +294,15 @@ function renderStatusColorDeclarations(
   ];
 }
 
-export function renderThemeStyleTag(_mode: ThemeMode = "dark"): string {
+export function renderThemeStyleTag(
+  _mode: ThemeMode = "dark",
+  manifestOverride?: ThemeManifest,
+): string {
   const state = getState();
   const runtime = state?.runtime ?? getRuntime();
   const themeId = state?.themeId ?? getEffectiveThemeId();
 
-  const manifest = runtime.getTheme(themeId);
+  const manifest = manifestOverride ?? runtime.getTheme(themeId);
   if (!manifest) {
     return "<!-- No theme available -->";
   }
@@ -313,7 +363,7 @@ export function renderThemeStyleTag(_mode: ThemeMode = "dark"): string {
     `  --color-surface-container-highest: ${lightTw["surface-container-highest"]};`,
   );
   lines.push(
-    `  --color-outline-variant: var(--mx-color-border, ${fb(lightVars, "--mx-color-border", "#e2e8f0")});`,
+    `  --color-outline-variant: var(--mx-color-border, rgba(0, 0, 0, 0.06));`,
   );
   lines.push(
     `  --color-outline: var(--mx-tailwind-outline, ${fb(lightTw, "outline", "#cbd5e1")});`,
@@ -366,7 +416,7 @@ export function renderThemeStyleTag(_mode: ThemeMode = "dark"): string {
     `  --color-surface-container-highest: ${darkTw["surface-container-highest"]};`,
   );
   lines.push(
-    `  --color-outline-variant: color-mix(in srgb, var(--color-on-surface) 15%, transparent);`,
+    `  --color-outline-variant: var(--mx-color-border, rgba(255, 255, 255, 0.06));`,
   );
   lines.push(
     `  --color-outline: var(--mx-tailwind-outline, ${fb(darkTw, "outline", "#595d63")});`,

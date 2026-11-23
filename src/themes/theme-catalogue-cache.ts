@@ -8,6 +8,7 @@
 
 import { ThemeDiscovery, type DiscoveredThemeInfo } from "@mosaix/theme";
 import * as path from "node:path";
+import * as fs from "node:fs";
 
 const THEMES_DIR = path.resolve(process.cwd(), "themes");
 
@@ -23,6 +24,7 @@ export interface ThemeCatalogEntry {
 
 class ThemeCatalogueCache {
   private cache: DiscoveredThemeInfo[] | null = null;
+  private watcher: fs.FSWatcher | null = null;
 
   async getAll(): Promise<DiscoveredThemeInfo[]> {
     if (this.cache) {
@@ -30,6 +32,7 @@ class ThemeCatalogueCache {
     }
 
     this.cache = ThemeDiscovery.discoverThemes(THEMES_DIR);
+    this.maybeStartWatcher();
     return this.cache;
   }
 
@@ -58,6 +61,35 @@ class ThemeCatalogueCache {
 
   clear(): void {
     this.cache = null;
+  }
+
+  private maybeStartWatcher(): void {
+    // Only watch in development, and only once
+    if (this.watcher || process.env.MOSAIX_ENV === "production") {
+      return;
+    }
+    try {
+      this.watcher = fs.watch(THEMES_DIR, { recursive: true }, () => {
+        this.clear();
+        // Also clear the internal catalogue in theme-bridge.ts
+        // (via dynamic import to avoid circular deps at module load time)
+        import("../shell/theme/theme-bridge.js").then((mod) => {
+          if (typeof mod.clearThemeCatalogueCache === "function") {
+            mod.clearThemeCatalogueCache();
+          }
+        }).catch(() => {});
+      });
+    } catch {
+      // Ignore watch errors (e.g., directory doesn't exist)
+    }
+  }
+
+  /** Stop the file watcher (mainly for tests). */
+  stopWatcher(): void {
+    if (this.watcher) {
+      this.watcher.close();
+      this.watcher = null;
+    }
   }
 }
 

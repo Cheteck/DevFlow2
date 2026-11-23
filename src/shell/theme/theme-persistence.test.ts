@@ -79,8 +79,8 @@ describe("platform theme persistence", () => {
     db = await migratedDb();
   });
 
-  it("falls back to mosaix-default when nothing is stored", async () => {
-    await expect(getPlatformThemeId(db)).resolves.toBe(FALLBACK_THEME_ID);
+  it("returns null when nothing is stored", async () => {
+    await expect(getPlatformThemeId(db)).resolves.toBeNull();
   });
 
   it("persists and reads back a known theme", async () => {
@@ -97,12 +97,12 @@ describe("platform theme persistence", () => {
     );
   });
 
-  it("falls back when the stored value is stale (theme removed)", async () => {
+  it("returns null when the stored value is stale (theme removed)", async () => {
     await db.execute(
       `INSERT INTO platform_settings (key, value, updated_at) VALUES (?, ?, ?)`,
       ["platform_theme_id", "deleted-theme", new Date().toISOString()],
     );
-    await expect(getPlatformThemeId(db)).resolves.toBe(FALLBACK_THEME_ID);
+    await expect(getPlatformThemeId(db)).resolves.toBeNull();
   });
 });
 

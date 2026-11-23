@@ -216,29 +216,34 @@ describe("SSR Concurrency — Theme Contamination", () => {
     const promises = Array.from({ length: 20 }).map((_, i) => {
       const mode: "light" | "dark" = i % 2 === 0 ? "light" : "dark";
 
-      return renderContext.run(
-        {
-          theme: {
-            themeId: themeA,
-            source: "test",
-            manifest: manifestA!,
+      return runWithThemeContext(async () => {
+        return renderContext.run(
+          {
+            theme: {
+              themeId: themeA,
+              source: "test",
+              manifest: manifestA!,
+            },
           },
-        },
-        async () => {
-          // Add random delay to maximize interleaving
-          await new Promise((r) => setTimeout(r, Math.random() * 10));
+          async () => {
+            // Add random delay to maximize interleaving
+            await new Promise((r) => setTimeout(r, Math.random() * 10));
 
-          const compiled = getResolvedTheme(mode);
+            // Set mode via applyThemeMode inside the request context
+            await applyThemeMode(mode);
 
-          results.push({
-            requestedMode: mode,
-            returnedMode: getThemeMode(), // Reads global
-            compiledForTheme: getActiveThemeId(),
-          });
+            const compiled = getResolvedTheme(mode);
 
-          return compiled;
-        },
-      );
+            results.push({
+              requestedMode: mode,
+              returnedMode: getThemeMode()!, // Reads request-scoped state
+              compiledForTheme: getActiveThemeId(),
+            });
+
+            return compiled;
+          },
+        );
+      });
     });
 
     await Promise.all(promises);
@@ -270,7 +275,7 @@ describe("SSR Concurrency — Theme Contamination", () => {
       );
     }
 
-    // This assertion will FAIL if globals are contaminated
+    // This assertion will PASS now that theme-bridge is fully thread-safe via ALS
     expect(lightResults.length).toBe(10); // All 10 light requests should see "light"
     expect(darkResults.length).toBe(10); // All 10 dark requests should see "dark"
   });

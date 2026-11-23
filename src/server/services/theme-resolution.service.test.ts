@@ -3,6 +3,7 @@ import { resolveTheme } from "./theme-resolution.service.js";
 import { themeCatalogueCache } from "../../themes/theme-catalogue-cache.js";
 import type { DiscoveredThemeInfo } from "@mosaix/theme";
 import type { ThemeManifest } from "@mosaix/contracts";
+import type { PlatformConfig } from "@mosaix/core";
 
 vi.mock("../../themes/theme-catalogue-cache.js", () => ({
   themeCatalogueCache: {
@@ -26,12 +27,22 @@ const mockTheme = (id: string, name: string): DiscoveredThemeInfo => ({
   sourcePath: `/themes/${id}`,
 });
 
+/** Builds a minimal PlatformConfig with the MOSAIX_DEFAULT_THEME value. */
+const platformConfig = (defaultThemeId: string): PlatformConfig =>
+  ({
+    defaultBacId: "solara",
+    compositionId: "community-platform",
+    defaultThemeId,
+    maintenanceMode: false,
+    requestTimeoutMs: 30000,
+  }) as PlatformConfig;
+
 describe("ThemeResolutionService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("resolves space theme when valid", async () => {
+  it("resolves space theme when valid (priority 1)", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
       mockTheme("arctic", "Arctic"),
       mockTheme("sunset", "Sunset"),
@@ -44,52 +55,69 @@ describe("ThemeResolutionService", () => {
     expect(result.manifest.name).toBe("Sunset");
   });
 
-  it("falls back to platform default when space theme invalid", async () => {
+  it("falls back to database theme when space theme invalid (priority 2)", async () => {
+    vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
+      mockTheme("arctic", "Arctic"),
+      mockTheme("ocean", "Ocean"),
+      mockTheme("mosaix-default", "Default"),
+    ]);
+
+    const result = await resolveTheme("nonexistent", "ocean");
+
+    expect(result.themeId).toBe("ocean");
+    expect(result.source).toBe("database");
+  });
+
+  it("falls back to environment variable when space and database missing (priority 3)", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
       mockTheme("arctic", "Arctic"),
       mockTheme("mosaix-default", "Default"),
     ]);
 
-    const result = await resolveTheme("nonexistent");
-
-    expect(result.themeId).toBe("mosaix-default");
-    expect(result.source).toBe("platform");
+    const result = await resolveTheme(undefined, undefined, platformConfig("arctic"));
+    expect(result.themeId).toBe("arctic");
+    expect(result.source).toBe("environment");
   });
 
-  it("uses first theme as fallback when no default exists", async () => {
+  it("uses first theme as fallback when all else fails (priority 4)", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
       mockTheme("arctic", "Arctic"),
     ]);
 
-    const result = await resolveTheme(undefined);
+    const result = await resolveTheme(undefined, undefined);
 
     expect(result.themeId).toBe("arctic");
-    expect(result.source).toBe("platform");
-  });
-
-  it("honors MOSAIX_DEFAULT_THEME env override", async () => {
-    vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
-      mockTheme("arctic", "Arctic"),
-      mockTheme("mosaix-default", "Default"),
-    ]);
-
-    const previous = process.env.MOSAIX_DEFAULT_THEME;
-    process.env.MOSAIX_DEFAULT_THEME = "arctic";
-    try {
-      const result = await resolveTheme(undefined);
-      expect(result.themeId).toBe("arctic");
-      expect(result.source).toBe("platform");
-    } finally {
-      if (previous === undefined) delete process.env.MOSAIX_DEFAULT_THEME;
-      else process.env.MOSAIX_DEFAULT_THEME = previous;
-    }
+    expect(result.source).toBe("fallback");
   });
 
   it("throws when catalogue is empty", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([]);
 
-    await expect(resolveTheme(undefined)).rejects.toThrow(
+    await expect(resolveTheme(undefined, undefined)).rejects.toThrow(
       "No platform default theme found in theme catalogue",
     );
+  });
+
+  it("database theme takes precedence over env var", async () => {
+    vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
+      mockTheme("ocean", "Ocean"),
+      mockTheme("arctic", "Arctic"),
+    ]);
+
+    const result = await resolveTheme(undefined, "ocean", platformConfig("arctic"));
+    expect(result.themeId).toBe("ocean");
+    expect(result.source).toBe("database");
+  });
+
+  it("space theme takes precedence over database and env", async () => {
+    vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
+      mockTheme("sunset", "Sunset"),
+      mockTheme("ocean", "Ocean"),
+      mockTheme("arctic", "Arctic"),
+    ]);
+
+    const result = await resolveTheme("sunset", "ocean", platformConfig("arctic"));
+    expect(result.themeId).toBe("sunset");
+    expect(result.source).toBe("space");
   });
 });

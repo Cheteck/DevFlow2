@@ -61,10 +61,10 @@ function assignmentId(targetType: string, targetId: string): string {
   return `${targetType}:${targetId}`;
 }
 
-/** Platform default theme id (admin choice). Falls back gracefully. */
+/** Platform default theme id (admin choice). Returns null if not configured. */
 export async function getPlatformThemeId(
   db: DatabasePort = defaultDb(),
-): Promise<string> {
+): Promise<string | null> {
   try {
     const rows = await db.query<{ value: string }>(
       `SELECT value FROM platform_settings WHERE key = ?`,
@@ -76,16 +76,18 @@ export async function getPlatformThemeId(
     }
     if (stored) {
       console.warn(
-        `[theme] stored ${PLATFORM_THEME_KEY}="${stored}" is not a known theme — using ${FALLBACK_THEME_ID}`,
+        `[theme] stored ${PLATFORM_THEME_KEY}="${stored}" is not a known theme — ignoring`,
       );
     }
+    // No valid theme stored in DB
+    return null;
   } catch (err) {
     console.warn(
-      "[theme] cannot read platform theme, using fallback:",
+      "[theme] cannot read platform theme:",
       err instanceof Error ? err.message : err,
     );
+    return null;
   }
-  return FALLBACK_THEME_ID;
 }
 
 /** Persist the admin's platform theme choice + apply it live. */
@@ -107,17 +109,19 @@ export async function setPlatformThemeId(
 /** Apply the persisted platform theme at boot (fail-soft to default). */
 export async function applyPersistedPlatformTheme(
   db: DatabasePort = defaultDb(),
-): Promise<string> {
+): Promise<string | null> {
   const themeId = await getPlatformThemeId(db);
-  try {
-    setActiveThemeId(themeId);
-  } catch (err) {
-    console.warn(
-      "[theme] cannot activate persisted theme, using runtime default:",
-      err instanceof Error ? err.message : err,
-    );
+  if (themeId) {
+    try {
+      setActiveThemeId(themeId);
+    } catch (err) {
+      console.warn(
+        "[theme] cannot activate persisted theme:",
+        err instanceof Error ? err.message : err,
+      );
+    }
   }
-  return getActiveThemeId();
+  return themeId;
 }
 
 /** Entity-level assignment (V2.3: entity assigns identity). Upsert. */
