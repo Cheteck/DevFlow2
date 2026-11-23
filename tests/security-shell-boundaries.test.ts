@@ -1,8 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { SecurityGuard } from "../src/shell/security-guard.ts";
 import { resolveBacAccess } from "../src/shell/bac-access.js";
 import { CANONICAL_BAC_IDS, validateUserPermissions, USER_PROFILES } from "../src/shell/profiles.js";
 import type { SsrAuthContext } from "../src/shell/ssr-auth-context.js";
+import { registerProjectBacAccessRules } from "./support/register-project-bac-rules.js";
+
+beforeEach(() => {
+  registerProjectBacAccessRules();
+});
 
 function mockAuthCtx(role: "member" | "admin" = "member", isAuthenticated = true): SsrAuthContext {
   if (!isAuthenticated) {

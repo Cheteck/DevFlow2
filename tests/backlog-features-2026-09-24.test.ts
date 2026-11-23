@@ -5,23 +5,27 @@
 import { describe, it, expect } from "vitest";
 
 // FEAT-01
-import { maintenanceService } from "@apps/imperia";
+import { maintenanceService } from "@ijideals/imperia";
 // FEAT-02
-import { registrationWizardService } from "@apps/citadelle";
+import { registrationWizardService } from "@ijideals/citadelle";
 // FEAT-03
-import { productWizardService } from "@apps/portfolio";
+import { productWizardService } from "@ijideals/portfolio";
 // FEAT-06 & FEAT-07 (moved out of portfolio: PIM purity)
-import { inventoryReportService } from "@apps/inventory";
+import { inventoryReportService } from "@ijideals/inventory";
 // FEAT-09 (moved out of portfolio: transverse analytics)
-import { trafficAnalyticsService } from "@mosaix/analytics";
+import {
+  TrafficAnalyticsService,
+  type PageVisitRecord,
+  type VisitStorePort,
+} from "@mosaix/analytics";
 // FEAT-04 & FEAT-05
-import { auctionService, deliveryPartnerService } from "@apps/commerce";
+import { auctionService, deliveryPartnerService } from "@ijideals/commerce";
 // FEAT-08
-import { socialAutoSharePlugin } from "@apps/solara";
+import { socialAutoSharePlugin } from "@ijideals/solara";
 // FEAT-10
-import { spaceBusinessRegistryService } from "@apps/spaces";
+import { spaceBusinessRegistryService } from "@ijideals/spaces";
 // FEAT-11
-import { categoryAnalysisService } from "@apps/imperia";
+import { categoryAnalysisService } from "@ijideals/imperia";
 // FEAT-12 & FEAT-13
 import { formHelpSidebarPlugin, qrCodeGeneratorPlugin } from "@mosaix/ui-runtime";
 
@@ -238,8 +242,24 @@ describe("Backlog 2026-09-24 Features Suite", () => {
 
   // 🟡 FEAT-09: Compteur de visites
   describe("FEAT-09: GDPR Traffic Analytics Service [CŒUR]", () => {
-    it("anonymizes IP with daily rotating salt and aggregates visits", () => {
-      const tracked1 = trafficAnalyticsService.recordVisit({
+    class InMemoryVisitStore implements VisitStorePort {
+      private readonly visits: PageVisitRecord[] = [];
+      async record(visit: PageVisitRecord): Promise<void> {
+        this.visits.push(visit);
+      }
+      async list(spaceId: string, since: Date, vendableId?: string): Promise<PageVisitRecord[]> {
+        return this.visits.filter(
+          (v) =>
+            v.spaceId === spaceId &&
+            new Date(v.timestamp) >= since &&
+            (vendableId === undefined || v.vendableId === vendableId),
+        );
+      }
+    }
+
+    it("anonymizes IP with daily rotating salt and aggregates visits", async () => {
+      const trafficAnalyticsService = new TrafficAnalyticsService(new InMemoryVisitStore());
+      const tracked1 = await trafficAnalyticsService.recordVisit({
         spaceId: "space_artisan",
         route: "/p/table-basse",
         ip: "192.168.1.50",
@@ -248,7 +268,7 @@ describe("Backlog 2026-09-24 Features Suite", () => {
       expect(tracked1).toBe(true);
 
       // Bot exclusion
-      const trackedBot = trafficAnalyticsService.recordVisit({
+      const trackedBot = await trafficAnalyticsService.recordVisit({
         spaceId: "space_artisan",
         route: "/p/table-basse",
         ip: "66.249.66.1",
@@ -256,7 +276,7 @@ describe("Backlog 2026-09-24 Features Suite", () => {
       });
       expect(trackedBot).toBe(false);
 
-      const summary = trafficAnalyticsService.getTrafficSummary("space_artisan", "today");
+      const summary = await trafficAnalyticsService.getTrafficSummary("space_artisan", "today");
       expect(summary.totalVisits).toBeGreaterThanOrEqual(1);
       expect(summary.uniqueVisitors).toBeGreaterThanOrEqual(1);
     });

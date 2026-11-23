@@ -28,6 +28,65 @@ import type { DatabaseConnection, DatabasePort } from "@mosaix/ports-database";
 const TEST_CONNECTION_STRING = process.env.MOSAIX_TEST_DATABASE_URL ?? "postgresql://mosaix:mosaix@localhost:5432/mosaix_test";
 
 /**
+ * Isolation par worker Vitest.
+ *
+ * Les fichiers de tests d'isolation s'exécutent en parallèle et partagent la
+ * même base `mosaix_test` : leurs `CREATE SCHEMA`/`DROP SCHEMA CASCADE` se
+ * marchent dessus (`duplicate key ... pg_namespace_nspname_index`,
+ * `pg_type_typname_nsp_index`). Chaque pool Vitest reçoit donc sa propre base
+ * (`mosaix_test_w<id>`), créée à la demande. Un pool exécute un fichier à la
+ * fois : aucune collision possible, sans sérialiser toute la suite.
+ */
+function workerSuffix(): string {
+  const id =
+    process.env.VITEST_POOL_ID ??
+    process.env.VITEST_WORKER_ID ??
+    "0";
+  return id.replace(/[^a-zA-Z0-9]/g, "");
+}
+
+function workerDatabaseUrl(): { url: string; name: string } {
+  const parsed = new URL(TEST_CONNECTION_STRING);
+  const baseName = parsed.pathname.replace(/^\//, "") || "mosaix_test";
+  const name = `${baseName}_w${workerSuffix()}`;
+  parsed.pathname = `/${name}`;
+  return { url: parsed.toString(), name };
+}
+
+const ensuredDatabases = new Set<string>();
+
+/** Crée la base du worker si elle n'existe pas (idempotent). */
+async function ensureWorkerDatabase(): Promise<string> {
+  const { url, name } = workerDatabaseUrl();
+  if (ensuredDatabases.has(name)) return url;
+
+  const maintenanceUrl = new URL(url);
+  maintenanceUrl.pathname = "/postgres";
+  const maintenance = createPostgresDatabasePort(maintenanceUrl.toString());
+  try {
+    const existing = await maintenance.query<{ datname: string }>(
+      "SELECT datname FROM pg_database WHERE datname = $1",
+      [name],
+    );
+    if (existing.length === 0) {
+      // CREATE DATABASE n'accepte pas de paramètre lié ; le nom est dérivé
+      // d'une URL contrôlée et filtré sur [a-zA-Z0-9_].
+      if (!/^[a-zA-Z0-9_]+$/.test(name)) {
+        throw new Error(`Nom de base de test invalide: ${name}`);
+      }
+      await maintenance.execute(`CREATE DATABASE ${name}`);
+    }
+  } finally {
+    const closable = maintenance as unknown as { close?: () => Promise<void> };
+    if (typeof closable.close === "function") {
+      await closable.close();
+    }
+  }
+  ensuredDatabases.add(name);
+  return url;
+}
+
+/**
  * Schemas BACs fondamentaux (MVP IJIDeals)
  */
 const BAC_SCHEMAS = ["portfolio", "commerce", "spaces", "solara", "beam", "citadelle"] as const;
@@ -48,7 +107,8 @@ export function createTestDatabasePort(): DatabasePort {
  * Les tables minimales requises pour T1/T2 sont créées manuellement ci-dessous.
  */
 export async function createTestDatabase(): Promise<DatabasePort> {
-  const db = createTestDatabasePort();
+  const url = await ensureWorkerDatabase();
+  const db = createPostgresDatabasePort(url);
 
   try {
     // Créer les schemas (idempotent : IF NOT EXISTS gère les runs séquentiels)
@@ -200,8 +260,12 @@ export async function dropTestDatabase(db: DatabasePort): Promise<void> {
       await db.execute(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     }
   } finally {
-    // DatabasePort n'expose pas de méthode close() : le cycle de vie
-    // de la connexion est géré par l'adapter appelant.
+    // Ferme le pool pour ne pas laisser de connexions ouvertes entre les
+    // tests (DatabasePort n'expose pas close(), l'adapter concret si).
+    const closable = db as unknown as { close?: () => Promise<void> };
+    if (typeof closable.close === "function") {
+      await closable.close();
+    }
   }
 }
 

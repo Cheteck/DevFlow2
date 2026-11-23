@@ -10,7 +10,7 @@ describe("E2E Multi-BAC Integration", () => {
     const app1 = MosaixApp.register({
       manifest: {
         type: "application",
-        id: "@apps/citadelle",
+        id: "@ijideals/citadelle",
         name: "Citadelle",
         version: "1.0.0",
         domain: { name: "citadelle" },
@@ -23,7 +23,7 @@ describe("E2E Multi-BAC Integration", () => {
     const app2 = MosaixApp.register({
       manifest: {
         type: "application",
-        id: "@apps/booking",
+        id: "@ijideals/booking",
         name: "Booking",
         version: "1.0.0",
         domain: { name: "booking" },
@@ -33,8 +33,8 @@ describe("E2E Multi-BAC Integration", () => {
       tenant
     }, kernel);
 
-    expect(app1.manifest.id).toBe("@apps/citadelle");
-    expect(app2.manifest.id).toBe("@apps/booking");
+    expect(app1.manifest.id).toBe("@ijideals/citadelle");
+    expect(app2.manifest.id).toBe("@ijideals/booking");
     expect(kernel.listApps().length).toBe(2);
   });
 });

@@ -1,6 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { resolveBacAccess } from "../src/shell/bac-access.js";
 import { validateUserPermissions, CANONICAL_BAC_IDS } from "../src/shell/profiles.js";
+import { registerProjectBacAccessRules } from "./support/register-project-bac-rules.js";
+
+beforeEach(() => {
+  registerProjectBacAccessRules();
+});
 
 describe("SHELL-INV-01 — Shell Production Invariants & Security Boundaries", () => {
   it("Invariant 1: Anonymous users are restricted from protected BAC views", () => {
