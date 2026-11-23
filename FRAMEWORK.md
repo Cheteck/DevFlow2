@@ -17,14 +17,14 @@ MosaiX organizes execution across 5 decoupled planes:
 ### 2. Applications Plane (`apps/*`)
 
 - **8 Bounded Application Contexts (BACs)**:
-  1. `@apps/identity` — Platform Authentication, Credentials, Tokens, Sessions, User Profiles.
-  2. `@apps/imperia` — Platform Governance, Topology Inspection, Policy Engine, DLQ Supervision, Circuit Breaker Monitoring, Migration SQL Preview.
-  3. `@apps/commerce` — Orders, Checkout Sagas, Payment Integration, E-Commerce Workflows.
-  4. `@apps/spaces` — Modular Entity & Page Engine (Facebook Pages / Spaces paradigm), Team Roles, Acting-As-Space Audit Logs.
-  5. `@apps/portfolio` — Product Information Management (PIM), Decoupled Vendables (Products, Services, Experiences, Digital Goods), Completeness Calculation, Localized Content (FR/EN/AR).
-  6. `@apps/beam` — Real-time Instant Messaging, Direct & Group Conversations, Message Dispatch.
-  7. `@apps/solara` — Actor-Agnostic Social Feed Engine, Polymorphic Publications (Polls, Articles, Showcases), Content Moderation Hooks, Follower Relations.
-  8. `@apps/solidarity` — Crisis Coordination, Incident Reporting, Need Declarations, Donations, Warehouse Hubs, Mission Dispatch, Beneficiary Distribution Confirmation.
+  1. `@ijideals/identity` — Platform Authentication, Credentials, Tokens, Sessions, User Profiles.
+  2. `@ijideals/imperia` — Platform Governance, Topology Inspection, Policy Engine, DLQ Supervision, Circuit Breaker Monitoring, Migration SQL Preview.
+  3. `@ijideals/commerce` — Orders, Checkout Sagas, Payment Integration, E-Commerce Workflows.
+  4. `@ijideals/spaces` — Modular Entity & Page Engine (Facebook Pages / Spaces paradigm), Team Roles, Acting-As-Space Audit Logs.
+  5. `@ijideals/portfolio` — Product Information Management (PIM), Decoupled Vendables (Products, Services, Experiences, Digital Goods), Completeness Calculation, Localized Content (FR/EN/AR).
+  6. `@ijideals/beam` — Real-time Instant Messaging, Direct & Group Conversations, Message Dispatch.
+  7. `@ijideals/solara` — Actor-Agnostic Social Feed Engine, Polymorphic Publications (Polls, Articles, Showcases), Content Moderation Hooks, Follower Relations.
+  8. `@ijideals/solidarity` — Crisis Coordination, Incident Reporting, Need Declarations, Donations, Warehouse Hubs, Mission Dispatch, Beneficiary Distribution Confirmation.
 
 ### 3. Hexagonal Ports & Adapters Plane (`packages/ports/*`, `packages/adapters/*`)
 
@@ -56,7 +56,7 @@ Enforced via `eslint-plugin-boundaries` in `eslint.config.mjs`:
 | **Layer 4** | `framework-primitive`  | `@mosaix/core`, `container`, `config`, `orm`, `commands`, `http`, `events`, `traits`, `pipeline`, `security`, `orchestration`, `telemetry`, `auth`, `migrations`, `plugin-engine`, `control-plane` | `framework-foundation`, `framework-port`, `framework-adapter` |
 | **Layer 5** | `runtime-entry`        | `@mosaix/gateway`                                                                                                                                                                                  | Layers 1–4                                                    |
 | **Layer 6** | `sdk`                  | `@mosaix/sdk`                                                                                                                                                                                      | Layers 1–5                                                    |
-| **Layer 7** | `apps`                 | `apps/*` (`@apps/identity`, `@apps/portfolio`, `@apps/commerce`, etc.)                                                                                                                             | Layers 1–6 (NO inter-app direct imports)                      |
+| **Layer 7** | `apps`                 | `apps/*` (`@ijideals/identity`, `@ijideals/portfolio`, `@ijideals/commerce`, etc.)                                                                                                                             | Layers 1–6 (NO inter-app direct imports)                      |
 
 ---
 
@@ -69,7 +69,7 @@ Every MosaiX Bounded Application MUST strictly conform to the **Canonical Applic
 ```text
 apps/<app_name>/
 ├── mosaix.json                   # Declarative manifest
-├── package.json                  # Workspace package spec (must be @apps/<app_name>)
+├── package.json                  # Workspace package spec (must be @ijideals/<app_name>)
 ├── tsconfig.json                 # TypeScript build configuration extending root
 ├── README.md                     # Documentation
 ├── src/

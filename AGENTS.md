@@ -136,7 +136,7 @@ MosaiX / IJIDeals : plateforme d'ingénierie autonome (framework + packages inte
 ### Nommage
 - Fichiers logique : `kebab-case.ts`. Composants : `PascalCase.tsx`.
 - Variables/fonctions : `camelCase` en anglais, sauf termes du glossaire.
-- BACs : Les nouveaux BACs utilisent le namespace `@ijideals/*` et vivent dans `apps/<nom>/`. `@apps/*` est réservé aux BACs historiques. Aucune permission n'inclut le namespace (grammaire 4-parties : `domain:resource:action:scope`).
+- BACs : Tous les BACs utilisent le namespace `@ijideals/*` et vivent dans `apps/<nom>/`. Le namespace `@apps/*` est obsolète. Aucune permission n'inclut le namespace (grammaire 4-parties : `domain:resource:action:scope`).
   <!-- ajouté: 2026-11-20 · statut: stable · dernier-signal: 2026-11-20 -->
 
 ## 5. Frontières entre modules métier — OPTIONNEL
@@ -270,5 +270,6 @@ Règle : tout nouveau terme métier rencontré doit être ajouté ici avant d'ê
 | 2026-11-21 | v2 | §7.8 : envoi à un bridge LLM externe — découpage < 50 000 chars, vérification des parties reçues | erreur de l'agent due au contexte (renderer.ts analysé à 1/3 sans détection initiale, relance requise) |
 | 2026-11-21 | v2 | §4 enrichi SRP ; règles SOLID (OCP, LSP, ISP, DIP) intégrées dans §10 ; §12 et §13 supprimés | analyse violations SOLID dans src/ (15 violations, 5 principes) |
 | 2026-11-21 | v2 | §9 : ajout du terme "Contrat transversal réutilisable" pour prévenir la duplication des contrats @mosaix/contracts dans le Workbench | audit Phase 0 MosaiX Workbench (découverte des contrats experience existants) |
+| 2026-11-22 | v2 | §4 : Généralisation du namespace @ijideals/* à tous les BACs (apps/*), @apps/* obsolète | demande utilisateur |
 
 
