@@ -1,6 +1,6 @@
 # MosaiX / IJIDeals — Grandes Lignes de la Plateforme (2026-09-24)
 
-> **MosaiX** = OS modulaire d'écosystèmes applicatifs (`Modular Orchestration for Smart Application Integration eXperience`) — `@apps/*` BACs autonomes qui composent sans couplage. **IJIDeals** = première verticale (marketplace + communauté + campus) qui l'incarne.
+> **MosaiX** = OS modulaire d'écosystèmes applicatifs (`Modular Orchestration for Smart Application Integration eXperience`) — `@ijideals/*` BACs autonomes qui composent sans couplage. **IJIDeals** = première verticale (marketplace + communauté + campus) qui l'incarne.
 
 ---
 
@@ -63,8 +63,8 @@ Une plateforme où **chaque Space est une entité autonome** (page Facebook : bo
 
 ## 6. Horizons
 
-* **3b** COD + wallet escrow + BAC `@apps/delivery` extraction `delivery-partner.service.ts:132` (`verifiedBy`).
-* **4** Écosystème Sports `CAJ Jijel` `@apps/olympia/chronos/patronus/arena/curator` + Études `academy/career/mentor` `roadmap.md:26`.
+* **3b** COD + wallet escrow + BAC `@ijideals/delivery` extraction `delivery-partner.service.ts:132` (`verifiedBy`).
+* **4** Écosystème Sports `CAJ Jijel` `@ijideals/olympia/chronos/patronus/arena/curator` + Études `academy/career/mentor` `roadmap.md:26`.
 * **UI** `PRD-0011` 19 routes `Dashboard→Proposals` — `AdminCatalogPage 1504L` `AUDIT.md:40` découpé en 5 panels P1.
 
 > Voir `active-backlog.md:232` §7 vérification `ac99009/0ebe478/356422d` (14 tables Portfolio, `ProposalService` 197L) — **12/17 livrées**, restent `DATA-07/08`, `THEME UI`, `PRD-0011` pages.

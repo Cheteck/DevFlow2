@@ -15,7 +15,7 @@ mosaix/
 ├── apps/              # 13 BACs / applications
 ├── packages/          # 40+ packages MosaiX (core, sdk, ports, adapters, etc.)
 ├── plugins/           # plugins (non inspecté)
-├── src/               # Shell / runtime principal (Next.js full-stack)
+├── src/               # Shell / runtime principal MosaiX
 ├── .project/          # Mémoire projet, workflows, rapports
 └── .github/workflows  # CI (ci.yml)
 ```
@@ -288,16 +288,16 @@ src/
 
 ---
 
-## 7. Frontend & Next.js
+## 7. Frontend et surfaces clientes
 
 ### État des lieux
 
-- **Aucun `next.config.*`** trouvé à la racine ou dans `apps/`.
+- **Aucun fichier de configuration d'un framework web externe** trouvé à la racine ou dans `apps/`.
 - **Shell principal :** `src/` contient routes, middleware, controllers.
 - **UI Runtime :** `packages/ui-runtime` présent.
 - **Thèmes :** `packages/theme`, scripts `check:themes`, `check:ui-contracts`.
 
-**Hypothèse :** Next.js full-stack avec routes API dans `src/server/routes/` et controllers par BAC.
+**Constat :** shell et runtime MosaiX ; routes API dans `src/server/routes/` et controllers par BAC.
 
 ---
 

@@ -13,7 +13,7 @@ L'analyse de pré-production a combiné l'exécution des commandes natives du CL
 ### Métriques Clés :
 * **Conformité des Applications (PRD-App)** : **10/10 conformes** (100%).
 * **Intégrité des Frontières Architecturales** : **0 dépendance croisée directe** entre BACs (Isolation stricte respectée).
-* **Ordre Topologique de Démarrage** : Résolu et validé (`@apps/beam` $\rightarrow$ `@apps/citadelle` $\rightarrow$ `@apps/booking` $\rightarrow$ `@apps/commerce` $\rightarrow$ `@apps/imperia` $\rightarrow$ `@apps/portfolio` $\rightarrow$ `@apps/solara` $\rightarrow$ `@apps/solidarity` $\rightarrow$ `@apps/spaces` $\rightarrow$ `@apps/subscription`).
+* **Ordre Topologique de Démarrage** : Résolu et validé (`@ijideals/beam` $\rightarrow$ `@ijideals/citadelle` $\rightarrow$ `@ijideals/booking` $\rightarrow$ `@ijideals/commerce` $\rightarrow$ `@ijideals/imperia` $\rightarrow$ `@ijideals/portfolio` $\rightarrow$ `@ijideals/solara` $\rightarrow$ `@ijideals/solidarity` $\rightarrow$ `@ijideals/spaces` $\rightarrow$ `@ijideals/subscription`).
 * **Validation des Thèmes** : 2 thèmes validés (`midnight-ocean`, `mosaix-default`).
 * **Tests Unitaires & Intégration** : 100% verts sur les packages testés (CLI, Core, Gateway, Adapters, Mobile-Bridge, Solara, Commerce, Imperia, Conformance Golden Path).
 

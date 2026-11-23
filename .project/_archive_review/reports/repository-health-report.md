@@ -8,7 +8,7 @@
 
 | Dimension | Score | Preuve principale |
 |---|---|---|
-| Architecture | 8/10 | 0 import direct `@apps/*` inter-BAC (grep vide) ; 10/10 manifestes ; `build:raw` vert (exit 0) |
+| Architecture | 8/10 | 0 import direct `@ijideals/*` inter-BAC (grep vide) ; 10/10 manifestes ; `build:raw` vert (exit 0) |
 | Testing | 7/10 | Suite complète : 150 fichiers, **834 passés / 3 échoués / 14 skippés** (36 s) |
 | Documentation | 6/10 | README/FRAMEWORK/PACKAGES/bacs présents, BACKLOG piloté ; dashboard figé au 25/09 |
 | Security | 6/10 | 0 secret tracké/codé ; `pnpm audit` = **27 GHSA distincts dont ≥2 critical** |

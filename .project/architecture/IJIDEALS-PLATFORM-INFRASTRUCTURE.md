@@ -2,7 +2,7 @@
 
 - **Version :** 1.0.0
 - **Status :** Approved & Implemented
-- **Bounded Applications (8) :** Identity (`@apps/identity`), Spaces (`@apps/spaces`), Portfolio (`@apps/portfolio`), Commerce (`@apps/commerce`), Solara (`@apps/solara`), Beam (`@apps/beam`), Solidarity (`@apps/solidarity`), Imperia (`@apps/imperia`).
+- **Bounded Applications (8) :** Identity (`@ijideals/identity`), Spaces (`@ijideals/spaces`), Portfolio (`@ijideals/portfolio`), Commerce (`@ijideals/commerce`), Solara (`@ijideals/solara`), Beam (`@ijideals/beam`), Solidarity (`@ijideals/solidarity`), Imperia (`@ijideals/imperia`).
 
 ---
 
@@ -43,14 +43,14 @@ IJIDeals is an integrated multi-application platform built on top of MosaiX runt
 
 The single source of truth for application metadata across the Shell, Guest Landing, and Auth App Hub is `PlatformAppRegistry` in `@mosaix/ui-runtime`:
 
-- **Identity (`@apps/identity`)** — Route: `/login` · Single Sign-On & Session Control.
-- **Spaces (`@apps/spaces`)** — Route: `/spaces` · Space & Organization Management.
-- **Portfolio (`@apps/portfolio`)** — Route: `/portfolio` · Vendables & Product Catalog.
-- **Commerce (`@apps/commerce`)** — Route: `/commerce` · Marketplace (vitrine publique ; vues `offers`/`cart`/`orders` via `?view=`).
-- **Solara (`@apps/solara`)** — Route: `/solara` · Community Feed & Social Network.
-- **Beam (`@apps/beam`)** — Route: `/beam` · Real-time Messenger & Conversations.
-- **Solidarity (`@apps/solidarity`)** — Route: `/solidarity` · Crisis Coordination & Mutual Aid.
-- **Imperia (`@apps/imperia`)** — Route: `/imperia` · Platform Governance & Supervision.
+- **Identity (`@ijideals/identity`)** — Route: `/login` · Single Sign-On & Session Control.
+- **Spaces (`@ijideals/spaces`)** — Route: `/spaces` · Space & Organization Management.
+- **Portfolio (`@ijideals/portfolio`)** — Route: `/portfolio` · Vendables & Product Catalog.
+- **Commerce (`@ijideals/commerce`)** — Route: `/commerce` · Marketplace (vitrine publique ; vues `offers`/`cart`/`orders` via `?view=`).
+- **Solara (`@ijideals/solara`)** — Route: `/solara` · Community Feed & Social Network.
+- **Beam (`@ijideals/beam`)** — Route: `/beam` · Real-time Messenger & Conversations.
+- **Solidarity (`@ijideals/solidarity`)** — Route: `/solidarity` · Crisis Coordination & Mutual Aid.
+- **Imperia (`@ijideals/imperia`)** — Route: `/imperia` · Platform Governance & Supervision.
 
 ---
 

@@ -221,7 +221,7 @@ Cependant, le système souffre d'un **décrochage critique entre l'implémentati
 - **Dépendances** : `PLG-02`, `PLG-03`
 - **Priorité** : P1 (Élevée)
 - **Estimation** : 1.0 j/h
-- **Validation** : Suite de tests Solara (`pnpm --filter @apps/solara test`).
+- **Validation** : Suite de tests Solara (`pnpm --filter @ijideals/solara test`).
 - **Traçabilité** : Diagnostic GAP-PLG-03
 
 ---
@@ -238,7 +238,7 @@ Cependant, le système souffre d'un **décrochage critique entre l'implémentati
 - **Dépendances** : `PLG-02`, `PLG-03`
 - **Priorité** : P2 (Moyenne)
 - **Estimation** : 1.0 j/h
-- **Validation** : Tests d'intégration d'Imperia (`pnpm --filter @apps/imperia test`).
+- **Validation** : Tests d'intégration d'Imperia (`pnpm --filter @ijideals/imperia test`).
 - **Traçabilité** : Diagnostic GAP-PLG-04
 
 ---

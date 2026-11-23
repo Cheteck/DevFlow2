@@ -3,11 +3,11 @@
 **Statut** : Proposition — v1.3 (2026-09-24) — simplification : révision supprimée
 **Priorité** : Haute (dépendance DATA-09 CS-Cart Features, THEME propagation, ROLE P4 dynamic)
 **Couche** : Bounded Context `portfolio` (admin plateforme) ↔ `spaces` (admin space) ↔ `commerce`
-**Package principal** : `@apps/portfolio` (domain `Proposal` → `Vendable` + workflow `Draft→Published`)
+**Package principal** : `@ijideals/portfolio` (domain `Proposal` → `Vendable` + workflow `Draft→Published`)
 
 **Packages associés**
-* `@apps/spaces` — `Space` + `SpaceRolePolicyEngine` (propose), `business-registry`
-* `@apps/commerce` — lecture `portfolio_vendables` Published via `CommerceOffer`
+* `@ijideals/spaces` — `Space` + `SpaceRolePolicyEngine` (propose), `business-registry`
+* `@ijideals/commerce` — lecture `portfolio_vendables` Published via `CommerceOffer`
 * `@mosaix/core` — `EffectivePermissionResolver` (`portfolio:proposal:*:space|platform`)
 * `@mosaix/schemas` — Zod `ProposalPayload`
 

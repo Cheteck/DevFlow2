@@ -21,7 +21,7 @@ Exécuter les tâches backlog MCP ↔ Portfolio + migration vers Intelligence.
 - Handlers stub restants hors portfolio (commerce/booking/beam/spaces/identity) : permissions alignées mais données toujours factices — prochaine vague MCP-01 par BAC ou suppression.
 - `ReviewStore` durable (DatabasePort) non implémenté : file de revue toujours volatile en prod.
 - Bearer simulé : tout token est admin — ne pas exposer le MCP en prod avant vérification réelle.
-- stdio-server ne peut pas résoudre `@apps/portfolio` sans `pnpm install` (liens workspace absents) : outils portfolio absents au runtime local, présents après install.
+- stdio-server ne peut pas résoudre `@ijideals/portfolio` sans `pnpm install` (liens workspace absents) : outils portfolio absents au runtime local, présents après install.
 
 ## Git State
 - Branche : `backlog-tasks-completion-16894022842581055701`.

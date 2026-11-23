@@ -176,7 +176,7 @@
 
 ### Verified
 - Boot `tsx src/start.ts` : log propre (ni `ERR_MODULE_NOT_FOUND`, ni `not wired`/`unwired`), `listening on http://0.0.0.0:3000`.
-- Serveur live (watcher) : `/` `/commerce` `/login` → 200 (70/70/35 ko), `/__mosaix` → `running`, 11 BACs actives dont `@apps/commerce` ; head servi contient les correctifs SSR (viewport sans maximum-scale, JSON neutre, commentaires de confiance).
+- Serveur live (watcher) : `/` `/commerce` `/login` → 200 (70/70/35 ko), `/__mosaix` → `running`, 11 BACs actives dont `@ijideals/commerce` ; head servi contient les correctifs SSR (viewport sans maximum-scale, JSON neutre, commentaires de confiance).
 - `packages/plugin-engine/src/index.test.ts` 17/17 verts. Non régression : vitest aliasait déjà vers `src/`, comportement tests inchangé.
 
 ## 2026-10-13 — Incident boot dev : `MigrationChecksumError` commerce v1.001 (résolu)
@@ -433,11 +433,11 @@
 ## 2026-09-02 — Audit Conformité Applications MosaiX (8/8)
 
 ### Added
-- **Rapport d'audit** (`.project/reports/apps-audit-2026-09-02.md`) : Audit de conformité des 8 applications `@apps/` (manifest MOSAIX-APP, schéma canonique, structure fichiers, patterns IDs, cross-field consistency).
+- **Rapport d'audit** (`.project/reports/apps-audit-2026-09-02.md`) : Audit de conformité des 8 applications `@ijideals/` (manifest MOSAIX-APP, schéma canonique, structure fichiers, patterns IDs, cross-field consistency).
 
 ### Changed
-- **`apps/commerce/package.json`** : `name` corrigé de `"commerce"` → `"@apps/commerce"` (conformité schéma canonique).
-- **`apps/identity/package.json`** : `name` corrigé de `"identity"` → `"@apps/identity"`.
+- **`apps/commerce/package.json`** : `name` corrigé de `"commerce"` → `"@ijideals/commerce"` (conformité schéma canonique).
+- **`apps/identity/package.json`** : `name` corrigé de `"identity"` → `"@ijideals/identity"`.
 - **`.project/dashboard.md`** : Ajout de la ligne d'audit conformité 2026-09-02.
 
 ### Risks / Findings

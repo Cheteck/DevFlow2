@@ -3,13 +3,13 @@
 **Statut** : Proposition — v1.0 (2026-09-24) — remplace la vision partielle `PRD-0010` (proposals seul)
 **Priorité** : Haute (dépendance `DATA-01`/`DATA-09` CS-Cart Features, `ROLE P1` authz, `THEME`)
 **Couche** : Bounded Context `portfolio` **autonome** — décrit *ce qui est vendable*, pas *comment c'est vendu*. Commerce consomme `Published`, jamais l'inverse.
-**Package principal** : `@apps/portfolio` (`Vendable` `vendable.ts:112` + `PortfolioService` `portfolio-service.ts:58` + `VendableWorkflow` + `InMemory/PostgresVendableRepository`)
+**Package principal** : `@ijideals/portfolio` (`Vendable` `vendable.ts:112` + `PortfolioService` `portfolio-service.ts:58` + `VendableWorkflow` + `InMemory/PostgresVendableRepository`)
 **Accès** : **Admin plateforme uniquement** (`portfolio:vendable:manage:platform`), sauf `proposals` soumis par `Space` via `portfolio:proposal:create:space` (`PRD-0010` v1.3)
 
 **Packages associés**
-* `@apps/spaces` — `Space` propose via `portfolio_proposals`
-* `@apps/commerce` — `CommerceOffer` lit `Published`
-* `@apps/beam`/`@apps/solara` — `portfolio.vendable.published` → notifications
+* `@ijideals/spaces` — `Space` propose via `portfolio_proposals`
+* `@ijideals/commerce` — `CommerceOffer` lit `Published`
+* `@ijideals/beam`/`@ijideals/solara` — `portfolio.vendable.published` → notifications
 * `@mosaix/core` — `EffectivePermissionResolver` `DENY>ALLOW`, `PermissionRegistry`
 * `@mosaix/schemas` — `GsmArenaSpecSchema`, `FeatureSchema` (CS-Cart inspiré)
 

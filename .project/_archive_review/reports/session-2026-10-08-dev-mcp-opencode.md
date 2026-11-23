@@ -10,10 +10,10 @@ Vérifier le démarrage normal du dev server (avec MCP) et rendre le MCP accessi
 - `pnpm install` jamais exécuté dans cet arbre → liens workspace absents.
 
 ## Corrections appliquées
-- `package.json` racine : ajout `@mosaix/auth` + `@apps/portfolio` (`workspace:*`), `pnpm install` → liens créés.
+- `package.json` racine : ajout `@mosaix/auth` + `@ijideals/portfolio` (`workspace:*`), `pnpm install` → liens créés.
 - `src/server/routes/auth-routes.ts` : ajout adaptateur `handleAuthRoutes(req, res, parsedUrl)` style dispatcher (le refactor AUTH-06 n'exportait que `registerAuthRoutes`, cassant l'import de `api-dispatcher.ts:23`).
 - `compose.yml` : port `5432:5432` exposé pour le dev host-local ; base `mosaix_dev` déjà présente dans le volume.
-- `packages/mcp/src/stdio-server.ts` : repli de résolution `@apps/portfolio` → sources directes (dist non construit).
+- `packages/mcp/src/stdio-server.ts` : repli de résolution `@ijideals/portfolio` → sources directes (dist non construit).
 - `apps/portfolio/src/index.ts` : export manquant `in-memory-vendable-repository.js`.
 - Migrations : déjà toutes appliquées (2026-09-27) ; `migrate`/`migrate:status` fonctionnent après le fix DB.
 - `C:\Users\EH\.config\opencode\opencode.json` : entrée `mosaix` repointée de `G:\MeshJS-by-Jules\...` vers le stdio-server DevFlow (node + tsx cli, `cwd` repo, `timeout` 30000).

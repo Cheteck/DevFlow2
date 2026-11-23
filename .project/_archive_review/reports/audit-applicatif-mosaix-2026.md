@@ -58,16 +58,16 @@ Les applications métier sont opérationnelles, robustes et couvertes par des su
 
 ## 3. Évaluation par Composant Applicatif
 
-### 1. Commerce BAC (`@apps/commerce`)
+### 1. Commerce BAC (`@ijideals/commerce`)
 - **Qualité & Maturité** : Excellente. Utilisation de transactions Postgres avec verrouillage pessimiste (`SELECT FOR UPDATE`) sur les enchères (`PostgresAuctionRepository`). Journal d'historique de prix append-only (`PRICE-01`) et snapshot d'éléments de ligne (`PRICE-02`).
 - **Conformité MosaiX** : 100%. Exportation des capabilities et respect des schémas Zod.
 - **Risques** : Fallback in-memory en cas de défaut de wiring de `DatabasePort`.
 
-### 2. Portfolio BAC (`@apps/portfolio`)
+### 2. Portfolio BAC (`@ijideals/portfolio`)
 - **Qualité & Maturité** : Très élevée. Implémentation de la saga d'approbation atomique `SELL-FLOW-01` dans `ProposalService.approve()`, publiant simultanément la spécification dans Portfolio et l'offre dans Commerce via `OfferProvisioningPort`.
 - **Conformité MosaiX** : Excellente. Raccordé au service de recherche réel `PortfolioService.search()`.
 
-### 3. Citadelle Identity BAC (`@apps/citadelle`)
+### 3. Citadelle Identity BAC (`@ijideals/citadelle`)
 - **Qualité & Maturité** : Excellente. Strict respect de `BOUND-07` : émet uniquement les rôles d'identité natifs (`citizen`, `member`, `admin`) via `CitadellePolicyEvaluator` et délègue les rôles métier (`merchant`) aux BACs applicatifs.
 
 ### 4. Adaptateurs de Paiement (`@mosaix/adapter-payment-satim`, `@mosaix/adapter-payment-chargily`)

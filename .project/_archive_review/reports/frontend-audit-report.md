@@ -14,8 +14,8 @@ Cet audit propose une évaluation exhaustive et sans concession de la couche Fro
 ### Constats Majeurs :
 1. **Architecture Shell SSR Solide et Modulaire** : Le Shell central (`src/shell/renderer.ts`, `src/shell/pages/`) orchestre le layout global (Rail primaire, Header, User Menu, Inspector, Feature Flags hydration) avec une séparation stricte des responsabilités UI.
 2. **Standardisation des BAC Descriptors** : L'intégration des 11 BACs (Bounded Application Contexts) passe par l'interface `BacDescriptor` et `BacRenderResult`. Le typage et l'isolation des contextes de rendu sont respectés.
-3. **Avancée sur la Doctrine "Données Réelles Uniquement"** : Plusieurs BACs clés (`@apps/solidarity`, `@apps/spaces`, `@apps/portfolio`, `@apps/commerce`) ont fait l'objet d'une élimination rigoureuse des données factices au profit d'injections directes de services domaine (`SolidarityOpsSource`, `SpaceService`, `PortfolioService`, `OrderService`, `AuctionRepository`).
-4. **Disparité de Maturité Frontend entre BACs** : Un écart significatif persiste entre les BACs "Core/Commerce" (très bien connectés aux services) et certains BACs administratifs ou secondaires (`@apps/subscription`, `@apps/beam`, `@apps/booking`) qui conservent des éléments UI semi-statiques ou des callbacks `alert()` inline.
+3. **Avancée sur la Doctrine "Données Réelles Uniquement"** : Plusieurs BACs clés (`@ijideals/solidarity`, `@ijideals/spaces`, `@ijideals/portfolio`, `@ijideals/commerce`) ont fait l'objet d'une élimination rigoureuse des données factices au profit d'injections directes de services domaine (`SolidarityOpsSource`, `SpaceService`, `PortfolioService`, `OrderService`, `AuctionRepository`).
+4. **Disparité de Maturité Frontend entre BACs** : Un écart significatif persiste entre les BACs "Core/Commerce" (très bien connectés aux services) et certains BACs administratifs ou secondaires (`@ijideals/subscription`, `@ijideals/beam`, `@ijideals/booking`) qui conservent des éléments UI semi-statiques ou des callbacks `alert()` inline.
 
 ---
 
@@ -43,16 +43,16 @@ La couche frontend est découpée en 3 niveaux d'abstraction principaux :
 ┌────────────────────────────────────────────────────────────────────────┐
 │                   BAC DESCRIPTORS & PRESENTATION VIEWS                 │
 │  apps/*/src/presentation/*-view.ts                                     │
-│  ├── @apps/citadelle  ── CitadelleView (Identity, Security, Passkeys)  │
-│  ├── @apps/solara     ── SolaraView (Multi-source Feed, Reactions)    │
-│  ├── @apps/portfolio  ── PortfolioView (PIM, Specs, Offers, Proposals) │
-│  ├── @apps/commerce   ── CommerceView (Auctions, Orders, Coupons)     │
-│  ├── @apps/spaces     ── SpacesView (Tenants, Stores, Sell Form)       │
-│  ├── @apps/imperia    ── ImperiaView (Governance, Rego, Intelligence)  │
-│  ├── @apps/solidarity ── SolidarityView (Crisis Ops, HXL, Needs)       │
-│  ├── @apps/booking    ── BookingView (Providers, Appointments)         │
-│  ├── @apps/beam       ── BeamView (Cross-BAC Messaging, Channels)      │
-│  └── @apps/subscription─ SubscriptionView (Plans, Billing)           │
+│  ├── @ijideals/citadelle  ── CitadelleView (Identity, Security, Passkeys)  │
+│  ├── @ijideals/solara     ── SolaraView (Multi-source Feed, Reactions)    │
+│  ├── @ijideals/portfolio  ── PortfolioView (PIM, Specs, Offers, Proposals) │
+│  ├── @ijideals/commerce   ── CommerceView (Auctions, Orders, Coupons)     │
+│  ├── @ijideals/spaces     ── SpacesView (Tenants, Stores, Sell Form)       │
+│  ├── @ijideals/imperia    ── ImperiaView (Governance, Rego, Intelligence)  │
+│  ├── @ijideals/solidarity ── SolidarityView (Crisis Ops, HXL, Needs)       │
+│  ├── @ijideals/booking    ── BookingView (Providers, Appointments)         │
+│  ├── @ijideals/beam       ── BeamView (Cross-BAC Messaging, Channels)      │
+│  └── @ijideals/subscription─ SubscriptionView (Plans, Billing)           │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │ Domain Interfaces / Ports
                                     ▼
@@ -73,16 +73,16 @@ La couche frontend est découpée en 3 niveaux d'abstraction principaux :
 
 | BAC ID | Domaine / Responsabilité | Couverture Frontend SSR | Autonomie & Isolation UI |
 | :--- | :--- | :--- | :--- |
-| **@apps/citadelle** | Identité, Authentification, Passkeys, GDPR | **100%** — Vues Login, Register, Profile, GDPR Anonymization, Role Switcher. | Excellente. Respecte ADR-0012 & ADR-0017. |
-| **@apps/solara** | Réseau Social, Feed Multi-source, Affinity | **95%** — Feed aggregation (Followed/Trending/Recent), Reactions, Share, Affinity score badges. | Très bonne. Connecté à `SolaraSocialService`. |
-| **@apps/portfolio** | PIM Catalog, Vendables, Specs, Vendor Approvals | **100%** — Recherche PIM, Fiches détaillées, Propositions vendeurs (`view=sell`). | Excellente. Connecté à `PortfolioService` et saga d'approbation. |
-| **@apps/commerce** | Enchères anglaises, Panier, Commandes, Coupons, SATIM | **95%** — Bidding temps réel, journal de prix, validation coupons, checkout SATIM/Chargily. | Trés bonne. Connecté à `AuctionRepository` & `OrderService`. |
-| **@apps/spaces** | Multi-tenancy, Espaces de travail, Annuaire public | **95%** — Fiches espaces, création d'espace, masquage PII pour les invités. | Trés bonne. Connecté à `SpaceService`. |
-| **@apps/imperia** | Gouvernance, Rego Policies, Agent Intelligence | **90%** — Inspection Rego, Intelligence Capability Registry, Human Review Queue. | Bonne. Interfaces temps réel de gouvernance. |
-| **@apps/solidarity** | Gestion de Crises, Besoins HXL, Bénévolat | **90%** — Vues besoins opérationnels, masquage PII demandeurs. | Excellente. Zéro donnée fictive, états vides explicites. |
-| **@apps/booking** | Prise de Rendez-vous, Calendrier Prestataires | **75%** — Tableau de bord prestataire, créneaux. | Moyenne. Certaines actions nécessitent une liaison API étendue. |
-| **@apps/beam** | Messagerie Inter-BAC, Canaux de Communication | **70%** — Liste de canaux, interface de conversation basique. | Moyenne. Hydratation temps réel à consolider. |
-| **@apps/subscription** | Billing Engine, Forfaits, Facturation | **60%** — Grille tarifaire des forfaits (`Starter`, `Pro`, `Enterprise`). | Élevée en SSR, mais actions formulaires factices (`alert()`). |
+| **@ijideals/citadelle** | Identité, Authentification, Passkeys, GDPR | **100%** — Vues Login, Register, Profile, GDPR Anonymization, Role Switcher. | Excellente. Respecte ADR-0012 & ADR-0017. |
+| **@ijideals/solara** | Réseau Social, Feed Multi-source, Affinity | **95%** — Feed aggregation (Followed/Trending/Recent), Reactions, Share, Affinity score badges. | Très bonne. Connecté à `SolaraSocialService`. |
+| **@ijideals/portfolio** | PIM Catalog, Vendables, Specs, Vendor Approvals | **100%** — Recherche PIM, Fiches détaillées, Propositions vendeurs (`view=sell`). | Excellente. Connecté à `PortfolioService` et saga d'approbation. |
+| **@ijideals/commerce** | Enchères anglaises, Panier, Commandes, Coupons, SATIM | **95%** — Bidding temps réel, journal de prix, validation coupons, checkout SATIM/Chargily. | Trés bonne. Connecté à `AuctionRepository` & `OrderService`. |
+| **@ijideals/spaces** | Multi-tenancy, Espaces de travail, Annuaire public | **95%** — Fiches espaces, création d'espace, masquage PII pour les invités. | Trés bonne. Connecté à `SpaceService`. |
+| **@ijideals/imperia** | Gouvernance, Rego Policies, Agent Intelligence | **90%** — Inspection Rego, Intelligence Capability Registry, Human Review Queue. | Bonne. Interfaces temps réel de gouvernance. |
+| **@ijideals/solidarity** | Gestion de Crises, Besoins HXL, Bénévolat | **90%** — Vues besoins opérationnels, masquage PII demandeurs. | Excellente. Zéro donnée fictive, états vides explicites. |
+| **@ijideals/booking** | Prise de Rendez-vous, Calendrier Prestataires | **75%** — Tableau de bord prestataire, créneaux. | Moyenne. Certaines actions nécessitent une liaison API étendue. |
+| **@ijideals/beam** | Messagerie Inter-BAC, Canaux de Communication | **70%** — Liste de canaux, interface de conversation basique. | Moyenne. Hydratation temps réel à consolider. |
+| **@ijideals/subscription** | Billing Engine, Forfaits, Facturation | **60%** — Grille tarifaire des forfaits (`Starter`, `Pro`, `Enterprise`). | Élevée en SSR, mais actions formulaires factices (`alert()`). |
 
 ---
 
@@ -91,24 +91,24 @@ La couche frontend est découpée en 3 niveaux d'abstraction principaux :
 L'une des conventions fondamentales du framework MosaiX est le **dogfooding strict** et le refus des données fictives ("mock data") masquant le fonctionnement réel du système.
 
 ### 4.1 Zone Entièrement Assainie (100% Real Data)
-1. **Solidarity (`@apps/solidarity`)** :
+1. **Solidarity (`@ijideals/solidarity`)** :
    - *Avant* : Mock data pré-remplies (fausses victimes, faux incidents).
    - *Actuel* : Ingestion dynamique via `SolidarityOpsSource`. En l'absence de service ou de données en base, le système affiche un état vide honnête ("Aucun besoin en cours").
-2. **Spaces (`@apps/spaces`)** :
+2. **Spaces (`@ijideals/spaces`)** :
    - *Avant* : Liste statique d'organisations ("Chambre d'Agriculture", etc.).
    - *Actuel* : Lecture directe depuis `SpaceService` (Postgres / Store). Masquage garanti des données privées pour les invités.
-3. **Portfolio (`@apps/portfolio`)** :
+3. **Portfolio (`@ijideals/portfolio`)** :
    - *Avant* : Produits de démonstration codés en dur dans le template HTML.
    - *Actuel* : Requêtes réelles `PortfolioService.search()`, rendu dynamique des spécifications techniques et des propositions d'offres vendeurs.
-4. **Commerce (`@apps/commerce`)** :
+4. **Commerce (`@ijideals/commerce`)** :
    - *Avant* : Compte à rebours d'enchères factice et prix fictifs.
    - *Actuel* : Enchères verrouillées en base via `PostgresAuctionRepository` (`SELECT FOR UPDATE`), journal d'historique de prix figé (`priceHistory`).
 
 ### 4.2 Zone de Vigilance (Données Statiques à Remplacer par des Services)
-1. **Subscription (`@apps/subscription`)** :
+1. **Subscription (`@ijideals/subscription`)** :
    - *Problème* : La liste des forfaits (`PLANS`) est définie de façon statique dans `subscription-view.ts`. Le clic sur "Choisir ce forfait" déclenche un `alert()` JavaScript inline.
    - *Recommandation* : Injecter un `SubscriptionService` lisant le catalogue d'abonnements depuis la base de données et soumettant une transaction de souscription réelle.
-2. **Booking (`@apps/booking`)** :
+2. **Booking (`@ijideals/booking`)** :
    - *Problème* : Le calendrier de réservation comporte encore des créneaux de démonstration codés en dur dans la vue client.
    - *Recommandation* : Relier la vue au service de disponibilité `BookingService`.
 
@@ -132,16 +132,16 @@ Le script de validation `scripts/validate-ui-contracts.ts` vérifie à chaque bu
 
 | BAC | Architecture SSR | Données Réelles (%) | Design System Compliance | Sécurité & RBAC | Score Global |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `@apps/citadelle` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
-| `@apps/solara` | 5/5 | 95% | 5/5 | 5/5 | **A (95%)** |
-| `@apps/portfolio` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
-| `@apps/commerce` | 5/5 | 95% | 5/5 | 5/5 | **A (95%)** |
-| `@apps/spaces` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
-| `@apps/imperia` | 5/5 | 90% | 5/5 | 5/5 | **A- (91%)** |
-| `@apps/solidarity` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
-| `@apps/booking` | 4/5 | 75% | 4/5 | 4/5 | **B (78%)** |
-| `@apps/beam` | 4/5 | 70% | 4/5 | 4/5 | **B- (74%)** |
-| `@apps/subscription`| 3/5 | 50% | 4/5 | 4/5 | **C+ (65%)** |
+| `@ijideals/citadelle` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
+| `@ijideals/solara` | 5/5 | 95% | 5/5 | 5/5 | **A (95%)** |
+| `@ijideals/portfolio` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
+| `@ijideals/commerce` | 5/5 | 95% | 5/5 | 5/5 | **A (95%)** |
+| `@ijideals/spaces` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
+| `@ijideals/imperia` | 5/5 | 90% | 5/5 | 5/5 | **A- (91%)** |
+| `@ijideals/solidarity` | 5/5 | 100% | 5/5 | 5/5 | **A+ (98%)** |
+| `@ijideals/booking` | 4/5 | 75% | 4/5 | 4/5 | **B (78%)** |
+| `@ijideals/beam` | 4/5 | 70% | 4/5 | 4/5 | **B- (74%)** |
+| `@ijideals/subscription`| 3/5 | 50% | 4/5 | 4/5 | **C+ (65%)** |
 
 ---
 
@@ -153,9 +153,9 @@ Le script de validation `scripts/validate-ui-contracts.ts` vérifie à chaque bu
    - Remplacer par des soumissions de formulaires POST/Fetch pointant vers les API HTTP dédiées (`/api/subscription/checkout`, `/api/booking/reserve`).
 
 ### P1 — Priorité Élevée (Connexion Métier Réelle)
-2. **Dynamiser le Billing Engine (`@apps/subscription`)** :
+2. **Dynamiser le Billing Engine (`@ijideals/subscription`)** :
    - Créer le port domaine `BillingCatalogPort` pour alimenter les forfaits à partir de la base de données au lieu d'une constante statique `PLANS`.
-3. **Consolidation Temps Réel de Beam (`@apps/beam`)** :
+3. **Consolidation Temps Réel de Beam (`@ijideals/beam`)** :
    - Interconnecter la vue SSR avec le serveur Server-Sent Events (SSE) ou WebSocket pour la mise à jour instantanée des conversations inter-BAC.
 
 ### P2 — Amélioration Continue & DX

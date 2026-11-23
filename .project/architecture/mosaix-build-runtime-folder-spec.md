@@ -3,13 +3,13 @@
 **Auteur :** Jules, Gardien de l'Architecture MosaiX
 **Statut :** Spécification d'Architecture Officielle
 **Version :** 1.0
-**Inspiration :** Principes Vercel/Next.js adaptés à NestJS et aux Monorepos d'Entreprise
+**Inspiration :** Principes des plateformes de build modernes adaptés à NestJS et aux Monorepos d'Entreprise
 
 ---
 
 ## 1. Vision et Objectifs Principaux
 
-Dans l'écosystème Next.js/Vercel, le répertoire `.next` agit comme le **centre névralgique de compilation, de cache et d'exécution runtime**. Pour le framework **MosaiX** (conçu pour orchestrer des plateformes d'applications modulaires autonomes basées sur NestJS / Node.js), nous adaptons cette philosophie en instaurant un répertoire interne standardisé nommé **`.mosaix`**.
+Dans les plateformes de build modernes, un répertoire interne dédié agit comme le **centre névralgique de compilation, de cache et d'exécution runtime**. Pour le framework **MosaiX** (conçu pour orchestrer des plateformes d'applications modulaires autonomes basées sur NestJS / Node.js), nous adaptons cette philosophie en instaurant un répertoire interne standardisé nommé **`.mosaix`**.
 
 ### Objectifs Clés
 1. **Centralisation des Artefacts :** Réunir la totalité des éléments générés (manifestes synthétisés, schémas Zod compilés, tokens de thèmes, bundles d'applications, métriques et caches de build) au sein de `.mosaix/`.
@@ -169,7 +169,7 @@ Un plugin MosaiX (`plugins/*`) est un Bounded Extension Context :
 ### B. Application `package.json` (`apps/portfolio/package.json`)
 ```json
 {
-  "name": "@apps/portfolio",
+  "name": "@ijideals/portfolio",
   "version": "0.1.0",
   "type": "module",
   "dependencies": {
@@ -241,25 +241,25 @@ Lors de l'exécution de `mosaix build` :
 
 ---
 
-## 10. Comparaison Synthétique : MosaiX vs Next.js / Vercel
+## 10. Comparaison Synthétique : MosaiX vs plateformes de build modernes
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                       MOSAIX vs NEXT.JS / VERCEL                            │
+│                  MOSAIX vs PLATEFORMES DE BUILD MODERNES                    │
 ├───────────────────────┬──────────────────────┬──────────────────────────────┤
-│ Concept Architectural │ Next.js / Vercel     │ Framework MosaiX             │
+│ Concept Architectural │ Plateformes modernes │ Framework MosaiX             │
 ├───────────────────────┼──────────────────────┼──────────────────────────────┤
-│ Dossier d'Artefacts   │ .next/               │ .mosaix/                     │
-│ Domaine Cible         │ Frontend SSR/RSC/Edge│ Backend Multi-App BAC (NestJS)│
-│ Moteur de Build       │ SWC / Turbopack      │ SWC / esbuild / tsc          │
-│ Unité d'Isolation     │ Pages / Routes App   │ Bounded Application Contexts │
-│ Modèle de Déploiement │ Serverless / Vercel  │ Standalone Node.js / Docker  │
-│ Registre Dynamique    │ Route Manifest       │ Capability & Event Registry  │
+│ Dossier d'Artefacts   │ Répertoire dédié     │ .mosaix/                     │
+│ Domaine Cible         │ Surfaces web et rendu│ Backend Multi-App BAC (NestJS)│
+│ Moteur de Build       │ SWC / esbuild        │ SWC / esbuild / tsc          │
+│ Unité d'Isolation     │ Routes et pages      │ Bounded Application Contexts │
+│ Modèle de Déploiement │ Serverless / Cloud   │ Standalone Node.js / Docker  │
+│ Registre Dynamique    │ Manifeste de routes  │ Capability & Event Registry  │
 └───────────────────────┴──────────────────────┴──────────────────────────────┘
 ```
 
-### Ce qui est conservé de Next.js / Vercel :
-- Le concept de répertoire interne centralisé (`.mosaix/` miroir de `.next/`).
+### Ce qui est conservé des plateformes de build modernes :
+- Le concept de répertoire interne centralisé (`.mosaix/`), dédié aux artefacts de build.
 - La séparation entre cache de compilation (`.mosaix/cache/`) et bundle d'exécution autonome (`.mosaix/standalone/`).
 - Le système de commandes CLI simples (`dev`, `build`, `start`, `clean`).
 
@@ -269,5 +269,5 @@ Lors de l'exécution de `mosaix build` :
 - Gestion d'un monorepo multi-BACs avec isolation stricte des bases de données et des permissions RBAC.
 
 ### Ce qui n'est SURTOUT PAS reproduit :
-- Pas de couplage propriétaire avec une plateforme Cloud spécifique (ex: Vercel). MosaiX reste 100% exécutable sur n'importe quel conteneur Docker ou serveur Node.js standard.
+- Pas de couplage propriétaire avec une plateforme Cloud spécifique. MosaiX reste 100% exécutable sur n'importe quel conteneur Docker ou serveur Node.js standard.
 - Pas de surcoût d'hydratation HTML/React côté client : MosaiX est un framework d'architecture backend et de composition d'expériences métier.

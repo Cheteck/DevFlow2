@@ -1,4 +1,4 @@
-# Gestion des Vendables — BAC Portfolio (`@apps/portfolio`)
+# Gestion des Vendables — BAC Portfolio (`@ijideals/portfolio`)
 
 > Analyse consolidée des gestion (domain services, gestion de X) présents dans le Bounded Application Context Portfolio, à partir de la revue du code source.
 
