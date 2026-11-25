@@ -253,6 +253,8 @@ Règle : tout nouveau terme métier rencontré doit être ajouté ici avant d'ê
 - **SOLID — ISP** : aucun contexte d'API ni option de page n'expose l'ensemble des dépendances ; sous-interfaces spécialisées par domaine.
 - **SOLID — DIP** : interdiction d'importer des implémentations concrètes (SQLite*, Postgres*, services d'app) dans un composition root / bootstrapper ; interdiction des singletons globaux avec cache "premier appel gagne" (`getFeedService`, `getAnonymizationOrchestrator`, `getPlatformFeatureFlags`, `DynamicBacRegistry` statique, `export const bacOrchestrator = new ...`).
   <!-- ajouté: 2026-11-21 · statut: experimental · dernier-signal: 2026-11-21 -->
+- **Submodule = dépôt autonome et propre.** Tout nouveau submodule versionne un `.gitignore` couvrant au minimum `node_modules/`, `dist/` et `*.tsbuildinfo`, créé au moment de l'extraction.
+  <!-- ajouté: 2026-11-23 · statut: experimental · dernier-signal: 2026-11-23 -->
 
 ## 11. Changelog de ce fichier
 
@@ -271,5 +273,6 @@ Règle : tout nouveau terme métier rencontré doit être ajouté ici avant d'ê
 | 2026-11-21 | v2 | §4 enrichi SRP ; règles SOLID (OCP, LSP, ISP, DIP) intégrées dans §10 ; §12 et §13 supprimés | analyse violations SOLID dans src/ (15 violations, 5 principes) |
 | 2026-11-21 | v2 | §9 : ajout du terme "Contrat transversal réutilisable" pour prévenir la duplication des contrats @mosaix/contracts dans le Workbench | audit Phase 0 MosaiX Workbench (découverte des contrats experience existants) |
 | 2026-11-22 | v2 | §4 : Généralisation du namespace @ijideals/* à tous les BACs (apps/*), @apps/* obsolète | demande utilisateur |
+| 2026-11-23 | v2 | §10 : tout nouveau submodule versionne un `.gitignore` (`node_modules/`, `dist/`, `*.tsbuildinfo`) | 134 sous-modules sales en permanence à cause de `node_modules/` non ignoré |
 
 
