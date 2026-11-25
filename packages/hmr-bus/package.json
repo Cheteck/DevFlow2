@@ -1,0 +1,27 @@
+{
+  "name": "@mosaix/hmr-bus",
+  "version": "0.1.0",
+  "description": "MosaiX HMR Event Bus — typed, versioned event bus for dev-server",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc --build",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@mosaix/contracts": "workspace:*",
+    "@mosaix/core": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^1.0.0",
+    "typescript": "^5.0.0"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  }
+}
