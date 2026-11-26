@@ -400,3 +400,28 @@
 [submodule "packages/create-mosaix-platform"]
 	path = packages/create-mosaix-platform
 	url = http://localhost:3400/mosaix/mosaix-create-mosaix-platform.git
+
+[submodule "packages/access-control"]
+	path = packages/access-control
+	url = http://localhost:3400/mosaix/mosaix-access-control.git
+[submodule "packages/api-runtime"]
+	path = packages/api-runtime
+	url = http://localhost:3400/mosaix/mosaix-api-runtime.git
+[submodule "packages/bac-runtime"]
+	path = packages/bac-runtime
+	url = http://localhost:3400/mosaix/mosaix-bac-runtime.git
+[submodule "packages/hmr-bus"]
+	path = packages/hmr-bus
+	url = http://localhost:3400/mosaix/mosaix-hmr-bus.git
+[submodule "packages/http-security"]
+	path = packages/http-security
+	url = http://localhost:3400/mosaix/mosaix-http-security.git
+[submodule "packages/navigation"]
+	path = packages/navigation
+	url = http://localhost:3400/mosaix/mosaix-navigation.git
+[submodule "packages/shell-renderer"]
+	path = packages/shell-renderer
+	url = http://localhost:3400/mosaix/mosaix-shell-renderer.git
+[submodule "packages/static-assets"]
+	path = packages/static-assets
+	url = http://localhost:3400/mosaix/mosaix-static-assets.git
