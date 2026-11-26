@@ -96,6 +96,14 @@
       "visibleInNavigation": true,
       "requiresAuth": true,
       "adminOnly": false,
+      "anonymousViews": [
+        "auth/forgot-password", "forgot-password", "forgot",
+        "auth/verify", "verify-email", "verify-phone", "verify-otp", "verify",
+        "auth/challenge", "mfa-challenge", "security-check", "challenge",
+        "auth/passkeys", "passkeys", "webauthn",
+        "oauth/authorize", "oauth-authorize", "oauth-consent", "authorize",
+        "auth/recovery", "account-recovery", "recovery"
+      ],
       "actions": [
         { "id": "id-account", "label": "Mon Compte", "icon": "account_circle", "route": "/citadelle?tab=account", "type": "navigate", "permission": "identity:view:profile" }
       ]
