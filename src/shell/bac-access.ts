@@ -116,6 +116,35 @@ export function parseBacView(params: URLSearchParams): ParsedBacView {
   return { view: (all[0] ?? "").toLowerCase(), ambiguous: false };
 }
 
+export interface ParsedBacAccessKey {
+  /** Normalized access key: `?page=` when present, otherwise `?view=`. */
+  key: string;
+  /** True when repeated or conflicting params make interpretation ambiguous. */
+  ambiguous: boolean;
+}
+
+/**
+ * Single normalization for the route guard: public pages use `?page=<slug>`,
+ * legacy BAC views use `?view=<key>`. Both must be interpreted identically by
+ * the guard and the renderer, and a request must never be authorized under
+ * one interpretation and rendered under another.
+ */
+export function parseBacAccessKey(
+  params: URLSearchParams,
+): ParsedBacAccessKey {
+  const views = params.getAll("view");
+  const pages = params.getAll("page");
+  if (views.length > 1 || pages.length > 1) {
+    return { key: "", ambiguous: true };
+  }
+  const view = (views[0] ?? "").toLowerCase();
+  const page = (pages[0] ?? "").toLowerCase();
+  if (view !== "" && page !== "" && view !== page) {
+    return { key: "", ambiguous: true };
+  }
+  return { key: page !== "" ? page : view, ambiguous: false };
+}
+
 /**
  * @deprecated Politique d'autorisation locale du Shell. À terme, l'autorisation
  * doit être déléguée au Runtime (PermissionRegistry.check + executeCapability).

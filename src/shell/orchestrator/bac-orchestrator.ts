@@ -245,4 +245,5 @@ export class BacOrchestrator {
   }
 }
 
-export const bacOrchestrator = new BacOrchestrator();
+// NOTE: Singleton instance is now managed by @mosaix/container DI.
+// Use container.resolve<BacOrchestrator>("bacOrchestrator") instead of importing this.

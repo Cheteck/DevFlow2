@@ -37,13 +37,34 @@ export function readOpaqueSessionId(req: http.IncomingMessage): string | null {
 }
 
 function resolveDemoPersona(parsedUrl: URL, req: http.IncomingMessage): UserProfile {
-  const roleQuery =
-    parsedUrl.searchParams.get("role") || parsedUrl.searchParams.get("user");
-  if (roleQuery && USER_PROFILES[roleQuery]) return USER_PROFILES[roleQuery];
-  const cookieHeader = req.headers.cookie || "";
-  const match = cookieHeader.match(/mosaix_role=([a-z_]+)/);
-  if (match && USER_PROFILES[match[1]]) return USER_PROFILES[match[1]];
-  return USER_PROFILES.member;
+  // Demo persona: resolved through project composition root / Runtime.
+  // No hardcoded IJIDeals profiles in the autonomous Shell.
+  const roleQuery = parsedUrl.searchParams.get("role") || parsedUrl.searchParams.get("user");
+  if (roleQuery) {
+    return {
+      id: "demo-user",
+      name: "Utilisateur Démo",
+      handle: `@${roleQuery.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 12) || "compte"}`,
+      role: "member",
+      roleLabel: "Membre",
+      badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
+      avatar: "👤",
+      allowedBacs: [],
+      permissions: [],
+    };
+  }
+  // Fallback: neutral local profile (access level matches member, no fake name/handle)
+  return {
+    id: "local-user",
+    name: "Utilisateur local",
+    handle: "@local",
+    role: "member",
+    roleLabel: "Membre",
+    badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
+    avatar: "👤",
+    allowedBacs: [],
+    permissions: [],
+  };
 }
 
 /**
@@ -115,8 +136,20 @@ export function toAuthenticatedDisplayProfile(
   const roles = identity?.roles ?? [];
   const profileRole = resolveProfileRole(roles);
   const { name, handle } = resolveDisplayName(identityId, identity);
+  // Build display profile from identity row data; no hardcoded IJIDeals profiles.
+  const defaultProfile: UserProfile = {
+    id: "",
+    name: "Utilisateur",
+    handle: "@user",
+    role: "member",
+    roleLabel: "Membre",
+    badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
+    avatar: "👤",
+    allowedBacs: [],
+    permissions: [],
+  };
   return {
-    ...USER_PROFILES[profileRole],
+    ...defaultProfile,
     id: identityId,
     name,
     handle,

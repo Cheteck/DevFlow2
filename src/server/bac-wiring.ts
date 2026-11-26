@@ -19,7 +19,7 @@ import type { DatabasePort } from "@mosaix/ports-database";
 import type { BacDescriptor } from "@mosaix/contracts";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { bacOrchestrator } from "../shell/orchestrator/bac-orchestrator.js";
+import { container } from "@mosaix/container";
 import type { CatalogSyncSource } from "../../apps/developer-portal/src/composition-root.js";
 
 interface BacDescriptorWiring {
@@ -106,16 +106,17 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
   ];
 }
 
-async function wireOne(wiring: BacDescriptorWiring): Promise<void> {
-  bacOrchestrator.registerDynamicLoader(wiring.id, wiring.load);
+async function wireOne(wiring: BacDescriptorWiring, orchestrator: any): Promise<void> {
+  orchestrator.registerDynamicLoader(wiring.id, wiring.load);
   // Resolve once at boot: a broken BAC is logged at startup (the orchestrator
   // catches loader errors) while the shell keeps booting with the fallback.
-  await bacOrchestrator.loadDescriptor(wiring.id);
+  await orchestrator.loadDescriptor(wiring.id);
 }
 
 export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
-  await Promise.all(descriptorWirings(db).map((wiring) => wireOne(wiring)));
-  await syncDeveloperPortalCatalog(db);
+  const orchestrator = container.resolve("bacOrchestrator");
+  await Promise.all(descriptorWirings(db).map((wiring) => wireOne(wiring, orchestrator)));
+  await syncDeveloperPortalCatalog(db, orchestrator);
 }
 
 const SEMVER_RE =
@@ -196,12 +197,12 @@ async function collectWorkspaceEntries(): Promise<CatalogSyncSource[]> {
  * registered BACs, their HTTP surface (APIs), and workspace apps/packages.
  * Idempotent (upsert by `sourceId`) and never blocks boot.
  */
-async function syncDeveloperPortalCatalog(db: DatabasePort): Promise<void> {
+async function syncDeveloperPortalCatalog(db: DatabasePort, orchestrator: any): Promise<void> {
   try {
     const sources: CatalogSyncSource[] = [];
     const bacIds = new Set<string>();
 
-    for (const descriptor of bacOrchestrator.listDescriptors()) {
+    for (const descriptor of orchestrator.listDescriptors()) {
       const cleanId = descriptor.id.replace(/^@(?:apps|ijideals)\//, "");
       bacIds.add(descriptor.id);
       bacIds.add(cleanId);

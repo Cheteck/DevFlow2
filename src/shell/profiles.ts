@@ -24,117 +24,7 @@ export interface UserProfile {
  * la configuration déclarative et le Runtime. Conservé pour la
  * rétrocompatibilité pendant la migration progressive.
  */
-export const USER_PROFILES: Record<string, UserProfile> = {
-  member: {
-    id: "user-1",
-    name: "Alex M.",
-    handle: "@alex_member",
-    role: "member",
-    roleLabel: "Membre Standard",
-    badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-    avatar: "👤",
-    allowedBacs: [
-      "identity",
-      "solara",
-      "spaces",
-      "portfolio",
-      "booking",
-      "beam",
-      "subscription",
-    ],
-    permissions: [
-      "identity:view:profile",
-      "solara:read:feed",
-      "solara:create:post",
-      "spaces:view:dashboard",
-      "portfolio:view:catalog",
-      "booking:reservation:create:tenant",
-      "booking:slot:read:tenant",
-      "beam:send:message",
-    ],
-  },
-  moderator: {
-    id: "user-2",
-    name: "Sarah K.",
-    handle: "@sarah_mod",
-    role: "moderator",
-    roleLabel: "Modérateur",
-    badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/30",
-    avatar: "🛡️",
-    allowedBacs: [
-      "identity",
-      "solara",
-      "solidarity",
-      "commerce",
-      "spaces",
-      "portfolio",
-      "booking",
-      "beam",
-      "subscription",
-    ],
-    permissions: [
-      "identity:view:profile",
-      "solara:read:feed",
-      "solara:create:post",
-      "solara:moderate:content",
-      "solidarity:view:campaigns",
-      "solidarity:contribute",
-      "commerce:checkout",
-      "spaces:view:dashboard",
-      "portfolio:view:catalog",
-      "booking:reservation:create:tenant",
-      "booking:slot:read:tenant",
-      "beam:send:message",
-    ],
-  },
-  admin: {
-    id: "user-3",
-    name: "Admin Imperia",
-    handle: "@admin_imperia",
-    role: "admin",
-    roleLabel: "Administrateur",
-    badgeClass: "bg-purple-500/20 text-purple-300 border-purple-500/30",
-    avatar: "👑",
-    allowedBacs: [
-      "identity",
-      "solara",
-      "solidarity",
-      "imperia",
-      "spaces",
-      "commerce",
-      "beam",
-      "portfolio",
-      "booking",
-      "subscription",
-      "developer-portal",
-    ],
-    permissions: [
-      "identity:view:profile",
-      "identity:admin:users",
-      "solara:read:feed",
-      "solara:create:post",
-      "solara:moderate:content",
-      "solara:admin:settings",
-      "solidarity:view:campaigns",
-      "solidarity:contribute",
-      "solidarity:admin:manage",
-      "imperia:governance:vote",
-      "imperia:governance:propose",
-      "imperia:admin:manage",
-      "spaces:view:dashboard",
-      "spaces:admin:manage",
-      "commerce:checkout",
-      "commerce:admin:inventory",
-      "portfolio:view:catalog",
-      "portfolio:admin:manage",
-      "booking:slot:create:tenant",
-      "booking:slot:read:tenant",
-      "booking:reservation:create:tenant",
-      "booking:slot:admin:tenant",
-      "beam:send:message",
-    ],
-  },
-};
+// Removed USER_PROFILES (IJIDeals demo data — Shell autonomous)
 
 export interface SpaceProfile {
   id: string;
@@ -156,34 +46,7 @@ export interface SpaceProfile {
  * resolution yet — see AUTH-REAL backlog), but nothing person-like is
  * displayed in the UI (usermenu, sidebar, greeting).
  */
-export const LOCAL_USER_PROFILE: UserProfile = {
-  id: "local-user",
-  name: "Utilisateur local",
-  handle: "@local",
-  role: "member",
-  roleLabel: "Membre",
-  badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-  avatar: "👤",
-  allowedBacs: [
-    "identity",
-    "solara",
-    "spaces",
-    "portfolio",
-    "booking",
-    "beam",
-    "subscription",
-  ],
-  permissions: [
-    "identity:view:profile",
-    "solara:read:feed",
-    "solara:create:post",
-    "spaces:view:dashboard",
-    "portfolio:view:catalog",
-    "booking:reservation:create:tenant",
-    "booking:slot:read:tenant",
-    "beam:send:message",
-  ],
-};
+// Removed LOCAL_USER_PROFILE (IJIDeals demo data — Shell autonomous)
 
 let spacesCache: SpaceProfile[] | null = null;
 let spacesCacheTime = 0;
