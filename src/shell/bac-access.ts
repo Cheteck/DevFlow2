@@ -37,8 +37,18 @@ export type BacAccessDecision =
 export interface BacAccessRule {
   /** Clean BAC id, without `@ijideals/` prefix. */
   bacId: string;
+  /**
+   * Audience par défaut déclarée par le BAC (`public` | `authenticated`).
+   * Projection d'affichage/court-circuit ; le Runtime reste l'autorité.
+   */
+  audience?: "public" | "authenticated";
   /** Views open to anonymous visitors. `""` = default view (no `?view=`). */
-  anonymousViews: string[];
+  publicViews?: readonly string[];
+  /**
+   * @deprecated Alias historique de `publicViews`, conservé pour les règles
+   * construites à la main (tests, intégrations) pendant la migration.
+   */
+  anonymousViews: readonly string[];
   /**
    * View rendered when `?view=` is absent — MUST match the BAC view's own
    * default (e.g. solara renders `feed`). The guard and the renderer must
@@ -166,7 +176,8 @@ export function resolveBacAccess(
 
   if (auth.kind === "anonymous") {
     if (!rule) return { kind: "login" };
-    return rule.anonymousViews.includes(viewKey)
+    const publicViews = rule.publicViews ?? rule.anonymousViews;
+    return publicViews.includes(viewKey)
       ? { kind: "allowed" }
       : { kind: "login" };
   }

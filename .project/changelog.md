@@ -1,5 +1,51 @@
 # Changelog
 
+## 2026-12-01 — Serveur MCP : contrats d'outils typés, exécution sécurisée, missions
+
+### Changed
+- **Contrats** : chaque outil déclare désormais `id` canonique pointé, `version`,
+  `title`, `capability`, `inputSchema`, `outputSchema`, `authorization`
+  (permissions + portée + confinement Space), `execution` (mode, idempotence,
+  confirmation, rate limit) et `annotations` MCP. `Array<{}>` et
+  `Promise<unknown>` éliminés ; la porte qualité `listContractIssues()` signale
+  tout contrat incomplet.
+- **Pipeline d'exécution** : validation des arguments avant autorisation,
+  vérification de tous les scopes déclarés, confinement Space, rejeu idempotent,
+  confirmation à token unique lié aux arguments, rate limit par outil/acteur,
+  validation de sortie (fail-open + avertissement), trace d'exécution unique.
+  Codes d'erreur structurés `-32001/-32002/-32003/-32029/-32601`.
+- **Contexte d'exécution** : principal, tenant, Space, trace et invocateur
+  ré-entrant fournis par le runtime ; tenant/acteur ne sont plus lus dans les
+  arguments.
+- **Intelligence** : 11 outils typés (entrées + sorties) ; les pseudo-outils
+  fantômes `intelligence_*` (listés mais non appelables) sont supprimés, la
+  découverte passe par `platform_list_capabilities` / `mosaix://capabilities`.
+- **Spaces** : vocabulaire générique « Space » (tout type d'acteur) ;
+  `mosaix_space_onboarding` remplace `mosaix_create_business_space` (alias
+  déprécié avec `replacement` + `sunsetAt`), exécute de vraies étapes via
+  `context.invoke`, journalise completed/skipped/failed et documente les
+  compensations manuelles.
+- **Stubs supprimés** : plus d'ids `Math.random()` ni de succès fabriqués ; un
+  outil dont le client BAC n'est pas câblé n'est pas enregistré.
+
+### Documentation
+- `.project/knowledge/mcp-tool-contracts.md` : anatomie du contrat, modèle
+  d'autorisation et de contexte, pipeline, codes d'erreur, `_meta`, idempotence
+  et confirmation, observabilité, missions, câblage HTTP/stdio, checklist
+  d'ajout d'outil.
+
+## 2026-11-27 — Workbench qualifié de couche passive et dépréciée (ADR-0039)
+
+### Changed
+- **Workbench** : remplacé par l'**Experience Engine** comme unique moteur de composition. Workbench est désormais une **couche passive/inert** (façade `WorkbenchInertFacade` non câblée, contributions ignorées avec `status: "ignored"`, `reason: "WORKBENCH_INERT"`).
+- **Isolement réversible** : le sous-module Git `src/workbench/`, `.gitmodules` et `config/workbench.ijideals.json` sont conservés ; aucune suppression (constitution §1.4). Coupure technique des références build/CI/workspace en P4b, exclusion workspace/build/CI et statut legacy en P8.
+- **Critère de non-régression** : `grep -r "@mosaix/workbench" packages src apps config` → 0 hors `src/workbench/`.
+
+### Documentation
+- README : section « Workbench — couche passive dépréciée » mise à jour (statut ⛔ Deprecated, inerte, isolé).
+- ADR-0039 acceptée (2026-11-26) avec mise à jour d'implémentation 2026-11-27 : décisions 1–13, invariants INV-EXP-007/010/011/012/013/014/015/016, approche d'isolement P4b→P8.
+- Façade de compatibilité `WorkbenchInertFacade` documentée dans `WORKBENCH_EXPERIENCE_FACADE_DESIGN.md` (F-01…F-05, IGNORE_WITH_TELEMETRY).
+
 ## 2026-11-01 — Pages auth Citadelle : tokens Tailwind sémantiques
 
 ### Fixed

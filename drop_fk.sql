@@ -1,0 +1,1 @@
+DO $$ BEGIN EXECUTE 'ALTER TABLE booking.reservations DROP CONSTRAINT fk_booking_reservations_slotId'; END $$;

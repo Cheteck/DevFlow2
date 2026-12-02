@@ -71,11 +71,19 @@ function makeRequest(method: string, body?: unknown) {
 }
 
 function makeResponse() {
-  const state = { status: 0, body: "" };
+  const state = {
+    status: 0,
+    body: "",
+    headers: {} as Record<string, string>,
+  };
   const res = {
-    writeHead(status: number) {
+    writeHead(status: number, headers?: Record<string, string>) {
       state.status = status;
+      if (headers) state.headers = { ...state.headers, ...headers };
       return res;
+    },
+    setHeader(name: string, value: string) {
+      state.headers[name] = value;
     },
     end(chunk?: string) {
       if (chunk) state.body += String(chunk);
@@ -201,6 +209,59 @@ describe("handleProfileRoutes", () => {
     expect(state.status).toBe(200);
     expect(fake.get().id).toBe("u-1");
     expect(fake.get().displayName).toBe("Alice Bis");
+  });
+
+  it("exports the authenticated subject as a downloadable JSON attachment", async () => {
+    const { store } = makeStore(makeIdentity());
+    const { res, state } = makeResponse();
+
+    const handled = await handleProfileRoutes(
+      makeRequest("GET") as never,
+      res as never,
+      new URL("http://localhost/api/user/export"),
+      USER,
+      store,
+    );
+
+    expect(handled).toBe(true);
+    expect(state.status).toBe(200);
+    expect(state.headers["Content-Disposition"]).toContain("attachment");
+    const body = JSON.parse(state.body);
+    expect(body.subject.id).toBe("u-1");
+    expect(body.subject.email).toBe("alice@mosaix.dz");
+    // Credentials never leak into the export.
+    expect(JSON.stringify(body)).not.toContain("password");
+    expect(JSON.stringify(body)).not.toContain("hash");
+  });
+
+  it("rejects an export for an unknown identity", async () => {
+    const { store } = makeStore(makeIdentity({ id: "someone-else" }));
+    const { res, state } = makeResponse();
+
+    await handleProfileRoutes(
+      makeRequest("GET") as never,
+      res as never,
+      new URL("http://localhost/api/user/export"),
+      USER,
+      store,
+    );
+
+    expect(state.status).toBe(401);
+  });
+
+  it("rejects a non-GET export", async () => {
+    const { store } = makeStore(makeIdentity());
+    const { res, state } = makeResponse();
+
+    await handleProfileRoutes(
+      makeRequest("POST", {}) as never,
+      res as never,
+      new URL("http://localhost/api/user/export"),
+      USER,
+      store,
+    );
+
+    expect(state.status).toBe(405);
   });
 
   it("returns false for unrelated paths", async () => {

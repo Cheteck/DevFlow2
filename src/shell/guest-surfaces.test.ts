@@ -11,6 +11,7 @@ import {
   renderMobileBottomNav,
   renderPrimarySidebar,
   renderSecondarySidebar,
+  renderUserMenuDrawer,
   PRIMARY_RAIL_SHARED_CSS,
 } from "./renderer.js";
 import { getShellClientScripts } from "./client/shell-client-scripts.js";
@@ -81,14 +82,83 @@ describe("mobile notifications sheet", () => {
 });
 
 describe("mobile bottom nav", () => {
+  it("renders the liquid notch shell with the active-item pill", () => {
+    const member = renderMobileBottomNav("/commerce", MEMBER, null);
+    expect(member).toContain("data-mobile-bottom-nav");
+    expect(member).toContain("data-mobile-nav-fill");
+    expect(member).toContain("data-mobile-nav-stroke");
+    expect(member).toContain("data-mobile-nav-pill");
+    expect(member).toContain('data-mobile-index="0"');
+  });
+
   it("replaces dead toggles and fake badges with login for guests", () => {
     const guest = renderMobileBottomNav("/commerce", GUEST, null);
-    expect(guest).not.toContain("toggleUserDropdown");
+    expect(guest).not.toContain("/solara?view=profile");
     expect(guest).toContain('href="/login?next=%2Fcommerce"');
     expect(guest).not.toContain("bg-rose-500");
 
     const member = renderMobileBottomNav("/commerce", MEMBER, null);
-    expect(member).toContain("toggleUserDropdown");
+    expect(member).toContain('href="/citadelle?tab=account"');
+    expect(member).not.toContain("toggleUserMenuDrawer");
+  });
+
+  it("points the Recherche item at the dedicated search page", () => {
+    const member = renderMobileBottomNav("/commerce", MEMBER, null);
+    expect(member).toContain('href="/search"');
+    expect(member).toContain('data-mobile-page="true"');
+    expect(member).not.toContain("openCommandPalette");
+
+    const active = renderMobileBottomNav("/search?q=solara", MEMBER, null);
+    expect(active).toMatch(/data-mobile-index="1"[^>]*aria-current="page"/);
+  });
+
+  it("points the Compte item at the Solara profile when in Solara", () => {
+    const member = renderMobileBottomNav("/solara?view=feed", MEMBER, null);
+    expect(member).toContain('href="/solara?view=profile"');
+    expect(member).not.toContain('href="/citadelle?tab=account"');
+
+    const profile = renderMobileBottomNav("/solara?view=profile", MEMBER, null);
+    expect(profile).toMatch(/data-mobile-index="4"[^>]*aria-current="page"/);
+  });
+
+  it("matches the five mockup targets and labels", () => {
+    const member = renderMobileBottomNav("/citadelle?tab=account", MEMBER, null);
+    for (const label of ["Accueil", "Recherche", "Créer", "Activités", "Compte"]) {
+      expect(member).toContain(`>${label}<`);
+    }
+    expect(member).toContain('data-mobile-icon="search"');
+    expect(member).toContain('data-mobile-icon="add"');
+    expect(member).toContain('data-mobile-icon="history"');
+    expect(member).toContain('data-mobile-icon="person"');
+    expect(member).toContain('aria-current="page"');
+  });
+
+  it("points the Activités item at the Solara activity page", () => {
+    const member = renderMobileBottomNav("/solara?view=activity", MEMBER, null);
+    expect(member).toContain('href="/solara?view=activity"');
+    expect(member).toContain('data-mobile-index="3"');
+    expect(member).toMatch(/data-mobile-index="3"[^>]*aria-current="page"/);
+
+    const guest = renderMobileBottomNav("/", GUEST, null);
+    expect(guest).toContain('href="/login?next=%2Fsolara%3Fview%3Dactivity"');
+  });
+});
+
+describe("right user-menu drawer", () => {
+  it("renders nothing for guests and the real identity for members", () => {
+    expect(renderUserMenuDrawer(GUEST, null)).toBe("");
+
+    const member = renderUserMenuDrawer(MEMBER, null);
+    expect(member).toContain('id="user-menu-drawer"');
+    expect(member).toContain('id="user-menu-backdrop"');
+    expect(member).toContain("Compte &amp; Profil");
+    expect(member).toContain("/citadelle?tab=account");
+    expect(member).toContain("/citadelle?tab=security");
+    expect(member).toContain("/citadelle?tab=audit");
+    expect(member).toContain("handleLogout()");
+    // No fabricated account data: the email comes from the profile, or the
+    // explicit "Session authentifiée" fallback.
+    expect(member).toContain(MEMBER.email || "Session authentifiée");
   });
 });
 

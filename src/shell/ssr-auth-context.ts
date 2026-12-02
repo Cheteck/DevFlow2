@@ -4,7 +4,7 @@
  * Discriminated request identity for server-side rendering. The anonymous
  * state is explicit — never a default `UserProfile` standing in for a
  * session. Real sessions resolve via `SessionResolver` (@mosaix/auth
- * primitive); demo personas only exist when demo mode is explicitly on.
+ * primitive).
  *
  * This module resolves identity. It never renders HTML and never touches
  * authorization (permissions are evaluated at protected operations, not
@@ -13,10 +13,9 @@
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
-import { isDemoMode } from "@mosaix/support";
 import { getSharedAuthComposition } from "../../bootstrap/auth-composition.js";
 import {
-  USER_PROFILES,
+  LOCAL_USER_PROFILE,
   type UserProfile,
 } from "./profiles.js";
 
@@ -26,45 +25,13 @@ export type SsrAuthContext =
       kind: "authenticated";
       session: { sessionId: string; identityId: string; expiresAt: string };
       profile: UserProfile;
-    }
-  | { kind: "demo"; profile: UserProfile };
+    };
 
 export function readOpaqueSessionId(req: http.IncomingMessage): string | null {
   const cookieHeader = req.headers.cookie || "";
   const match = cookieHeader.match(/__Host-mosaix_session=([^;]+)/);
   const raw = match?.[1]?.trim();
   return raw ? raw : null;
-}
-
-function resolveDemoPersona(parsedUrl: URL, req: http.IncomingMessage): UserProfile {
-  // Demo persona: resolved through project composition root / Runtime.
-  // No hardcoded IJIDeals profiles in the autonomous Shell.
-  const roleQuery = parsedUrl.searchParams.get("role") || parsedUrl.searchParams.get("user");
-  if (roleQuery) {
-    return {
-      id: "demo-user",
-      name: "Utilisateur Démo",
-      handle: `@${roleQuery.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 12) || "compte"}`,
-      role: "member",
-      roleLabel: "Membre",
-      badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-      avatar: "👤",
-      allowedBacs: [],
-      permissions: [],
-    };
-  }
-  // Fallback: neutral local profile (access level matches member, no fake name/handle)
-  return {
-    id: "local-user",
-    name: "Utilisateur local",
-    handle: "@local",
-    role: "member",
-    roleLabel: "Membre",
-    badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-    avatar: "👤",
-    allowedBacs: [],
-    permissions: [],
-  };
 }
 
 /**
@@ -173,16 +140,15 @@ export interface SsrAuthResolverDeps {
   resolveIdentity?: (
     identityId: string,
   ) => Promise<AuthenticatedIdentityProfileSource | null>;
-  demoMode?: () => boolean;
 }
 
 /**
  * Single per-request identity resolution for SSR pages. Precedence:
- * valid real session > demo persona (demo mode only) > anonymous.
+ * valid real session > anonymous.
  */
 export async function buildSsrAuthContext(
   req: http.IncomingMessage,
-  parsedUrl: URL,
+  _parsedUrl: URL,
   deps: SsrAuthResolverDeps = {},
 ): Promise<SsrAuthContext> {
   const resolveSession =
@@ -208,7 +174,6 @@ export async function buildSsrAuthContext(
         expiresAt: session.expiresAt,
       };
     });
-  const demoMode = deps.demoMode ?? isDemoMode;
 
   const sessionId = readOpaqueSessionId(req);
   if (sessionId) {
@@ -244,12 +209,9 @@ export async function buildSsrAuthContext(
     } catch (err) {
       console.error("[ssr-auth] session resolution failure, failing closed:", err);
     }
-    // Invalid/expired/revoked/forged session → fall through to demo or
-    // anonymous. Never upgrade to an authenticated state here.
+    // Invalid/expired/revoked/forged session → anonymous.
+    // Never upgrade to an authenticated state here.
   }
 
-  if (demoMode()) {
-    return { kind: "demo", profile: resolveDemoPersona(parsedUrl, req) };
-  }
   return { kind: "anonymous" };
 }

@@ -2,8 +2,14 @@ import { defineConfig } from "vitest/config";
 import path from "node:path";
 
 const aliases: Array<{ find: string | RegExp; replacement: string }> = [
+  // @ijideals/ui est consommé via son dist (ESM) qui ré-exporte en `.js` :
+  // on résout les sous-chemins vers les sources TS, comme les autres paquets.
+  { find: "@ijideals/ui/tokens", replacement: path.resolve(__dirname, "./packages/ui/src/tokens/index.ts") },
+  { find: "@ijideals/ui/themes", replacement: path.resolve(__dirname, "./packages/ui/src/themes/index.ts") },
   { find: "@mosaix/core", replacement: path.resolve(__dirname, "./packages/core/src/index.ts") },
+  { find: "@mosaix/api-runtime", replacement: path.resolve(__dirname, "./packages/api-runtime/src/index.ts") },
   { find: "@mosaix/theme", replacement: path.resolve(__dirname, "./packages/theme/src/index.ts") },
+  { find: "@mosaix/contracts/bac", replacement: path.resolve(__dirname, "./packages/contracts/src/bac/index.ts") },
   { find: "@mosaix/contracts", replacement: path.resolve(__dirname, "./packages/contracts/src/index.ts") },
   { find: "@mosaix/schemas", replacement: path.resolve(__dirname, "./packages/schemas/src/index.ts") },
   { find: "@mosaix/security", replacement: path.resolve(__dirname, "./packages/security/src/index.ts") },
@@ -69,9 +75,7 @@ const aliases: Array<{ find: string | RegExp; replacement: string }> = [
   { find: "@mosaix/setup-core", replacement: path.resolve(__dirname, "./packages/setup-core/src/index.ts") },
   { find: "@mosaix/setup-engine", replacement: path.resolve(__dirname, "./packages/setup-engine/src/index.ts") },
   { find: "@mosaix/setup-contracts", replacement: path.resolve(__dirname, "./packages/setup-contracts/src/index.ts") },
-  // Workbench aliases — support both the index import and sub-path imports
-  { find: /^@mosaix\/workbench\/(.+)$/, replacement: path.resolve(__dirname, "./src/workbench/$1") },
-  { find: "^@mosaix/workbench$", replacement: path.resolve(__dirname, "./src/workbench/index.ts") },
+  { find: "@mosaix/experience-engine", replacement: path.resolve(__dirname, "./packages/experience-engine/src/index.ts") },
 ];
 
 export default defineConfig({

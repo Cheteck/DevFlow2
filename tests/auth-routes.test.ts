@@ -58,16 +58,13 @@ describe("HTTP Auth Bridge Routes Integration & Security Gate Suite (AUTH-08 & A
 
   it("enforces fail-fast guardrail forbidding InMemorySecretsAdapter in production (GAP-03 / AUTH-E2E)", () => {
     const origNodeEnv = process.env.NODE_ENV;
-    const origDemoMode = process.env.MOSAIX_DEMO_USERS;
 
     try {
       process.env.NODE_ENV = "production";
-      process.env.MOSAIX_DEMO_USERS = "false";
 
       expect(() => new InMemorySecretsAdapter()).toThrow("[ProductionInvariantViolation]");
     } finally {
       process.env.NODE_ENV = origNodeEnv;
-      process.env.MOSAIX_DEMO_USERS = origDemoMode;
     }
   });
 });

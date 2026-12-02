@@ -34,8 +34,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:typecheck": "tsc --build packages/types && tsc --build packages/contracts && tsc --noEmit",
-    "check": "pnpm check:conformance && pnpm check:manifests && pnpm check:contracts && pnpm check:themes && pnpm build && pnpm lint && pnpm test:typecheck && pnpm test && tsx scripts/check-format.ts && pnpm check:ui-contracts",
+    "check": "pnpm check:conformance && pnpm check:architecture && pnpm check:manifests && pnpm check:contracts && pnpm check:themes && pnpm build && pnpm lint && pnpm test:typecheck && pnpm test && tsx scripts/check-format.ts && pnpm check:ui-contracts",
     "check:conformance": "tsx scripts/validate-conformance.ts",
+    "check:architecture": "tsx scripts/check-architecture.ts",
     "check:env": "tsx scripts/check-env.ts",
     "check:integrity": "tsx scripts/check-integrity.ts",
     "check:migration-checksums": "tsx scripts/migration-checksums.ts -- --check",
@@ -81,8 +82,9 @@
     "vitest": "^3.0.0"
   },
   "dependencies": {
-    "@ijideals/portfolio": "workspace:*",
     "@ijideals/developer-portal": "workspace:*",
+    "@ijideals/portfolio": "workspace:*",
+    "@ijideals/ui": "workspace:*",
     "@mosaix/adapter-auth-local": "workspace:*",
     "@mosaix/adapter-credential-store-sqlite": "workspace:*",
     "@mosaix/adapter-database-postgres": "workspace:*",
@@ -102,6 +104,7 @@
     "@mosaix/contracts": "workspace:*",
     "@mosaix/core": "workspace:*",
     "@mosaix/database": "workspace:*",
+    "@mosaix/experience-engine": "workspace:*",
     "@mosaix/http": "workspace:*",
     "@mosaix/intelligence": "workspace:*",
     "@mosaix/mcp": "workspace:*",
@@ -118,8 +121,12 @@
     "@mosaix/schemas": "workspace:*",
     "@mosaix/sdk": "workspace:*",
     "@mosaix/security": "workspace:*",
+    "@mosaix/server": "workspace:*",
     "@mosaix/support": "workspace:*",
     "@mosaix/theme": "workspace:*",
+    "@types/uuid": "^10.0.0",
+    "pg": "^8.13.0",
+    "uuid": "^11.0.0",
     "zod": "^3.25.76"
   },
   "pnpm": {

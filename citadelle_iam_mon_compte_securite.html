@@ -1,0 +1,1912 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Citadelle IAM — Mon Compte &amp; Sécurité</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#3525CD',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#4F46E5',
+        'light-on-primary-container': '#DAD7FF',
+        'light-secondary': '#58579B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B6B4FF',
+        'light-on-secondary-container': '#454386',
+        'light-tertiary': '#7E3000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A44100',
+        'light-on-tertiary-container': '#FFD2BE',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FCF8FF',
+        'light-on-background': '#1B1B24',
+        'light-surface': '#FCF8FF',
+        'light-surface-dim': '#DCD8E5',
+        'light-surface-bright': '#FCF8FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F2FF',
+        'light-surface-container': '#F0ECF9',
+        'light-surface-container-high': '#EAE6F4',
+        'light-surface-container-highest': '#E4E1EE',
+        'light-on-surface': '#1B1B24',
+        'light-surface-variant': '#E3E0F4',
+        'light-on-surface-variant': '#464555',
+        'light-outline': '#777587',
+        'light-outline-variant': '#C7C4D8',
+        'light-inverse-surface': '#302F39',
+        'light-inverse-on-surface': '#F3EFFC',
+        'light-inverse-primary': '#C3C0FF',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#C3C0FF',
+        'dark-on-primary': '#1D00A5',
+        'dark-primary-container': '#4F46E5',
+        'dark-on-primary-container': '#DAD7FF',
+        'dark-secondary': '#C3C0FF',
+        'dark-on-secondary': '#2A276A',
+        'dark-secondary-container': '#413F82',
+        'dark-on-secondary-container': '#B0AEF9',
+        'dark-tertiary': '#FFB695',
+        'dark-on-tertiary': '#571F00',
+        'dark-tertiary-container': '#A44100',
+        'dark-on-tertiary-container': '#FFD2BE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#13121B',
+        'dark-on-background': '#E4E1EE',
+        'dark-surface': '#13121B',
+        'dark-surface-dim': '#13121B',
+        'dark-surface-bright': '#393842',
+        'dark-surface-container-lowest': '#0E0D16',
+        'dark-surface-container-low': '#1B1B24',
+        'dark-surface-container': '#1F1F28',
+        'dark-surface-container-high': '#2A2933',
+        'dark-surface-container-highest': '#35343E',
+        'dark-on-surface': '#E4E1EE',
+        'dark-surface-variant': '#464555',
+        'dark-on-surface-variant': '#C7C4D8',
+        'dark-outline': '#918FA1',
+        'dark-outline-variant': '#464555',
+        'dark-inverse-surface': '#E4E1EE',
+        'dark-inverse-on-surface': '#302F39',
+        'dark-inverse-primary': '#4D44E3',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Radio Canada Big"', 'sans-serif'],
+        'body': ['"Radio Canada Big"', 'sans-serif'],
+        'label': ['"Radio Canada Big"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@500;600;700&amp;family=Radio+Canada+Big:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    html.dark body {
+      background-color: #13121B;
+      color: #E4E1EE;
+    }
+    html.dark .bg-light-surface-container-lowest,
+    html.dark .bg-light-surface-container-lowest\/95 {
+      background-color: #1B1B24 !important;
+    }
+    html.dark .bg-light-surface-container-low,
+    html.dark .bg-light-surface-container-low\/60,
+    html.dark .bg-light-surface-container-low\/50,
+    html.dark .bg-light-surface-container-low\/40 {
+      background-color: #13121B !important;
+    }
+    html.dark .bg-light-surface-container {
+      background-color: #2A2933 !important;
+    }
+    html.dark .bg-light-surface-variant,
+    html.dark .bg-light-surface-variant\/80,
+    html.dark .bg-light-surface-variant\/70 {
+      background-color: #35343E !important;
+    }
+    html.dark .text-light-on-surface {
+      color: #E4E1EE !important;
+    }
+    html.dark .text-light-on-surface-variant {
+      color: #C7C4D8 !important;
+    }
+    html.dark .text-light-primary {
+      color: #C3C0FF !important;
+    }
+    html.dark .border-light-outline-variant,
+    html.dark .border-light-outline-variant\/70,
+    html.dark .border-light-outline-variant\/60,
+    html.dark .border-light-outline-variant\/50,
+    html.dark .border-light-outline-variant\/40 {
+      border-color: rgba(70, 69, 85, 0.75) !important;
+    }
+
+    /* ===== Mobile Bottom Nav — encoche liquide (SVG calculé en JS) ===== */
+    .mobile-nav-bar {
+      --nav-bg: #FFFFFF;
+      --nav-border: rgba(199, 196, 216, 0.7);
+      height: calc(68px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html.dark .mobile-nav-bar { --nav-bg: #1B1B24; --nav-border: rgba(99, 97, 125, 0.6); }
+    .mobile-nav-svg {
+      position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none;
+      filter: drop-shadow(0 -8px 18px rgba(53, 37, 205, 0.10)) drop-shadow(0 -1px 1.5px rgba(27, 27, 36, 0.07));
+    }
+    html.dark .mobile-nav-svg { filter: drop-shadow(0 -8px 20px rgba(0, 0, 0, 0.45)); }
+    .mobile-nav-pill {
+      position: absolute; top: -22px; left: 0; width: 48px; height: 48px; border-radius: 9999px;
+      display: flex; align-items: center; justify-content: center; color: #fff; z-index: 10; pointer-events: none;
+      background: radial-gradient(circle at 30% 20%, #8B83FF 0%, #4F46E5 45%, #3525CD 100%);
+      box-shadow: 0 12px 24px -6px rgba(53, 37, 205, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 1px 0 rgba(255, 255, 255, 0.4) inset;
+      will-change: transform;
+    }
+    .mobile-nav-pill::after {
+      content: ""; position: absolute; inset: -6px; border-radius: inherit; z-index: -1;
+      background: radial-gradient(circle, rgba(79, 70, 229, 0.30), transparent 70%); filter: blur(6px);
+    }
+    .pill-pop { animation: pillPop 480ms cubic-bezier(0.2, 0, 0, 1); }
+    @keyframes pillPop { 0% { transform: scale(0.6) rotate(-12deg); opacity: 0.3; } 60% { transform: scale(1.14) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+    .mobile-nav-item { -webkit-tap-highlight-color: transparent; transition: color 150ms ease-out, transform 200ms cubic-bezier(0.2, 0, 0, 1); }
+    .mobile-nav-item:active { transform: scale(0.9); }
+    .mobile-nav-item[aria-current="page"] .mobile-nav-label { letter-spacing: 0.2px; }
+
+    /* ===== Finition globale ===== */
+    html { scroll-behavior: smooth; }
+    body { text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+    body > [data-stitch-vh] { background: transparent !important; }
+    html:not(.dark) body {
+      background: radial-gradient(900px 520px at 88% -8%, rgba(79, 70, 229, 0.10), transparent 60%),
+                  radial-gradient(700px 420px at -6% 8%, rgba(180, 83, 9, 0.06), transparent 60%), #F5F2FF;
+      background-attachment: fixed;
+    }
+    html.dark body {
+      background: radial-gradient(900px 520px at 88% -8%, rgba(79, 70, 229, 0.20), transparent 60%),
+                  radial-gradient(700px 420px at -6% 8%, rgba(164, 65, 0, 0.12), transparent 60%), #13121B;
+      background-attachment: fixed;
+    }
+    header.sticky { background-color: rgba(255, 255, 255, 0.72) !important; backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); }
+    html.dark header.sticky { background-color: rgba(27, 27, 36, 0.72) !important; }
+    main article, #secondary-sidebar > div {
+      border-radius: 18px !important;
+      box-shadow: 0 1px 2px rgba(27, 27, 36, 0.04), 0 10px 28px -14px rgba(53, 37, 205, 0.16) !important;
+      transition: box-shadow 220ms cubic-bezier(0.2, 0, 0, 1), border-color 220ms, transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    main article:hover { border-color: rgba(79, 70, 229, 0.35) !important; box-shadow: 0 1px 2px rgba(27, 27, 36, 0.05), 0 16px 36px -16px rgba(53, 37, 205, 0.28) !important; }
+    html.dark main article { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 30px -16px rgba(0, 0, 0, 0.6) !important; }
+    main button.bg-light-primary-container, main button.bg-light-primary {
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0));
+      box-shadow: 0 6px 14px -6px rgba(53, 37, 205, 0.55);
+      transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms, background-color 150ms;
+    }
+    main button.bg-light-primary-container:hover, main button.bg-light-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 18px -6px rgba(53, 37, 205, 0.6); }
+    main button:active { transform: translateY(0) scale(0.98); }
+    .iam-tab[aria-selected="true"] { background: linear-gradient(90deg, rgba(79, 70, 229, 0.12), rgba(79, 70, 229, 0)); color: #3525CD; }
+    html.dark .iam-tab[aria-selected="true"] { color: #C3C0FF; }
+    input:focus, select:focus, textarea:focus { outline: none !important; border-color: #4F46E5 !important; box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.16) !important; }
+    :focus-visible { outline: 2px solid #4F46E5; outline-offset: 2px; }
+    #drawer-backdrop { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    #toast-container > * { box-shadow: 0 14px 30px -10px rgba(27, 27, 36, 0.35); border-radius: 14px; }
+    .iam-panel:not([hidden]) > * { animation: riseIn 520ms cubic-bezier(0.2, 0, 0, 1) both; }
+    .iam-panel:not([hidden]) > *:nth-child(2) { animation-delay: 60ms; }
+    .iam-panel:not([hidden]) > *:nth-child(3) { animation-delay: 120ms; }
+    .iam-panel:not([hidden]) > *:nth-child(4) { animation-delay: 180ms; }
+    .iam-panel:not([hidden]) > *:nth-child(n+5) { animation-delay: 240ms; }
+    @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-thumb { background: rgba(119, 117, 135, 0.35); border-radius: 9999px; border: 3px solid transparent; background-clip: content-box; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body class="bg-light-surface-container-low text-light-on-surface font-body antialiased selection:bg-light-primary-container selection:text-light-on-primary">
+
+  <div class="min-h-[1024px] flex flex-row bg-light-surface-container-low" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- 1. Primary App Icon Rail (Hidden on mobile <md to give full 390px width; sticky on md+) -->
+    <aside id="primary-rail" aria-label="Navigation principale" class="hidden md:flex sticky top-0 h-[1024px] w-16 shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant/60 flex-col items-center justify-between py-gutter-md z-20" data-stitch-vh="h-[1024px]===h-screen">
+      <div class="flex flex-col items-center gap-gutter-md w-full">
+        <a href="#top" aria-label="Accueil Plateforme" class="w-10 h-10 rounded-md bg-light-primary-container text-light-on-primary flex items-center justify-center shadow-sm hover:bg-light-primary transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">auto_awesome</span>
+        </a>
+
+        <div class="flex flex-col items-center gap-gutter-sm w-full pt-gutter-xs">
+          <button type="button" data-open-command aria-label="Recherche rapide" class="w-10 h-10 rounded-md text-light-on-surface-variant hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">search</span>
+          </button>
+          <button type="button" data-jump-tab="panel-account" aria-label="Accueil Citadelle" class="w-10 h-10 rounded-md text-light-on-surface-variant hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">home</span>
+          </button>
+        </div>
+
+        <div class="w-8 h-px bg-light-outline-variant/60"></div>
+
+        <nav aria-label="Modules de la plateforme" class="flex flex-col items-center gap-gutter-xs w-full">
+          <button type="button" aria-label="Messagerie" class="w-10 h-10 rounded-md text-light-primary-container hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">chat_bubble</span>
+          </button>
+          <button type="button" aria-label="Calendrier" class="w-10 h-10 rounded-md text-light-secondary hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">calendar_month</span>
+          </button>
+          <div class="relative w-full flex items-center justify-center">
+            <span class="absolute left-0 w-1 h-6 rounded-r-full bg-light-primary-container" aria-hidden="true"></span>
+            <button type="button" aria-label="Citadelle (Sécurité)" aria-current="page" class="w-10 h-10 rounded-md bg-warning-container text-warning flex items-center justify-center shadow-sm">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">castle</span>
+            </button>
+          </div>
+          <button type="button" aria-label="Commerce" class="w-10 h-10 rounded-md text-success hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">shopping_cart</span>
+          </button>
+          <button type="button" aria-label="Développeurs" class="w-10 h-10 rounded-md text-light-primary hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">code</span>
+          </button>
+          <button type="button" aria-label="Finance" class="w-10 h-10 rounded-md text-light-secondary hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">account_balance</span>
+          </button>
+          <button type="button" aria-label="Projets" class="w-10 h-10 rounded-md text-light-primary-container hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">work</span>
+          </button>
+          <button type="button" aria-label="Équipes" class="w-10 h-10 rounded-md text-light-tertiary hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">groups</span>
+          </button>
+        </nav>
+      </div>
+
+      <button type="button" data-open-usermenu aria-label="Ouvrir le menu profil" class="relative w-10 h-10 rounded-full bg-light-surface-container-high border border-light-outline-variant flex items-center justify-center text-light-on-surface hover:border-light-primary transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">person</span>
+        <span class="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-success text-on-success flex items-center justify-center ring-2 ring-light-surface-container-lowest">
+          <span class="material-symbols-outlined text-[10px]" aria-hidden="true">check</span>
+        </span>
+      </button>
+    </aside>
+
+    <!-- 2. Secondary Module Sidebar (Sticky on lg+, Slide-over Drawer on <lg) -->
+    <aside id="secondary-sidebar" aria-label="Navigation Citadelle" class="sticky top-0 h-[1024px] w-64 shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant/60 hidden lg:flex flex-col justify-between p-gutter-md z-30 overflow-y-auto" data-stitch-vh="h-[1024px]===h-screen">
+      <div class="flex flex-col gap-gutter-md">
+        <!-- Module Title -->
+        <div class="flex items-center justify-between px-gutter-xs py-gutter-xs">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <div class="w-8 h-8 rounded-sm bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">domain</span>
+            </div>
+            <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface truncate">Citadelle IAM</span>
+          </div>
+          <button id="collapse-sidebar-btn" type="button" aria-label="Fermer le panneau de navigation" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-container flex items-center justify-center shrink-0 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+          </button>
+        </div>
+
+        <!-- Sidebar Search -->
+        <div class="relative flex items-center">
+          <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+          <input id="sidebar-search-input" type="search" placeholder="Filtrer les sections..." aria-label="Filtrer les sections" class="w-full rounded-md bg-light-surface-container-low border border-light-outline-variant/70 pl-9 pr-gutter-md py-gutter-sm text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20 transition-colors duration-state-change">
+        </div>
+
+        <!-- Vertical Tab Navigation -->
+        <div class="flex flex-col gap-gutter-xs" role="tablist" aria-label="Sections Citadelle IAM" aria-orientation="vertical">
+          <div class="flex items-center justify-between px-gutter-xs py-gutter-xs">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Espace Compte</span>
+            <span id="sidebar-tab-count" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant tabular-nums">4</span>
+          </div>
+
+          <button role="tab" id="tab-account" aria-selected="true" aria-controls="panel-account" tabindex="0" type="button" data-tab-target="panel-account" class="iam-tab relative w-full flex items-center justify-between gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface-variant/80 text-light-primary font-body text-label-lg text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="tab-indicator absolute left-1 w-1 h-5 rounded-full bg-light-primary-container" aria-hidden="true"></span>
+            <span class="inline-flex items-center gap-gutter-sm ml-1 min-w-0">
+              <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">account_circle</span>
+              <span data-design-text-token="label-lg" class="truncate">Mon Compte</span>
+            </span>
+          </button>
+
+          <button role="tab" id="tab-security" aria-selected="false" aria-controls="panel-security" tabindex="-1" type="button" data-tab-target="panel-security" class="iam-tab relative w-full flex items-center justify-between gap-gutter-sm px-gutter-md py-2.5 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="tab-indicator hidden absolute left-1 w-1 h-5 rounded-full bg-light-primary-container" aria-hidden="true"></span>
+            <span class="inline-flex items-center gap-gutter-sm ml-1 min-w-0">
+              <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">lock</span>
+              <span data-design-text-token="label-lg" class="truncate">Sécurité &amp; MFA</span>
+            </span>
+            <span id="sidebar-mfa-badge" data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container shrink-0">
+              <span data-design-text-token="label-sm" class="font-body text-label-sm tabular-nums">1</span>
+            </span>
+          </button>
+
+          <button role="tab" id="tab-preferences" aria-selected="false" aria-controls="panel-preferences" tabindex="-1" type="button" data-tab-target="panel-preferences" class="iam-tab relative w-full flex items-center justify-between gap-gutter-sm px-gutter-md py-2.5 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="tab-indicator hidden absolute left-1 w-1 h-5 rounded-full bg-light-primary-container" aria-hidden="true"></span>
+            <span class="inline-flex items-center gap-gutter-sm ml-1 min-w-0">
+              <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">tune</span>
+              <span data-design-text-token="label-lg" class="truncate">Préférences</span>
+            </span>
+          </button>
+
+          <button role="tab" id="tab-audit" aria-selected="false" aria-controls="panel-audit" tabindex="-1" type="button" data-tab-target="panel-audit" class="iam-tab relative w-full flex items-center justify-between gap-gutter-sm px-gutter-md py-2.5 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container-low font-body text-label-lg text-left transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="tab-indicator hidden absolute left-1 w-1 h-5 rounded-full bg-light-primary-container" aria-hidden="true"></span>
+            <span class="inline-flex items-center gap-gutter-sm ml-1 min-w-0">
+              <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">history</span>
+              <span data-design-text-token="label-lg" class="truncate">Audit &amp; Clés API</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Useful Non-Redundant Security Score Card -->
+      <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Posture IAM</span>
+          <span id="sidebar-score-value" data-design-text-token="label-md" class="font-body text-label-md text-warning tabular-nums">75 %</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-light-surface-container-highest overflow-hidden">
+          <div id="sidebar-score-bar" class="h-full w-3/4 rounded-full bg-warning transition-all duration-surface-enter"></div>
+        </div>
+        <p id="sidebar-score-hint" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-balance">
+          Activez la MFA pour 100 %.
+        </p>
+      </div>
+    </aside>
+
+    <!-- 3. Main Column: Top Navbar + Generous Centered Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Navbar -->
+      <header class="h-16 bg-light-surface-container-lowest/95 border-b border-light-outline-variant/60 px-gutter-md lg:px-gutter-lg flex items-center justify-between gap-gutter-sm sticky top-0 z-20 backdrop-blur-sm">
+        <!-- Left: Drawer Toggle & Clean Breadcrumb -->
+        <div class="flex items-center gap-gutter-sm min-w-0 flex-1">
+          <button id="toggle-sidebar-btn" type="button" aria-label="Ouvrir ou fermer le menu latéral" class="w-9 h-9 rounded-sm text-light-on-surface-variant hover:bg-light-surface-container flex items-center justify-center shrink-0 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_open</span>
+          </button>
+          <nav aria-label="Fil d&#39;Ariane" class="flex items-center gap-gutter-xs text-body-sm text-light-on-surface-variant min-w-0">
+            <a href="#accueil" class="hidden 2xl:inline-flex items-center gap-gutter-xs hover:text-light-on-surface shrink-0">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">home</span>
+              <span data-design-text-token="body-sm">Accueil</span>
+            </a>
+            <span class="hidden 2xl:inline text-light-on-surface-variant shrink-0">/</span>
+            <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface whitespace-nowrap">Citadelle IAM</span>
+            <span class="text-light-on-surface-variant shrink-0">/</span>
+            <span id="navbar-active-section" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Mon Compte</span>
+          </nav>
+        </div>
+
+        <!-- Right: Global Controls + User Pill (Opens Right UserMenu Drawer) -->
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <!-- Command Search -->
+          <button type="button" data-open-command aria-label="Recherche rapide (⌘K)" class="h-9 inline-flex items-center gap-gutter-sm px-gutter-sm lg:px-gutter-md rounded-full bg-light-surface-container-low border border-light-outline-variant/70 text-light-on-surface-variant hover:bg-light-surface-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">search</span>
+            <span data-design-text-token="body-sm" class="hidden lg:inline text-body-sm">Rechercher</span>
+            <kbd class="hidden lg:inline-block px-1.5 py-0.5 rounded-sm bg-light-surface-container-high text-mono-sm font-mono text-light-on-surface-variant">⌘K</kbd>
+          </button>
+
+          <!-- Language Switcher -->
+          <div role="group" aria-label="Langue" class="hidden sm:inline-flex items-center p-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant/70">
+            <button type="button" data-lang="FR" class="nav-lang-btn px-gutter-sm py-1 rounded-full bg-light-primary-container text-light-on-primary text-label-sm font-body transition-colors duration-state-change">FR</button>
+            <button type="button" data-lang="EN" class="nav-lang-btn px-gutter-sm py-1 rounded-full text-label-sm font-body text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">EN</button>
+            <button type="button" data-lang="AR" class="nav-lang-btn px-gutter-sm py-1 rounded-full text-label-sm font-body text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">AR</button>
+          </div>
+
+          <!-- Theme Switcher -->
+          <div role="group" aria-label="Thème" class="hidden md:inline-flex items-center p-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant/70">
+            <button type="button" data-theme="light" aria-label="Mode clair" class="nav-theme-btn w-7 h-7 rounded-full bg-light-primary-container text-light-on-primary flex items-center justify-center transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">light_mode</span>
+            </button>
+            <button type="button" data-theme="dark" aria-label="Mode sombre" class="nav-theme-btn w-7 h-7 rounded-full text-light-on-surface-variant hover:text-light-on-surface flex items-center justify-center transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">dark_mode</span>
+            </button>
+            <button type="button" data-theme="system" aria-label="Système" class="nav-theme-btn w-7 h-7 rounded-full text-light-on-surface-variant hover:text-light-on-surface flex items-center justify-center transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">desktop_windows</span>
+            </button>
+          </div>
+
+          <!-- Tenant Selector -->
+          <div class="relative hidden sm:block">
+            <button id="tenant-btn" type="button" aria-expanded="false" aria-haspopup="listbox" class="h-9 inline-flex items-center gap-gutter-xs px-gutter-md rounded-full bg-light-surface-container-low border border-light-outline-variant/70 text-body-sm text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">public</span>
+              <span id="active-tenant-label" data-design-text-token="label-md" class="font-body text-label-md">Aurora</span>
+              <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+            </button>
+            <div id="tenant-dropdown" hidden role="listbox" aria-label="Choisir un locataire" class="absolute right-0 mt-gutter-xs w-44 rounded-md bg-light-surface-container-lowest border border-light-outline-variant/70 shadow-lg p-gutter-xs z-40">
+              <button type="button" data-tenant="Aurora" class="tenant-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm bg-light-surface-variant/70 text-light-primary text-label-md font-body text-left">
+                <span>Aurora (Prod)</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>
+              </button>
+              <button type="button" data-tenant="Staging" class="tenant-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm hover:bg-light-surface-container text-light-on-surface text-label-md font-body text-left">
+                <span>Staging EU</span>
+              </button>
+              <button type="button" data-tenant="Sandbox" class="tenant-option w-full flex items-center justify-between px-gutter-sm py-gutter-sm rounded-sm hover:bg-light-surface-container text-light-on-surface text-label-md font-body text-left">
+                <span>Sandbox Dev</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- User Pill (Opens Facebook-style Right UserMenu Sidebar) -->
+          <button id="user-menu-trigger" type="button" aria-expanded="false" aria-controls="user-menu-sidebar" class="h-10 inline-flex items-center gap-gutter-sm pl-1.5 pr-gutter-sm rounded-full bg-light-surface-container-low border border-light-outline-variant/70 hover:bg-light-surface-container transition-colors duration-state-change">
+            <div class="relative w-7 h-7 rounded-full bg-light-surface-variant text-light-primary font-headline text-label-md flex items-center justify-center shrink-0">
+              <span id="nav-user-initials">CL</span>
+              <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-success ring-2 ring-light-surface-container-lowest"></span>
+            </div>
+            <div class="hidden sm:flex flex-col items-start text-left">
+              <span id="nav-user-name" data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface leading-tight">Camille Laurent</span>
+              <span id="nav-user-role" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant leading-tight">Superadmin</span>
+            </div>
+            <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant shrink-0" aria-hidden="true">expand_more</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- ========================================================= -->
+      <!-- MAIN CONTENT AREA (Standardized 4/8px Scale & Clean Grid)  -->
+      <!-- ========================================================= -->
+      <main class="flex-1 w-full max-w-6xl mx-auto px-gutter-md sm:px-gutter-lg pt-gutter-lg sm:pt-gutter-xl pb-28 md:pb-gutter-xl flex flex-col gap-gutter-lg">
+
+        <!-- Page Header -->
+        <section class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-12 h-12 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center border border-light-outline-variant/50 shrink-0">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">shield_person</span>
+            </div>
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Citadelle IAM</h1>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container whitespace-nowrap shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm" class="font-body text-label-sm">Nœud actif</span>
+                </span>
+              </div>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-balance">
+                Identité, contrôle d&#39;accès, authentification forte et conformité RGPD
+              </p>
+            </div>
+          </div>
+
+          <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant/60 shadow-sm self-start sm:self-auto shrink-0">
+            <span class="material-symbols-outlined text-[16px] text-light-primary" aria-hidden="true">verified</span>
+            <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">ISO 27001 · RGPD</span>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB PANEL 1: MON COMPTE                                   -->
+        <!-- ========================================================= -->
+        <section role="tabpanel" id="panel-account" aria-labelledby="tab-account" tabindex="0" class="iam-panel flex flex-col gap-gutter-lg">
+          <!-- Non-Redundant Posture Summary Strip (4-col on lg+ thanks to on-demand UserMenu drawer) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+            <div class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant/60 p-gutter-md flex items-center gap-gutter-md">
+              <div class="w-10 h-10 rounded-sm bg-success-container text-on-success-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Authentification</span>
+                <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface truncate">SSO · Active</span>
+              </div>
+            </div>
+
+            <div class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant/60 p-gutter-md flex items-center gap-gutter-md">
+              <div id="strip-mfa-icon" class="w-10 h-10 rounded-sm bg-warning-container text-on-warning-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">phonelink_lock</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Double facteur</span>
+                <button id="strip-mfa-action" type="button" data-jump-tab="panel-security" class="text-left font-body text-title-md text-warning hover:underline truncate">
+                  À configurer →
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant/60 p-gutter-md flex items-center gap-gutter-md">
+              <div class="w-10 h-10 rounded-sm bg-light-surface-variant text-light-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">devices</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Sessions actives</span>
+                <button type="button" data-jump-tab="panel-security" class="text-left font-body text-title-md text-light-on-surface hover:text-light-primary tabular-nums truncate">
+                  <span id="strip-session-count">3</span> appareils →
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant/60 p-gutter-md flex items-center gap-gutter-md">
+              <div class="w-10 h-10 rounded-sm bg-light-surface-container text-light-on-surface-variant flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">schedule</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Dernier accès</span>
+                <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface tabular-nums truncate">14:22 · Paris</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Asymmetric 7/5 Identity & GDPR Grid (Side-by-side at lg+!) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
+
+            <!-- Left Card: Identité & Profil (7 cols) -->
+            <article data-component-id="card-identity" data-component-type="card" data-component-variant="action" class="lg:col-span-7 h-full bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-lg">
+              <div class="flex flex-col gap-gutter-lg">
+                <!-- Identity Header -->
+                <header class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant/40">
+                  <div class="flex items-center gap-gutter-md min-w-0">
+                    <div id="profile-avatar-initials" class="w-12 h-12 rounded-md bg-light-surface-variant text-light-primary font-headline text-title-lg flex items-center justify-center border border-light-outline-variant/50 shrink-0">
+                      CL
+                    </div>
+                    <div class="flex flex-col gap-gutter-xs min-w-0">
+                      <div class="flex flex-wrap items-center gap-gutter-sm">
+                        <h2 id="profile-card-name" data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface truncate">Camille Laurent</h2>
+                        <span id="profile-card-role" class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-surface-variant text-light-primary text-label-sm font-body whitespace-nowrap">
+                          Superadmin
+                        </span>
+                      </div>
+                      <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">
+                        Locataire : <span id="profile-card-tenant" class="text-light-on-surface font-medium">Aurora</span> · Membre depuis mars 2024
+                      </p>
+                    </div>
+                  </div>
+                </header>
+
+                <!-- Form Grid (Standardized 16px gaps & 4px label/input gaps) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+                  <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Nom d&#39;affichage</span>
+                    <input id="input-display-name" type="text" value="superadmin" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 px-gutter-md py-2.5 text-body-md text-light-on-surface focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20 transition-colors duration-state-change">
+                  </label>
+
+                  <label class="flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Nom complet</span>
+                    <input id="input-full-name" type="text" value="Camille Laurent" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 px-gutter-md py-2.5 text-body-md text-light-on-surface focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20 transition-colors duration-state-change">
+                  </label>
+
+                  <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-gutter-xs">
+                    <div class="flex items-center justify-between gap-gutter-xs">
+                      <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Adresse email</span>
+                      <span data-design-text-token="label-sm" class="font-body text-label-sm text-success inline-flex items-center gap-gutter-xs shrink-0">
+                        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                        Vérifiée
+                      </span>
+                    </div>
+                    <div class="relative flex items-center">
+                      <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">mail</span>
+                      <input id="input-email" type="email" value="superadmin@ijideals.com" inputmode="email" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 pl-10 pr-gutter-md py-2.5 text-body-md text-light-on-surface focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20 transition-colors duration-state-change">
+                    </div>
+                  </label>
+
+                  <label class="flex flex-col gap-gutter-xs">
+                    <div class="flex items-center justify-between gap-gutter-xs">
+                      <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Téléphone</span>
+                      <span data-design-text-token="label-sm" class="font-body text-label-sm text-success inline-flex items-center gap-gutter-xs shrink-0">
+                        <span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span>
+                        Vérifié
+                      </span>
+                    </div>
+                    <div class="relative flex items-center">
+                      <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 pointer-events-none">call</span>
+                      <input type="tel" value="+33 6 48 92 10 34" inputmode="tel" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 pl-10 pr-gutter-md py-2.5 text-body-md text-light-on-surface tabular-nums focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20 transition-colors duration-state-change">
+                    </div>
+                  </label>
+
+                  <!-- UUID -->
+                  <div class="flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Identifiant (UUID)</span>
+                    <div class="flex items-center justify-between gap-gutter-sm rounded-md border border-light-outline-variant/70 bg-light-surface-container-low px-gutter-md py-2">
+                      <code id="user-uuid" class="font-mono text-mono-sm text-light-primary truncate tabular-nums">8163902c-b405-42dc-ac34-63fbb00b0b22</code>
+                      <button id="copy-uuid-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Copier l&#39;identifiant utilisateur" class="inline-flex items-center justify-center w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-container-high hover:text-light-primary transition-colors duration-state-change shrink-0">
+                        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Timezone -->
+                  <label class="flex flex-col gap-gutter-xs">
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Fuseau horaire</span>
+                    <select class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 px-gutter-md py-2.5 text-body-md text-light-on-surface focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20 transition-colors duration-state-change">
+                      <option value="Europe/Paris" selected>Europe/Paris (UTC+01:00)</option>
+                      <option value="UTC">UTC (Temps universel)</option>
+                      <option value="America/Montreal">America/Montreal (UTC-05:00)</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Footer Action Row -->
+              <footer class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md pt-gutter-md border-t border-light-outline-variant/40">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                  Mot de passe et facteurs MFA gérés dans
+                  <button type="button" data-jump-tab="panel-security" class="text-light-primary font-medium hover:underline">Sécurité &amp; MFA</button>.
+                </p>
+                <button id="save-profile-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-light-primary-container text-light-on-primary hover:bg-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change shadow-sm shrink-0">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                  <span data-design-text-token="label-lg" class="font-body text-label-lg">Enregistrer</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Right Card: RGPD & Confidentialité (5 cols) -->
+            <article data-component-id="card-gdpr" data-component-type="card" data-component-variant="action" class="lg:col-span-5 h-full bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-lg">
+              <div class="flex flex-col gap-gutter-md">
+                <header class="flex items-center gap-gutter-sm">
+                  <div class="w-10 h-10 rounded-sm bg-light-error-container/50 text-light-error flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">shield</span>
+                  </div>
+                  <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-error uppercase tracking-wide">RGPD &amp; Confidentialité</h2>
+                </header>
+
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+                  Exportez l&#39;ensemble de vos données personnelles au format JSON ou déclenchez l&#39;anonymisation irréversible de votre compte.
+                </p>
+
+                <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant/50 p-gutter-md flex items-center justify-between gap-gutter-sm">
+                  <div class="flex flex-col min-w-0">
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Dernière archive</span>
+                    <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface tabular-nums">17 nov. 2026 · 142 Ko</span>
+                  </div>
+                  <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">inventory_2</span>
+                </div>
+              </div>
+
+              <footer class="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline-variant/40">
+                <button id="export-json-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full min-w-0 inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">download</span>
+                  <span data-design-text-token="label-lg" class="font-body text-label-lg truncate">Exporter mes données (.json)</span>
+                </button>
+
+                <button id="anonymize-btn" data-component-id="button-destructive" data-component-type="button" data-component-variant="destructive" type="button" class="w-full min-w-0 inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-error-container/35 text-light-error border border-light-error/30 hover:bg-light-error-container/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-error transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">delete_forever</span>
+                  <span data-design-text-token="label-lg" class="font-body text-label-lg truncate">Anonymiser mon compte</span>
+                </button>
+              </footer>
+            </article>
+
+          </div>
+
+          <!-- Modern Standard IAM Controls: Security Alerts & Session Policy -->
+          <article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <div class="w-10 h-10 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications_active</span>
+                </div>
+                <div class="flex flex-col">
+                  <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Alertes de sécurité &amp; Politique de session</h2>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Paramètres recommandés pour les comptes à privilèges élevés.</p>
+                </div>
+              </div>
+              <button type="button" data-jump-tab="panel-preferences" class="font-body text-label-md text-light-primary hover:underline">
+                Toutes les préférences →
+              </button>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant/50 bg-light-surface-container-low/40">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Alertes de connexion</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Notification lors d&#39;un nouvel appareil ou IP.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" aria-label="Alertes de connexion" class="iam-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-light-primary-container p-0.5 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <span class="iam-switch-thumb pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-light-on-primary shadow-sm transition-transform duration-state-change"></span>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant/50 bg-light-surface-container-low/40">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Verrouillage auto (30 min)</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Ré-authentification requise après inactivité.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" aria-label="Verrouillage auto (30 min)" class="iam-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-light-primary-container p-0.5 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <span class="iam-switch-thumb pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-light-on-primary shadow-sm transition-transform duration-state-change"></span>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant/50 bg-light-surface-container-low/40">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Expiration jetons API</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Rappel email 7 jours avant expiration.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" aria-label="Expiration jetons API" class="iam-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-light-primary-container p-0.5 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <span class="iam-switch-thumb pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-light-on-primary shadow-sm transition-transform duration-state-change"></span>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant/50 bg-light-surface-container-low/40">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Visibilité annuaire</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Affiche votre rôle aux membres Aurora.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-label="Visibilité annuaire" class="iam-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-light-surface-container-highest p-0.5 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <span class="iam-switch-thumb pointer-events-none inline-block h-5 w-5 translate-x-0 rounded-full bg-light-surface-container-lowest shadow-sm transition-transform duration-state-change"></span>
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB PANEL 2: SÉCURITÉ & MFA                               -->
+        <!-- ========================================================= -->
+        <section role="tabpanel" id="panel-security" aria-labelledby="tab-security" tabindex="0" hidden class="iam-panel flex flex-col gap-gutter-lg">
+          <!-- Mot de passe Card with Live Strength Validation -->
+          <article data-component-id="card-password" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col gap-gutter-lg">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <div class="w-10 h-10 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">password</span>
+                </div>
+                <div class="flex flex-col">
+                  <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Mot de passe</h2>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Modifiez votre mot de passe. Vos autres sessions seront déconnectées.</p>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-1 rounded-full bg-light-surface-container text-light-on-surface-variant text-label-sm font-body tabular-nums">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">history</span>
+                Modifié il y a 42 jours
+              </span>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+              <label class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Mot de passe actuel</span>
+                <div class="relative flex items-center">
+                  <input id="current-password-input" type="password" value="••••••••••••••••" autocomplete="current-password" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 pl-gutter-md pr-10 py-2.5 text-body-md text-light-on-surface focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20">
+                  <button type="button" aria-label="Afficher le mot de passe" class="toggle-password absolute right-2.5 text-light-on-surface-variant hover:text-light-on-surface">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                  </button>
+                </div>
+              </label>
+
+              <label class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Nouveau mot de passe</span>
+                <div class="relative flex items-center">
+                  <input id="new-password-input" type="password" placeholder="Minimum 12 caractères" autocomplete="new-password" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 pl-gutter-md pr-10 py-2.5 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20">
+                  <button type="button" aria-label="Afficher le nouveau mot de passe" class="toggle-password absolute right-2.5 text-light-on-surface-variant hover:text-light-on-surface">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                  </button>
+                </div>
+              </label>
+
+              <label class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Confirmer le mot de passe</span>
+                <div class="relative flex items-center">
+                  <input id="confirm-password-input" type="password" placeholder="Répéter le mot de passe" autocomplete="new-password" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 pl-gutter-md pr-10 py-2.5 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20">
+                  <button type="button" aria-label="Afficher la confirmation" class="toggle-password absolute right-2.5 text-light-on-surface-variant hover:text-light-on-surface">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+                  </button>
+                </div>
+              </label>
+            </div>
+
+            <!-- Live Strength Bar -->
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="w-full h-1.5 rounded-full bg-light-surface-container overflow-hidden">
+                <div id="pwd-strength-bar" class="h-full w-0 rounded-full bg-light-outline-variant transition-all duration-surface-enter"></div>
+              </div>
+            </div>
+
+            <footer class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md pt-gutter-md border-t border-light-outline-variant/40">
+              <div class="flex flex-wrap items-center gap-gutter-md text-body-sm text-light-on-surface-variant">
+                <span id="pwd-rule-length" class="inline-flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
+                  12+ caractères
+                </span>
+                <span id="pwd-rule-complex" class="inline-flex items-center gap-gutter-xs">
+                  <span class="material-symbols-outlined text-[16px] text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
+                  Majuscule, chiffre &amp; symbole
+                </span>
+              </div>
+
+              <button id="update-password-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-light-primary-container text-light-on-primary hover:bg-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary transition-colors duration-state-change shadow-sm shrink-0">
+                <span data-design-text-token="label-lg" class="font-body text-label-lg">Mettre à jour</span>
+              </button>
+            </footer>
+          </article>
+
+          <!-- Bottom 2-Column Grid: MFA (5 cols) + Active Sessions (7 cols) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-stretch">
+
+            <!-- Left: MFA -->
+            <article data-component-id="card-mfa" data-component-type="card" data-component-variant="action" class="lg:col-span-5 h-full bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-lg">
+              <div class="flex flex-col gap-gutter-md">
+                <header class="flex items-start gap-gutter-md">
+                  <div class="w-10 h-10 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">verified_user</span>
+                  </div>
+                  <div class="flex flex-col gap-gutter-xs">
+                    <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Double Authentification (MFA)</h2>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+                      Protégez votre compte avec un second facteur TOTP ou WebAuthn.
+                    </p>
+                  </div>
+                </header>
+
+                <div class="rounded-md bg-light-surface-container-low border border-light-outline-variant/50 p-gutter-md flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Statut</span>
+                  <span id="mfa-status-badge" data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container">
+                    <span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm">Non configurée</span>
+                  </span>
+                </div>
+
+                <div class="flex flex-col gap-gutter-sm">
+                  <div class="flex items-center justify-between p-gutter-md rounded-md border border-light-outline-variant/50">
+                    <div class="flex items-center gap-gutter-sm min-w-0">
+                      <span class="material-symbols-outlined text-[20px] text-light-primary shrink-0" aria-hidden="true">qr_code_2</span>
+                      <div class="flex flex-col min-w-0">
+                        <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Application TOTP</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Authenticator, FreeOTP</span>
+                      </div>
+                    </div>
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-primary shrink-0">Recommandé</span>
+                  </div>
+
+                  <div class="flex items-center justify-between p-gutter-md rounded-md border border-light-outline-variant/50">
+                    <div class="flex items-center gap-gutter-sm min-w-0">
+                      <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant shrink-0" aria-hidden="true">usb</span>
+                      <div class="flex flex-col min-w-0">
+                        <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Clé matérielle FIDO2</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">YubiKey, Passkey, Touch ID</span>
+                      </div>
+                    </div>
+                    <span data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant shrink-0">Disponible</span>
+                  </div>
+                </div>
+              </div>
+
+              <footer class="pt-gutter-md border-t border-light-outline-variant/40">
+                <button id="setup-mfa-btn" data-component-id="button-mfa-setup" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-light-primary-container text-light-on-primary hover:bg-light-primary transition-colors duration-state-change shadow-sm">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_moderator</span>
+                  <span data-design-text-token="label-lg" class="font-body text-label-lg">Configurer la MFA</span>
+                </button>
+              </footer>
+            </article>
+
+            <!-- Right: Sessions Actives -->
+            <article data-component-id="card-sessions" data-component-type="card" data-component-variant="action" class="lg:col-span-7 h-full bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-lg">
+              <div class="flex flex-col gap-gutter-md">
+                <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                  <div class="flex items-start gap-gutter-md">
+                    <div class="w-10 h-10 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+                      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">devices</span>
+                    </div>
+                    <div class="flex flex-col gap-gutter-xs">
+                      <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Sessions Actives &amp; Connexions</h2>
+                      <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">
+                        Terminaux autorisés sur votre compte.
+                      </p>
+                    </div>
+                  </div>
+                  <span id="sessions-count-badge" class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface text-label-sm font-body tabular-nums">3 actives</span>
+                </header>
+
+                <div id="sessions-list" class="flex flex-col divide-y divide-light-outline-variant/40 border border-light-outline-variant/50 rounded-md overflow-hidden">
+                  <div class="p-gutter-md bg-light-surface-container-low/50 flex items-center justify-between gap-gutter-md">
+                    <div class="flex items-center gap-gutter-md min-w-0">
+                      <span class="material-symbols-outlined text-[22px] text-light-primary shrink-0" aria-hidden="true">laptop_mac</span>
+                      <div class="flex flex-col min-w-0">
+                        <div class="flex flex-wrap items-center gap-gutter-sm">
+                          <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface truncate">MacBook Pro · Chrome 131</span>
+                          <span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container text-label-sm font-body">Actuelle</span>
+                        </div>
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums truncate">Paris, FR · 192.168.1.42 · Active</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="session-row p-gutter-md flex items-center justify-between gap-gutter-md">
+                    <div class="flex items-center gap-gutter-md min-w-0">
+                      <span class="material-symbols-outlined text-[22px] text-light-on-surface-variant shrink-0" aria-hidden="true">smartphone</span>
+                      <div class="flex flex-col min-w-0">
+                        <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface truncate">iPhone 16 Pro · Safari iOS</span>
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums truncate">Lyon, FR · 82.64.118.19 · Il y a 2 h</span>
+                      </div>
+                    </div>
+                    <button type="button" class="revoke-session-btn px-gutter-md py-1.5 rounded-sm border border-light-outline-variant font-body text-label-md text-light-on-surface-variant hover:text-light-error hover:border-light-error/40 transition-colors duration-state-change shrink-0">
+                      Révoquer
+                    </button>
+                  </div>
+
+                  <div class="session-row p-gutter-md flex items-center justify-between gap-gutter-md">
+                    <div class="flex items-center gap-gutter-md min-w-0">
+                      <span class="material-symbols-outlined text-[22px] text-light-on-surface-variant shrink-0" aria-hidden="true">terminal</span>
+                      <div class="flex flex-col min-w-0">
+                        <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface truncate">Station Linux · Citadelle CLI</span>
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums truncate">Francfort, DE · 185.22.40.11 · Hier</span>
+                      </div>
+                    </div>
+                    <button type="button" class="revoke-session-btn px-gutter-md py-1.5 rounded-sm border border-light-outline-variant font-body text-label-md text-light-on-surface-variant hover:text-light-error hover:border-light-error/40 transition-colors duration-state-change shrink-0">
+                      Révoquer
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <footer class="pt-gutter-md border-t border-light-outline-variant/40">
+                <button id="revoke-all-sessions-btn" data-component-id="button-revoke-all" data-component-type="button" data-component-variant="destructive" type="button" class="w-full min-w-0 inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-error-container/35 text-light-error border border-light-error/30 hover:bg-light-error-container/65 transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">logout</span>
+                  <span data-design-text-token="label-lg" class="font-body text-label-lg truncate">Révoquer toutes les autres sessions</span>
+                </button>
+              </footer>
+            </article>
+
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB PANEL 3: PRÉFÉRENCES (Enriched & Interactive)         -->
+        <!-- ========================================================= -->
+        <section role="tabpanel" id="panel-preferences" aria-labelledby="tab-preferences" tabindex="0" hidden class="iam-panel flex flex-col gap-gutter-lg">
+          <article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col gap-gutter-lg">
+            <header class="flex items-center gap-gutter-md">
+              <div class="w-10 h-10 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">tune</span>
+              </div>
+              <div class="flex flex-col">
+                <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Préférences régionales &amp; Accessibilité</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Personnalisez l&#39;affichage des dates, la langue, l&#39;apparence et les notifications.</p>
+              </div>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Langue par défaut</span>
+                <select class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 px-gutter-md py-2.5 text-body-md text-light-on-surface focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20">
+                  <option value="fr" selected>Français (France)</option>
+                  <option value="en">English (International)</option>
+                  <option value="ar">العربية (Arabe)</option>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-gutter-xs">
+                <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Format d&#39;horodatage</span>
+                <select class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low/60 px-gutter-md py-2.5 text-body-md text-light-on-surface focus:bg-light-surface-container-lowest focus:border-light-primary-container focus:ring-2 focus:ring-light-primary-container/20">
+                  <option value="24h" selected>24 heures (JJ/MM/AAAA HH:mm)</option>
+                  <option value="iso">ISO 8601 (AAAA-MM-JJTHH:mm:ssZ)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant/50 bg-light-surface-container-low/40">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Réduire les animations</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Limite les transitions visuelles de l&#39;interface.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-label="Réduire les animations" class="iam-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-light-surface-container-highest p-0.5 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <span class="iam-switch-thumb pointer-events-none inline-block h-5 w-5 translate-x-0 rounded-full bg-light-surface-container-lowest shadow-sm transition-transform duration-state-change"></span>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant/50 bg-light-surface-container-low/40">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface">Synthèse hebdomadaire</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Recevoir le rapport de sécurité par email.</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" aria-label="Synthèse hebdomadaire" class="iam-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-light-primary-container p-0.5 transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                  <span class="iam-switch-thumb pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-light-on-primary shadow-sm transition-transform duration-state-change"></span>
+                </button>
+              </div>
+            </div>
+
+            <footer class="flex justify-end pt-gutter-md border-t border-light-outline-variant/40">
+              <button id="save-prefs-btn" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-light-primary-container text-light-on-primary hover:bg-light-primary transition-colors duration-state-change shadow-sm">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">save</span>
+                <span data-design-text-token="label-lg" class="font-body text-label-lg">Enregistrer les préférences</span>
+              </button>
+            </footer>
+          </article>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB PANEL 4: AUDIT & CLÉS API (Audit + API Keys!)         -->
+        <!-- ========================================================= -->
+        <section role="tabpanel" id="panel-audit" aria-labelledby="tab-audit" tabindex="0" hidden class="iam-panel flex flex-col gap-gutter-lg">
+          <!-- Audit Log -->
+          <article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <div class="w-10 h-10 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
+                </div>
+                <div class="flex flex-col">
+                  <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Journal d&#39;activité de sécurité</h2>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Événements d&#39;authentification et opérations sensibles des 30 derniers jours.</p>
+                </div>
+              </div>
+              <button id="export-csv-btn" data-component-id="button-export-csv" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-surface-container text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-high transition-colors duration-state-change whitespace-nowrap">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                <span data-design-text-token="label-lg" class="font-body text-label-lg">Exporter (CSV)</span>
+              </button>
+            </header>
+
+            <div class="overflow-x-auto border border-light-outline-variant/50 rounded-md">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-container-low border-b border-light-outline-variant/50">
+                  <tr>
+                    <th class="px-gutter-md py-gutter-sm font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Horodatage</th>
+                    <th class="px-gutter-md py-gutter-sm font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Événement</th>
+                    <th class="px-gutter-md py-gutter-sm font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Adresse IP</th>
+                    <th class="px-gutter-md py-gutter-sm font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant">Statut</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-variant/40 text-body-sm">
+                  <tr>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">01/12/2026 14:22</td>
+                    <td class="px-gutter-md py-gutter-sm text-light-on-surface font-medium">Connexion SSO réussie (Aurora)</td>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant tabular-nums">192.168.1.42</td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container text-label-sm font-body">Succès</span></td>
+                  </tr>
+                  <tr>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">29/11/2026 09:15</td>
+                    <td class="px-gutter-md py-gutter-sm text-light-on-surface font-medium">Génération jeton CLI Citadelle</td>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant tabular-nums">185.22.40.11</td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container text-label-sm font-body">Succès</span></td>
+                  </tr>
+                  <tr>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">17/11/2026 16:40</td>
+                    <td class="px-gutter-md py-gutter-sm text-light-on-surface font-medium">Export d&#39;archive RGPD (.json)</td>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant tabular-nums">192.168.1.42</td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container text-label-sm font-body">Validé</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- API Keys Card -->
+          <article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-center gap-gutter-md">
+                <div class="w-10 h-10 rounded-md bg-light-surface-variant text-light-primary-container flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[20px]" aria-hidden="true">key</span>
+                </div>
+                <div class="flex flex-col">
+                  <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Clés API personnelles</h2>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Jetons d&#39;accès programmatiques pour vos intégrations CI/CD et CLI.</p>
+                </div>
+              </div>
+              <button id="create-api-key-btn" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-light-primary-container text-light-on-primary hover:bg-light-primary transition-colors duration-state-change shadow-sm whitespace-nowrap">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                <span data-design-text-token="label-lg" class="font-body text-label-lg">Nouvelle clé API</span>
+              </button>
+            </header>
+
+            <div class="flex flex-col divide-y divide-light-outline-variant/40 border border-light-outline-variant/50 rounded-md overflow-hidden">
+              <div class="p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+                <div class="flex flex-col gap-gutter-xs min-w-0">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Citadelle CLI · Production</span>
+                    <code class="px-gutter-sm py-0.5 rounded-sm bg-light-surface-container font-mono text-mono-sm text-light-primary">ctd_live_••••94a2</code>
+                  </div>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Créée le 29 nov. 2026 · Expire dans 88 jours</span>
+                </div>
+                <button type="button" class="revoke-key-btn px-gutter-md py-1.5 rounded-sm border border-light-outline-variant font-body text-label-md text-light-on-surface-variant hover:text-light-error hover:border-light-error/40 transition-colors duration-state-change shrink-0">
+                  Révoquer
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- 4. Right UserMenu Sidebar (On-demand Slide-over Drawer — Facebook-inspired Card Architecture) -->
+    <aside id="user-menu-sidebar" aria-label="Menu utilisateur" class="fixed inset-y-0 right-0 w-80 max-w-full bg-light-surface-container-low border-l border-light-outline-variant/60 hidden flex-col justify-between p-gutter-md gap-gutter-md z-40 shadow-xl overflow-y-auto">
+      <div class="flex flex-col gap-gutter-md">
+        <!-- Sidebar Header -->
+        <div class="flex items-center justify-between px-gutter-xs">
+          <span data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Compte &amp; Profil</span>
+          <button id="close-user-menu-btn" type="button" aria-label="Fermer le menu utilisateur" class="w-8 h-8 rounded-full bg-light-surface-container-lowest border border-light-outline-variant/60 text-light-on-surface-variant hover:bg-light-surface-container flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <!-- Card 1: Profile + Account Switcher Dropdown -->
+        <article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-md shadow-sm flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <div class="relative w-11 h-11 rounded-full bg-light-surface-variant text-light-primary font-headline text-title-md flex items-center justify-center border border-light-outline-variant/50 shrink-0">
+                <span id="drawer-user-initials">CL</span>
+                <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-success ring-2 ring-light-surface-container-lowest" aria-hidden="true"></span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span id="drawer-user-name" data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface truncate">Camille Laurent</span>
+                <span id="drawer-user-email" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">superadmin@ijideals.com</span>
+              </div>
+            </div>
+
+            <button id="account-switch-btn" type="button" aria-expanded="true" aria-controls="account-switch-dropdown" aria-label="Changer de compte" class="w-9 h-9 rounded-full bg-light-surface-container hover:bg-light-surface-container-high text-light-on-surface flex items-center justify-center shrink-0 transition-colors duration-state-change">
+              <span id="account-switch-chevron" class="material-symbols-outlined text-[20px]" aria-hidden="true">expand_less</span>
+            </button>
+          </div>
+
+          <div id="account-switch-dropdown" class="flex flex-col gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant/50">
+            <span data-design-text-token="label-sm" class="font-body text-label-sm uppercase tracking-wider text-light-on-surface-variant px-gutter-xs">Changer de compte</span>
+
+            <button type="button" data-account-name="Camille Laurent" data-account-initials="CL" data-account-role="Superadmin" data-account-email="superadmin@ijideals.com" class="account-switch-item w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-md bg-light-surface-variant/70 text-left transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <span class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary text-label-sm font-body flex items-center justify-center shrink-0">CL</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Camille Laurent</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Aurora · Admin</span>
+                </div>
+              </div>
+              <span class="account-check material-symbols-outlined text-[18px] text-light-primary shrink-0" aria-hidden="true">check_circle</span>
+            </button>
+
+            <button type="button" data-account-name="Camille (Audit)" data-account-initials="CA" data-account-role="Auditeur" data-account-email="audit@ijideals.com" class="account-switch-item w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-md hover:bg-light-surface-container-low text-left transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <span class="w-8 h-8 rounded-full bg-light-surface-container-high text-light-on-surface text-label-sm font-body flex items-center justify-center shrink-0">CA</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Camille (Audit)</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Aurora · Auditeur</span>
+                </div>
+              </div>
+              <span class="account-check hidden material-symbols-outlined text-[18px] text-light-primary shrink-0" aria-hidden="true">check_circle</span>
+            </button>
+
+            <button type="button" data-account-name="Staging Dev" data-account-initials="SD" data-account-role="Développeur" data-account-email="dev@ijideals.com" class="account-switch-item w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-md hover:bg-light-surface-container-low text-left transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-sm min-w-0">
+                <span class="w-8 h-8 rounded-full bg-warning-container text-on-warning-container text-label-sm font-body flex items-center justify-center shrink-0">SD</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Staging Dev</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Sandbox · Développeur</span>
+                </div>
+              </div>
+              <span class="account-check hidden material-symbols-outlined text-[18px] text-light-primary shrink-0" aria-hidden="true">check_circle</span>
+            </button>
+          </div>
+        </article>
+
+        <!-- Card 2: Quick Settings & Security -->
+        <article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-sm shadow-sm flex flex-col gap-gutter-xs">
+          <button type="button" data-jump-tab="panel-preferences" class="w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-md hover:bg-light-surface-container-low transition-colors duration-state-change text-left">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+              </span>
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Paramètres &amp; confidentialité</span>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-jump-tab="panel-security" class="w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-md hover:bg-light-surface-container-low transition-colors duration-state-change text-left">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified_user</span>
+              </span>
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Sécurité &amp; MFA</span>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-jump-tab="panel-audit" class="w-full flex items-center justify-between gap-gutter-sm p-gutter-sm rounded-md hover:bg-light-surface-container-low transition-colors duration-state-change text-left">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="w-9 h-9 rounded-full bg-light-surface-container text-light-on-surface flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">history</span>
+              </span>
+              <span data-design-text-token="label-md" class="font-body text-label-md text-light-on-surface truncate">Journal &amp; Clés API</span>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+        </article>
+      </div>
+
+      <!-- Bottom Card: Logout -->
+      <article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/60 p-gutter-sm shadow-sm">
+        <button id="drawer-logout-btn" type="button" class="w-full flex items-center gap-gutter-sm p-gutter-sm rounded-md hover:bg-light-error-container/35 text-light-error transition-colors duration-state-change text-left">
+          <span class="w-9 h-9 rounded-full bg-light-error-container/40 text-light-error flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">logout</span>
+          </span>
+          <span data-design-text-token="label-md" class="font-body text-label-md">Se déconnecter</span>
+        </button>
+      </article>
+    </aside>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar (md:hidden) — Seamless SVG Cubic-Bezier Liquid Notch -->
+  <nav id="mobile-bottom-nav" aria-label="Navigation mobile" class="mobile-nav-bar md:hidden fixed bottom-0 inset-x-0 z-30">
+    <svg id="mobile-nav-svg" class="mobile-nav-svg" aria-hidden="true">
+      <path id="mobile-nav-fill" fill="var(--nav-bg)"></path>
+      <path id="mobile-nav-stroke" fill="none" stroke="var(--nav-border)" stroke-width="1"></path>
+    </svg>
+    <div id="mobile-nav-pill" class="mobile-nav-pill" aria-hidden="true">
+      <span id="mobile-pill-icon" class="material-symbols-outlined text-[24px]" style="font-variation-settings: 'FILL' 1;">person</span>
+    </div>
+
+    <!-- 5 Navigation Targets -->
+    <div class="relative z-20 grid grid-cols-5 h-full items-end pb-2">
+      <button type="button" data-mobile-index="0" data-mobile-icon="home" data-mobile-action="home" aria-label="Accueil" class="mobile-nav-item flex flex-col items-center justify-end gap-1 h-full text-light-on-surface-variant transition-colors duration-state-change">
+        <span class="mobile-nav-icon material-symbols-outlined text-[22px] transition-opacity duration-state-change" aria-hidden="true">home</span>
+        <span class="mobile-nav-label text-[11px] font-body font-medium leading-none">Accueil</span>
+      </button>
+
+      <button type="button" data-mobile-index="1" data-mobile-icon="search" data-mobile-action="search" aria-label="Recherche" class="mobile-nav-item flex flex-col items-center justify-end gap-1 h-full text-light-on-surface-variant transition-colors duration-state-change">
+        <span class="mobile-nav-icon material-symbols-outlined text-[22px] transition-opacity duration-state-change" aria-hidden="true">search</span>
+        <span class="mobile-nav-label text-[11px] font-body font-medium leading-none">Recherche</span>
+      </button>
+
+      <button type="button" data-mobile-index="2" data-mobile-icon="add" data-mobile-action="create" aria-label="Action rapide" class="mobile-nav-item flex flex-col items-center justify-end gap-1 h-full text-light-on-surface-variant transition-colors duration-state-change">
+        <span class="mobile-nav-icon material-symbols-outlined text-[24px] transition-opacity duration-state-change" aria-hidden="true">add</span>
+        <span class="mobile-nav-label text-[11px] font-body font-medium leading-none">Créer</span>
+      </button>
+
+      <button type="button" data-mobile-index="3" data-mobile-icon="history" data-mobile-action="activity" aria-label="Activités" class="mobile-nav-item flex flex-col items-center justify-end gap-1 h-full text-light-on-surface-variant transition-colors duration-state-change">
+        <span class="mobile-nav-icon material-symbols-outlined text-[22px] transition-opacity duration-state-change" aria-hidden="true">history</span>
+        <span class="mobile-nav-label text-[11px] font-body font-medium leading-none">Activités</span>
+      </button>
+
+      <button type="button" data-mobile-index="4" data-mobile-icon="person" data-mobile-action="account" aria-label="Mon Compte" aria-current="page" class="mobile-nav-item flex flex-col items-center justify-end gap-1 h-full text-light-primary transition-colors duration-state-change">
+        <span class="mobile-nav-icon material-symbols-outlined text-[22px] opacity-0 transition-opacity duration-state-change" aria-hidden="true">person</span>
+        <span class="mobile-nav-label text-[11px] font-body font-semibold leading-none text-light-primary">Compte</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Shared Drawer & Modal Backdrop -->
+  <div id="drawer-backdrop" class="fixed inset-0 bg-light-scrim/35 z-30 hidden" aria-hidden="true"></div>
+
+  <!-- Accessible Confirmation / MFA Modal -->
+  <div id="action-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden class="fixed inset-0 z-50 flex items-center justify-center p-gutter-md">
+    <div class="w-full max-w-md bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/70 shadow-xl p-gutter-lg flex flex-col gap-gutter-md">
+      <header class="flex items-start justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span id="modal-icon" class="material-symbols-outlined text-[22px] text-light-primary" aria-hidden="true">verified_user</span>
+          <h3 id="modal-title" data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Action</h3>
+        </div>
+        <button id="modal-close-btn" type="button" aria-label="Fermer" class="w-8 h-8 rounded-full hover:bg-light-surface-container flex items-center justify-center text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+        </button>
+      </header>
+      <p id="modal-body" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant"></p>
+      <div id="modal-extra" class="hidden flex-col gap-gutter-sm"></div>
+      <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant/40">
+        <button id="modal-cancel-btn" type="button" class="px-gutter-md py-2 rounded bg-light-surface-container text-light-on-surface text-label-md font-body hover:bg-light-surface-container-high">Annuler</button>
+        <button id="modal-confirm-btn" type="button" class="px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary text-label-md font-body hover:bg-light-primary">Confirmer</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Accessible Live Toast Container -->
+  <div id="toast-container" aria-live="polite" aria-atomic="true" class="fixed bottom-24 md:bottom-4 right-4 z-50 flex flex-col gap-gutter-sm pointer-events-none"></div>
+
+  <script>
+    (function () {
+      const toastContainer = document.getElementById('toast-container');
+      function showToast(message, iconName) {
+        if (!toastContainer) return;
+        const toast = document.createElement('div');
+        toast.className = 'pointer-events-auto flex items-center gap-gutter-sm px-gutter-md py-2.5 rounded-md bg-light-inverse-surface text-light-inverse-on-surface shadow-lg text-body-sm font-body transition-opacity duration-surface-enter';
+        toast.innerHTML = `<span class="material-symbols-outlined text-[18px] text-light-inverse-primary" aria-hidden="true">${iconName || 'check_circle'}</span><span>${message}</span>`;
+        toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.classList.add('opacity-0');
+          setTimeout(() => toast.remove(), 200);
+        }, 2500);
+      }
+
+      const tabs = Array.from(document.querySelectorAll('.iam-tab'));
+      const panels = Array.from(document.querySelectorAll('.iam-panel'));
+      const secondarySidebar = document.getElementById('secondary-sidebar');
+      const userMenuSidebar = document.getElementById('user-menu-sidebar');
+      const backdrop = document.getElementById('drawer-backdrop');
+      const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
+      const collapseSidebarBtn = document.getElementById('collapse-sidebar-btn');
+      const userMenuTrigger = document.getElementById('user-menu-trigger');
+      const closeUserMenuBtn = document.getElementById('close-user-menu-btn');
+      const navbarActiveSection = document.getElementById('navbar-active-section');
+
+      const tabLabels = {
+        'panel-account': 'Mon Compte',
+        'panel-security': 'Sécurité & MFA',
+        'panel-preferences': 'Préférences',
+        'panel-audit': 'Audit & Clés API'
+      };
+
+      function isLgUp() {
+        return window.innerWidth >= 1024;
+      }
+
+      function closeAllDrawers() {
+        if (!isLgUp() && secondarySidebar) {
+          secondarySidebar.classList.add('hidden');
+          secondarySidebar.classList.remove('fixed', 'inset-y-0', 'left-0', 'flex', 'shadow-xl', 'z-40');
+        }
+        if (userMenuSidebar) {
+          userMenuSidebar.classList.add('hidden');
+          userMenuSidebar.classList.remove('flex');
+        }
+        if (backdrop) backdrop.classList.add('hidden');
+        if (userMenuTrigger) userMenuTrigger.setAttribute('aria-expanded', 'false');
+      }
+
+      function activateTab(targetId) {
+        tabs.forEach((tab) => {
+          const isMatch = tab.getAttribute('data-tab-target') === targetId;
+          const indicator = tab.querySelector('.tab-indicator');
+          tab.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+          tab.setAttribute('tabindex', isMatch ? '0' : '-1');
+          tab.classList.toggle('bg-light-surface-variant/80', isMatch);
+          tab.classList.toggle('text-light-primary', isMatch);
+          tab.classList.toggle('text-light-on-surface-variant', !isMatch);
+          if (indicator) indicator.classList.toggle('hidden', !isMatch);
+        });
+        panels.forEach((panel) => {
+          if (panel.id === targetId) panel.removeAttribute('hidden');
+          else panel.setAttribute('hidden', '');
+        });
+        if (navbarActiveSection && tabLabels[targetId]) {
+          navbarActiveSection.textContent = tabLabels[targetId];
+        }
+        closeAllDrawers();
+      }
+
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => activateTab(tab.getAttribute('data-tab-target')));
+        tab.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            const next = tabs[(idx + 1) % tabs.length];
+            next.focus();
+            activateTab(next.getAttribute('data-tab-target'));
+          } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+            prev.focus();
+            activateTab(prev.getAttribute('data-tab-target'));
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-jump-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => activateTab(btn.getAttribute('data-jump-tab')));
+      });
+
+      // Left Secondary Sidebar Toggle
+      if (toggleSidebarBtn && secondarySidebar) {
+        toggleSidebarBtn.addEventListener('click', () => {
+          if (isLgUp()) {
+            const isHidden = secondarySidebar.classList.contains('hidden');
+            secondarySidebar.classList.toggle('hidden', !isHidden);
+            secondarySidebar.classList.toggle('lg:flex', isHidden);
+          } else {
+            const isOpen = !secondarySidebar.classList.contains('hidden');
+            closeAllDrawers();
+            if (!isOpen) {
+              secondarySidebar.classList.remove('hidden');
+              secondarySidebar.classList.add('fixed', 'inset-y-0', 'left-0', 'flex', 'shadow-xl', 'z-40');
+              if (backdrop) backdrop.classList.remove('hidden');
+            }
+          }
+        });
+      }
+      if (collapseSidebarBtn && secondarySidebar) {
+        collapseSidebarBtn.addEventListener('click', () => {
+          if (isLgUp()) {
+            secondarySidebar.classList.add('hidden');
+            secondarySidebar.classList.remove('lg:flex');
+          } else {
+            closeAllDrawers();
+          }
+        });
+      }
+
+      // Right UserMenu Drawer Toggle
+      function openUserMenu() {
+        closeAllDrawers();
+        if (userMenuSidebar) {
+          userMenuSidebar.classList.remove('hidden');
+          userMenuSidebar.classList.add('flex');
+        }
+        if (backdrop) backdrop.classList.remove('hidden');
+        if (userMenuTrigger) userMenuTrigger.setAttribute('aria-expanded', 'true');
+      }
+
+      if (userMenuTrigger) {
+        userMenuTrigger.addEventListener('click', () => {
+          const isOpen = userMenuSidebar && !userMenuSidebar.classList.contains('hidden');
+          if (isOpen) closeAllDrawers();
+          else openUserMenu();
+        });
+      }
+      document.querySelectorAll('[data-open-usermenu]').forEach((el) => el.addEventListener('click', openUserMenu));
+      if (closeUserMenuBtn) closeUserMenuBtn.addEventListener('click', closeAllDrawers);
+      if (backdrop) backdrop.addEventListener('click', closeAllDrawers);
+
+      // Modal Helper
+      const modal = document.getElementById('action-modal');
+      const modalTitle = document.getElementById('modal-title');
+      const modalBody = document.getElementById('modal-body');
+      const modalIcon = document.getElementById('modal-icon');
+      const modalExtra = document.getElementById('modal-extra');
+      const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+      let modalConfirmHandler = null;
+
+      function openModal({ title, body, icon, confirmLabel, destructive, extraHtml, onConfirm }) {
+        if (!modal) return;
+        modalTitle.textContent = title;
+        modalBody.textContent = body;
+        modalIcon.textContent = icon || 'info';
+        modalIcon.className = `material-symbols-outlined text-[22px] ${destructive ? 'text-light-error' : 'text-light-primary'}`;
+        modalConfirmBtn.textContent = confirmLabel || 'Confirmer';
+        modalConfirmBtn.className = destructive
+          ? 'px-gutter-md py-2 rounded bg-light-error text-light-on-error text-label-md font-body hover:opacity-90'
+          : 'px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary text-label-md font-body hover:bg-light-primary';
+        if (extraHtml) {
+          modalExtra.innerHTML = extraHtml;
+          modalExtra.classList.remove('hidden');
+          modalExtra.classList.add('flex');
+        } else {
+          modalExtra.innerHTML = '';
+          modalExtra.classList.add('hidden');
+        }
+        modalConfirmHandler = onConfirm || null;
+        modal.removeAttribute('hidden');
+        if (backdrop) backdrop.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        if (modal) modal.setAttribute('hidden', '');
+        if (backdrop && (!userMenuSidebar || userMenuSidebar.classList.contains('hidden'))) {
+          backdrop.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('modal-close-btn')?.addEventListener('click', closeModal);
+      document.getElementById('modal-cancel-btn')?.addEventListener('click', closeModal);
+      modalConfirmBtn?.addEventListener('click', () => {
+        if (modalConfirmHandler) modalConfirmHandler();
+        closeModal();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeModal();
+          closeAllDrawers();
+          document.getElementById('tenant-dropdown')?.setAttribute('hidden', '');
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          const searchEl = document.getElementById('sidebar-search-input');
+          if (searchEl) {
+            if (!isLgUp() && secondarySidebar?.classList.contains('hidden')) toggleSidebarBtn?.click();
+            searchEl.focus();
+          }
+        }
+      });
+
+      // Command Search Button
+      document.querySelectorAll('[data-open-command]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const searchEl = document.getElementById('sidebar-search-input');
+          if (!isLgUp() && secondarySidebar?.classList.contains('hidden')) toggleSidebarBtn?.click();
+          searchEl?.focus();
+          showToast('Tapez pour filtrer les sections Citadelle', 'search');
+        });
+      });
+
+      // Live Sidebar Section Search
+      const sidebarSearch = document.getElementById('sidebar-search-input');
+      const sidebarCount = document.getElementById('sidebar-tab-count');
+      sidebarSearch?.addEventListener('input', () => {
+        const q = sidebarSearch.value.trim().toLowerCase();
+        let visible = 0;
+        tabs.forEach((tab) => {
+          const match = tab.textContent.toLowerCase().includes(q);
+          tab.classList.toggle('hidden', !match);
+          if (match) visible += 1;
+        });
+        if (sidebarCount) sidebarCount.textContent = String(visible);
+      });
+
+      // Account Switcher
+      const switchBtn = document.getElementById('account-switch-btn');
+      const switchDropdown = document.getElementById('account-switch-dropdown');
+      const switchChevron = document.getElementById('account-switch-chevron');
+      switchBtn?.addEventListener('click', () => {
+        const isExpanded = switchBtn.getAttribute('aria-expanded') === 'true';
+        switchBtn.setAttribute('aria-expanded', isExpanded ? 'false' : 'true');
+        switchDropdown?.classList.toggle('hidden', isExpanded);
+        if (switchChevron) switchChevron.textContent = isExpanded ? 'expand_more' : 'expand_less';
+      });
+
+      const accountItems = Array.from(document.querySelectorAll('.account-switch-item'));
+      accountItems.forEach((item) => {
+        item.addEventListener('click', () => {
+          const name = item.getAttribute('data-account-name') || 'Compte';
+          const initials = item.getAttribute('data-account-initials') || 'CL';
+          const role = item.getAttribute('data-account-role') || 'Admin';
+          const email = item.getAttribute('data-account-email') || '';
+
+          accountItems.forEach((el) => {
+            const isActive = el === item;
+            el.classList.toggle('bg-light-surface-variant/70', isActive);
+            el.querySelector('.account-check')?.classList.toggle('hidden', !isActive);
+          });
+
+          ['nav-user-name', 'drawer-user-name', 'profile-card-name'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = name;
+          });
+          ['nav-user-initials', 'drawer-user-initials', 'profile-avatar-initials'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = initials;
+          });
+          ['nav-user-role', 'profile-card-role'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = role;
+          });
+          const drawerEmail = document.getElementById('drawer-user-email');
+          if (drawerEmail && email) drawerEmail.textContent = email;
+
+          showToast(`Compte actif : ${name}`, 'swap_horiz');
+        });
+      });
+
+      // Tenant Dropdown
+      const tenantBtn = document.getElementById('tenant-btn');
+      const tenantDropdown = document.getElementById('tenant-dropdown');
+      tenantBtn?.addEventListener('click', () => {
+        const isHidden = tenantDropdown?.hasAttribute('hidden');
+        if (isHidden) tenantDropdown.removeAttribute('hidden');
+        else tenantDropdown.setAttribute('hidden', '');
+      });
+      document.querySelectorAll('.tenant-option').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          const t = opt.getAttribute('data-tenant');
+          document.getElementById('active-tenant-label').textContent = t;
+          document.getElementById('profile-card-tenant').textContent = t;
+          tenantDropdown?.setAttribute('hidden', '');
+          showToast(`Locataire actif : ${t}`, 'public');
+        });
+      });
+
+      // Toggle Switches
+      document.querySelectorAll('.iam-switch').forEach((sw) => {
+        sw.addEventListener('click', () => {
+          const next = sw.getAttribute('aria-checked') !== 'true';
+          sw.setAttribute('aria-checked', next ? 'true' : 'false');
+          sw.classList.toggle('bg-light-primary-container', next);
+          sw.classList.toggle('bg-light-surface-container-highest', !next);
+          const thumb = sw.querySelector('.iam-switch-thumb');
+          if (thumb) {
+            thumb.classList.toggle('translate-x-5', next);
+            thumb.classList.toggle('translate-x-0', !next);
+            thumb.classList.toggle('bg-light-on-primary', next);
+            thumb.classList.toggle('bg-light-surface-container-lowest', !next);
+          }
+          showToast(`${sw.getAttribute('aria-label')} ${next ? 'activé' : 'désactivé'}`, 'tune');
+        });
+      });
+
+      // Live Password Strength
+      const newPwdInput = document.getElementById('new-password-input');
+      const confirmPwdInput = document.getElementById('confirm-password-input');
+      const strengthBar = document.getElementById('pwd-strength-bar');
+      const ruleLen = document.getElementById('pwd-rule-length');
+      const ruleComplex = document.getElementById('pwd-rule-complex');
+
+      newPwdInput?.addEventListener('input', () => {
+        const v = newPwdInput.value;
+        const hasLen = v.length >= 12;
+        const hasComplex = /[A-Z]/.test(v) && /[0-9]/.test(v) && /[^A-Za-z0-9]/.test(v);
+
+        if (ruleLen) {
+          const icon = ruleLen.querySelector('.material-symbols-outlined');
+          icon.textContent = hasLen ? 'check_circle' : 'radio_button_unchecked';
+          icon.className = `material-symbols-outlined text-[16px] ${hasLen ? 'text-success' : 'text-light-on-surface-variant'}`;
+        }
+        if (ruleComplex) {
+          const icon = ruleComplex.querySelector('.material-symbols-outlined');
+          icon.textContent = hasComplex ? 'check_circle' : 'radio_button_unchecked';
+          icon.className = `material-symbols-outlined text-[16px] ${hasComplex ? 'text-success' : 'text-light-on-surface-variant'}`;
+        }
+        if (strengthBar) {
+          const score = (v.length > 0 ? 1 : 0) + (hasLen ? 1 : 0) + (hasComplex ? 1 : 0);
+          strengthBar.className = `h-full rounded-full transition-all duration-surface-enter ${
+            score === 0 ? 'w-0' : score === 1 ? 'w-1/3 bg-light-error' : score === 2 ? 'w-2/3 bg-warning' : 'w-full bg-success'
+          }`;
+        }
+      });
+
+      document.getElementById('update-password-btn')?.addEventListener('click', () => {
+        const v = newPwdInput?.value || '';
+        const c = confirmPwdInput?.value || '';
+        if (v.length < 12) {
+          showToast('Le mot de passe doit contenir au moins 12 caractères', 'error');
+          newPwdInput?.focus();
+          return;
+        }
+        if (v !== c) {
+          showToast('Les mots de passe ne correspondent pas', 'error');
+          confirmPwdInput?.focus();
+          return;
+        }
+        newPwdInput.value = '';
+        confirmPwdInput.value = '';
+        showToast('Mot de passe mis à jour avec succès', 'lock_reset');
+      });
+
+      // MFA Setup Modal
+      document.getElementById('setup-mfa-btn')?.addEventListener('click', () => {
+        openModal({
+          title: 'Activer la double authentification',
+          body: 'Saisissez le code à 6 chiffres généré par votre application TOTP pour finaliser la protection.',
+          icon: 'add_moderator',
+          confirmLabel: 'Activer MFA',
+          extraHtml: '<input id="mfa-code-input" type="text" maxlength="6" inputmode="numeric" placeholder="000 000" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low px-gutter-md py-2.5 font-mono text-title-md text-center tracking-widest text-light-on-surface">',
+          onConfirm: () => {
+            const badge = document.getElementById('mfa-status-badge');
+            if (badge) {
+              badge.className = 'inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container';
+              badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-success"></span><span class="font-body text-label-sm">Activée</span>';
+            }
+            document.getElementById('sidebar-mfa-badge')?.classList.add('hidden');
+            const stripAction = document.getElementById('strip-mfa-action');
+            if (stripAction) {
+              stripAction.textContent = 'Activée · TOTP';
+              stripAction.className = 'text-left font-body text-title-md text-success truncate';
+            }
+            document.getElementById('sidebar-score-value').textContent = '100 %';
+            document.getElementById('sidebar-score-bar').className = 'h-full w-full rounded-full bg-success transition-all duration-surface-enter';
+            document.getElementById('sidebar-score-hint').textContent = 'Protection optimale activée.';
+            showToast('Double authentification activée', 'verified_user');
+          }
+        });
+      });
+
+      // Session Revocation
+      function updateSessionCount() {
+        const remaining = 1 + document.querySelectorAll('.session-row').length;
+        const badge = document.getElementById('sessions-count-badge');
+        const strip = document.getElementById('strip-session-count');
+        if (badge) badge.textContent = `${remaining} active${remaining > 1 ? 's' : ''}`;
+        if (strip) strip.textContent = String(remaining);
+      }
+      document.querySelectorAll('.revoke-session-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          btn.closest('.session-row')?.remove();
+          updateSessionCount();
+          showToast('Session révoquée', 'logout');
+        });
+      });
+      document.getElementById('revoke-all-sessions-btn')?.addEventListener('click', () => {
+        openModal({
+          title: 'Révoquer les autres sessions',
+          body: 'Tous les appareils hormis votre session actuelle seront immédiatement déconnectés.',
+          icon: 'logout',
+          confirmLabel: 'Tout révoquer',
+          destructive: true,
+          onConfirm: () => {
+            document.querySelectorAll('.session-row').forEach((row) => row.remove());
+            updateSessionCount();
+            showToast('Toutes les autres sessions ont été révoquées', 'verified_user');
+          }
+        });
+      });
+
+      // RGPD Anonymize Modal
+      document.getElementById('anonymize-btn')?.addEventListener('click', () => {
+        openModal({
+          title: 'Anonymiser votre compte ?',
+          body: 'Cette action est irréversible : vos données personnelles seront effacées conformément au RGPD et vous serez déconnecté.',
+          icon: 'delete_forever',
+          confirmLabel: 'Anonymiser définitivement',
+          destructive: true,
+          onConfirm: () => showToast('Demande d\'anonymisation enregistrée', 'shield')
+        });
+      });
+
+      // Copy UUID, Save, Exports, API Key
+      document.getElementById('copy-uuid-btn')?.addEventListener('click', () => {
+        const uuid = document.getElementById('user-uuid')?.textContent.trim();
+        if (uuid && navigator.clipboard) navigator.clipboard.writeText(uuid).catch(() => {});
+        showToast('Identifiant UUID copié', 'content_copy');
+      });
+      document.getElementById('save-profile-btn')?.addEventListener('click', () => showToast('Profil enregistré avec succès', 'check_circle'));
+      document.getElementById('save-prefs-btn')?.addEventListener('click', () => showToast('Préférences enregistrées', 'check_circle'));
+      document.getElementById('export-json-btn')?.addEventListener('click', () => showToast('Export RGPD (.json) prêt', 'download'));
+      document.getElementById('export-csv-btn')?.addEventListener('click', () => showToast('Journaux exportés (.csv)', 'download'));
+      document.getElementById('create-api-key-btn')?.addEventListener('click', () => showToast('Nouvelle clé API générée', 'key'));
+      document.getElementById('drawer-logout-btn')?.addEventListener('click', () => showToast('Déconnexion en cours...', 'logout'));
+
+      // Password Visibility Toggle
+      document.querySelectorAll('.toggle-password').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const input = btn.parentElement.querySelector('input');
+          const icon = btn.querySelector('.material-symbols-outlined');
+          if (!input || !icon) return;
+          const isPwd = input.type === 'password';
+          input.type = isPwd ? 'text' : 'password';
+          icon.textContent = isPwd ? 'visibility_off' : 'visibility';
+        });
+      });
+
+      // Navbar Language & Theme Switchers
+      const langBtns = Array.from(document.querySelectorAll('.nav-lang-btn'));
+      langBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          langBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('bg-light-primary-container', active);
+            b.classList.toggle('text-light-on-primary', active);
+            b.classList.toggle('text-light-on-surface-variant', !active);
+          });
+          showToast(`Langue sélectionnée : ${btn.getAttribute('data-lang')}`, 'translate');
+        });
+      });
+
+      const themeBtns = Array.from(document.querySelectorAll('.nav-theme-btn'));
+      themeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const theme = btn.getAttribute('data-theme');
+          themeBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('bg-light-primary-container', active);
+            b.classList.toggle('text-light-on-primary', active);
+            b.classList.toggle('text-light-on-surface-variant', !active);
+          });
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          showToast(`Thème : ${theme === 'dark' ? 'Sombre' : theme === 'light' ? 'Clair' : 'Système'}`, 'palette');
+        });
+      });
+
+      // Mobile Bottom Navigation Bar + SVG Liquid Notch Controller
+      const mobileNavBar = document.getElementById('mobile-bottom-nav');
+      const mobileNavItems = Array.from(document.querySelectorAll('.mobile-nav-item'));
+      const mobilePillIcon = document.getElementById('mobile-pill-icon');
+      const notchFill = document.getElementById('mobile-nav-fill');
+      const notchStroke = document.getElementById('mobile-nav-stroke');
+      const mobilePill = document.getElementById('mobile-nav-pill');
+      let notchX = null, notchRaf = 0, activeMobileIdx = 4;
+
+      // Encoche : filets (r=10) + arc concave (r=28) centré sur la pastille, tangents entre eux
+      function drawNotch(cx) {
+        if (!mobileNavBar) return;
+        const W = mobileNavBar.clientWidth, H = mobileNavBar.clientHeight;
+        const x = Math.max(38, Math.min(W - 38, cx));
+        const top = `M0,0 H${(x - 37.15).toFixed(2)} A10,10 0 0 1 ${(x - 27.4).toFixed(2)},7.9 A28,28 0 0 0 ${(x + 27.4).toFixed(2)},7.9 A10,10 0 0 1 ${(x + 37.15).toFixed(2)},0 H${W}`;
+        notchFill.setAttribute('d', `${top} V${H} H0 Z`);
+        notchStroke.setAttribute('d', top);
+        mobilePill.style.transform = `translateX(${(x - 24).toFixed(2)}px)`;
+        notchX = x;
+      }
+      function targetX(idx) {
+        const nb = mobileNavBar.getBoundingClientRect();
+        const r = mobileNavItems[idx].getBoundingClientRect();
+        return r.left - nb.left + r.width / 2;
+      }
+      function moveNotch(to, animate) {
+        cancelAnimationFrame(notchRaf);
+        if (!animate || notchX === null || matchMedia('(prefers-reduced-motion: reduce)').matches) { drawNotch(to); return; }
+        const from = notchX, t0 = performance.now(), dur = 520;
+        const ease = (t) => { const c1 = 1.25, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+        const step = (now) => {
+          const t = Math.min(1, (now - t0) / dur);
+          drawNotch(from + (to - from) * ease(t));
+          if (t < 1) notchRaf = requestAnimationFrame(step);
+        };
+        notchRaf = requestAnimationFrame(step);
+      }
+      function updateMobileIndicator(activeIdx, animate = true) {
+        const changed = activeIdx !== activeMobileIdx;
+        activeMobileIdx = activeIdx;
+        if (mobileNavBar && mobileNavItems[activeIdx]) moveNotch(targetX(activeIdx), animate);
+        mobileNavItems.forEach((btn, idx) => {
+          const isActive = idx === activeIdx;
+          const icon = btn.querySelector('.mobile-nav-icon');
+          const label = btn.querySelector('.mobile-nav-label');
+          btn.setAttribute('aria-current', isActive ? 'page' : 'false');
+          btn.classList.toggle('text-light-primary', isActive);
+          btn.classList.toggle('text-light-on-surface-variant', !isActive);
+          if (icon) icon.classList.toggle('opacity-0', isActive);
+          if (label) {
+            label.classList.toggle('font-semibold', isActive);
+            label.classList.toggle('font-medium', !isActive);
+            label.classList.toggle('text-light-primary', isActive);
+          }
+          if (isActive && mobilePillIcon) {
+            mobilePillIcon.textContent = btn.getAttribute('data-mobile-icon') || 'person';
+            if (changed) { mobilePillIcon.classList.remove('pill-pop'); void mobilePillIcon.offsetWidth; mobilePillIcon.classList.add('pill-pop'); }
+          }
+        });
+      }
+      const placeNotch = () => updateMobileIndicator(activeMobileIdx, false);
+      placeNotch();
+      window.addEventListener('resize', placeNotch);
+      window.addEventListener('load', placeNotch);
+      document.fonts && document.fonts.ready.then(placeNotch);
+
+      mobileNavItems.forEach((btn, idx) => {
+        btn.addEventListener('click', () => {
+          updateMobileIndicator(idx);
+          const action = btn.getAttribute('data-mobile-action');
+          if (action === 'home' || action === 'account') {
+            activateTab('panel-account');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else if (action === 'search') {
+            if (secondarySidebar?.classList.contains('hidden')) toggleSidebarBtn?.click();
+            document.getElementById('sidebar-search-input')?.focus();
+          } else if (action === 'create') {
+            activateTab('panel-audit');
+            showToast('Création rapide : Clés API & Jetons', 'add_circle');
+          } else if (action === 'activity') {
+            activateTab('panel-audit');
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

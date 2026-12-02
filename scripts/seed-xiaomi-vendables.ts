@@ -254,7 +254,7 @@ async function main(): Promise<void> {
         const slug = slugify(phone.model_name);
         const reference = uniqueReference(slug, used);
         const vendable = buildVendable(phone, reference, slug);
-        await service.createVendable(vendable, TENANT);
+        await service.createVendable(vendable);
         imported++;
         console.log(`ok  ${reference}`);
       } catch (err) {
@@ -264,7 +264,7 @@ async function main(): Promise<void> {
       }
     }
 
-    const stored = await service.listVendables(TENANT);
+    const stored = await service.listVendables();
     console.log(
       `\ntenant=${TENANT} imported=${imported} failed=${failures.length} stored=${stored.length}`,
     );

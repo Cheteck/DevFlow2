@@ -1,0 +1,35 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolveBacAccess, registerBacAccessRule } from "./bac-access.js";
+import type { SsrAuthContext } from "./ssr-auth-context.js";
+
+type ConfiguredBac = {
+  id: string;
+  publicViews?: string[];
+  defaultView?: string;
+  strictViews?: string[];
+};
+
+const config = JSON.parse(
+  readFileSync(new URL("../../config/shell.config.json", import.meta.url), "utf8"),
+) as { bacContributions?: ConfiguredBac[] };
+
+const spaces = config.bacContributions?.find((bac) => bac.id === "spaces");
+const member = { kind: "authenticated", roles: ["member"] } as SsrAuthContext;
+
+describe("Spaces — politique SSR du dashboard", () => {
+  it("autorise la vue dashboard pour un membre", () => {
+    expect(spaces?.strictViews).toContain("dashboard");
+    if (spaces) {
+      registerBacAccessRule({
+        bacId: "spaces",
+        anonymousViews: spaces.publicViews ?? [],
+        defaultView: spaces.defaultView,
+        strictViews: spaces.strictViews ?? [],
+      });
+      expect(resolveBacAccess(member, "spaces", "dashboard")).toEqual({
+        kind: "allowed",
+      });
+    }
+  });
+});

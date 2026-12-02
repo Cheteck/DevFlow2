@@ -2,8 +2,7 @@
  * SSR auth context tests (AUTH-07 steps 1-2).
  *
  * Anonymous is explicit: no cookie / invalid / expired / revoked session →
- * auth buttons, never the user menu. Demo personas only resolve when demo
- * mode is explicitly on.
+ * auth buttons, never the user menu.
  */
 
 import { describe, it, expect } from "vitest";
@@ -40,10 +39,9 @@ describe("readOpaqueSessionId", () => {
 });
 
 describe("buildSsrAuthContext", () => {
-  it("is anonymous without any cookie when demo mode is off", async () => {
+  it("is anonymous without any cookie", async () => {
     const ctx = await buildSsrAuthContext(reqWithCookie(""), url, {
       resolveSession: async () => liveSession,
-      demoMode: () => false,
     });
     expect(ctx.kind).toBe("anonymous");
   });
@@ -54,7 +52,6 @@ describe("buildSsrAuthContext", () => {
       url,
       {
         resolveSession: async () => null,
-        demoMode: () => false,
       },
     );
     expect(ctx.kind).toBe("anonymous");
@@ -68,7 +65,6 @@ describe("buildSsrAuthContext", () => {
         resolveSession: async () => {
           throw new Error("store down");
         },
-        demoMode: () => false,
       },
     );
     // buildSsrAuthContext itself never throws for store failures…
@@ -81,7 +77,6 @@ describe("buildSsrAuthContext", () => {
       url,
       {
         resolveSession: async () => liveSession,
-        demoMode: () => false,
       },
     );
     expect(ctx.kind).toBe("authenticated");
@@ -92,23 +87,12 @@ describe("buildSsrAuthContext", () => {
     }
   });
 
-    it("ignores ?role= when demo mode is off", async () => {
-
+  it("ignores ?role= (no demo personas)", async () => {
     const adminUrl = new URL("http://localhost/?role=admin");
     const ctx = await buildSsrAuthContext(reqWithCookie(""), adminUrl, {
       resolveSession: async () => null,
-      demoMode: () => false,
     });
     expect(ctx.kind).toBe("anonymous");
-  });
-
-  it("resolves demo personas only when demo mode is on", async () => {
-    const adminUrl = new URL("http://localhost/?role=admin");
-    const ctx = await buildSsrAuthContext(reqWithCookie(""), adminUrl, {
-      resolveSession: async () => null,
-      demoMode: () => true,
-    });
-    expect(ctx.kind).toBe("demo");
   });
 });
 

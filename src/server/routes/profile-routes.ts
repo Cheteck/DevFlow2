@@ -12,6 +12,7 @@
  * - GET   /api/user/profile → current displayName + email
  * - PATCH /api/user/profile → update displayName and/or email
  * - POST  /api/user/profile → same as PATCH (legacy/form fallback)
+ * - GET   /api/user/export  → downloadable JSON export of the subject's data
  */
 import type * as http from "node:http";
 import type { URL } from "node:url";
@@ -52,7 +53,10 @@ export async function handleProfileRoutes(
   currentUser: UserProfile,
   identityStore?: IdentityStore,
 ): Promise<boolean> {
-  if (parsedUrl.pathname !== "/api/user/profile") {
+  if (
+    parsedUrl.pathname !== "/api/user/profile" &&
+    parsedUrl.pathname !== "/api/user/export"
+  ) {
     return false;
   }
 
@@ -66,6 +70,48 @@ export async function handleProfileRoutes(
 
   // Self-only: always resolve the identity from the session projection.
   const identity = await identityStore.findById(currentUser.id).catch(() => null);
+
+  // GET /api/user/export — real GDPR data export of what the platform holds
+  // about the authenticated subject. Credentials and sessions are never
+  // included; the response is a downloadable JSON attachment.
+  if (parsedUrl.pathname === "/api/user/export") {
+    if (req.method !== "GET") {
+      sendJson(res, 405, {
+        success: false,
+        error: "Méthode non supportée.",
+      });
+      return true;
+    }
+    if (!identity) {
+      sendJson(res, 401, {
+        success: false,
+        error: "Session non authentifiée.",
+      });
+      return true;
+    }
+    const payload = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      subject: {
+        id: identity.id,
+        tenantId: identity.tenantId,
+        email: identity.email ?? "",
+        displayName: identity.displayName ?? "",
+        status: identity.status,
+        createdAt: identity.createdAt,
+        updatedAt: identity.updatedAt,
+        externalIdentities: identity.externalIdentities ?? [],
+        attributes: identity.attributes ?? {},
+      },
+    };
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="mosaix-account-${identity.id}.json"`,
+      "Cache-Control": "no-store",
+    });
+    res.end(JSON.stringify(payload, null, 2));
+    return true;
+  }
 
   if (req.method === "GET") {
     if (!identity) {

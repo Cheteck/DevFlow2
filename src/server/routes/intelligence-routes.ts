@@ -13,7 +13,7 @@ import type { UserProfile } from "../../shell/profiles.js";
 
 const router = new ProviderRouter();
 router.register(new TypeSafeJevProvider());
-const runtime = new IntelligenceRuntime(router);
+const runtime = new IntelligenceRuntime({ router });
 
 function jsonResponse(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { "Content-Type": "application/json" });

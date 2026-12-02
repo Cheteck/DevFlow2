@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { resolveTheme } from "./theme-resolution.service.js";
+import { ThemeResolver } from "@mosaix/theme";
 import { themeCatalogueCache } from "../../themes/theme-catalogue-cache.js";
 import type { DiscoveredThemeInfo } from "@mosaix/theme";
 import type { ThemeManifest } from "@mosaix/contracts";
@@ -50,12 +51,13 @@ describe("ThemeResolutionService", () => {
 
     const result = await resolveTheme("sunset");
 
+    // The resolver now uses entity source (mapped from space)
     expect(result.themeId).toBe("sunset");
-    expect(result.source).toBe("space");
+    expect(result.source).toBe("entity");
     expect(result.manifest.name).toBe("Sunset");
   });
 
-  it("falls back to database theme when space theme invalid (priority 2)", async () => {
+  it("falls back to platform theme when space theme invalid (priority 2)", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
       mockTheme("arctic", "Arctic"),
       mockTheme("ocean", "Ocean"),
@@ -65,18 +67,22 @@ describe("ThemeResolutionService", () => {
     const result = await resolveTheme("nonexistent", "ocean");
 
     expect(result.themeId).toBe("ocean");
-    expect(result.source).toBe("database");
+    expect(result.source).toBe("platform");
   });
 
-  it("falls back to environment variable when space and database missing (priority 3)", async () => {
+  it("falls back to environment variable when space and platform missing (priority 3)", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
       mockTheme("arctic", "Arctic"),
       mockTheme("mosaix-default", "Default"),
     ]);
 
-    const result = await resolveTheme(undefined, undefined, platformConfig("arctic"));
+    const result = await resolveTheme(
+      undefined,
+      undefined,
+      platformConfig("arctic"),
+    );
     expect(result.themeId).toBe("arctic");
-    expect(result.source).toBe("environment");
+    expect(result.source).toBe("platform");
   });
 
   it("uses first theme as fallback when all else fails (priority 4)", async () => {
@@ -87,7 +93,7 @@ describe("ThemeResolutionService", () => {
     const result = await resolveTheme(undefined, undefined);
 
     expect(result.themeId).toBe("arctic");
-    expect(result.source).toBe("fallback");
+    expect(result.source).toBe("platform");
   });
 
   it("throws when catalogue is empty", async () => {
@@ -98,26 +104,61 @@ describe("ThemeResolutionService", () => {
     );
   });
 
-  it("database theme takes precedence over env var", async () => {
+  it("platform theme takes precedence over env var", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
       mockTheme("ocean", "Ocean"),
       mockTheme("arctic", "Arctic"),
     ]);
 
-    const result = await resolveTheme(undefined, "ocean", platformConfig("arctic"));
+    const result = await resolveTheme(
+      undefined,
+      "ocean",
+      platformConfig("arctic"),
+    );
     expect(result.themeId).toBe("ocean");
-    expect(result.source).toBe("database");
+    expect(result.source).toBe("platform");
   });
 
-  it("space theme takes precedence over database and env", async () => {
+  it("space theme takes precedence over platform and env", async () => {
     vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
       mockTheme("sunset", "Sunset"),
       mockTheme("ocean", "Ocean"),
       mockTheme("arctic", "Arctic"),
     ]);
 
-    const result = await resolveTheme("sunset", "ocean", platformConfig("arctic"));
+    const result = await resolveTheme(
+      "sunset",
+      "ocean",
+      platformConfig("arctic"),
+    );
     expect(result.themeId).toBe("sunset");
-    expect(result.source).toBe("space");
+    expect(result.source).toBe("entity");
+  });
+
+  it("C1 : délègue la résolution au ThemeResolver de @mosaix/theme (un seul chemin)", async () => {
+    vi.mocked(themeCatalogueCache.getAll).mockResolvedValue([
+      mockTheme("mosaix-default", "Default"),
+    ]);
+    const spy = vi.spyOn(ThemeResolver.prototype, "resolve");
+
+    const result = await resolveTheme(
+      undefined,
+      undefined,
+      platformConfig("mosaix-default"),
+    );
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toMatchObject({
+      target: { type: "application", id: "platform" },
+      platformPreference: {
+        inherit: false,
+        preferredThemeId: "mosaix-default",
+      },
+    });
+    expect(result).toMatchObject({
+      themeId: "mosaix-default",
+      source: "platform",
+    });
+    spy.mockRestore();
   });
 });

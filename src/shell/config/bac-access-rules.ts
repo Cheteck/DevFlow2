@@ -15,15 +15,26 @@ import type { BacAccessRule } from "../bac-access.js";
 
 /** Projette une contribution BAC vers sa règle d'accès. */
 export function buildBacAccessRule(bac: BacContribution): BacAccessRule {
-  const anonymousViews =
-    bac.anonymousViews ?? (bac.requiresAuth ? [] : [""]);
+  const audience =
+    bac.audience ?? (bac.requiresAuth === false ? "public" : "authenticated");
+  const publicViews =
+    bac.publicViews ?? bac.anonymousViews ?? (audience === "public" ? [""] : []);
+  // `permissions: ["platform:admin"]` remplace `adminOnly` ; dérivé ici pour
+  // que les configs brutes (tests, intégrations) et normalisées se comportent
+  // de la même façon.
+  const adminOnly =
+    bac.adminOnly === true ||
+    (bac.permissions?.includes("platform:admin") ?? false);
 
   return {
     bacId: bac.id,
-    anonymousViews,
+    audience,
+    publicViews,
+    // Compatibilité : le registre d'accès lit encore `anonymousViews`.
+    anonymousViews: publicViews,
     ...(bac.defaultView !== undefined ? { defaultView: bac.defaultView } : {}),
     ...(bac.strictViews !== undefined ? { strictViews: bac.strictViews } : {}),
-    ...(bac.adminOnly ? { adminOnly: true } : {}),
+    ...(adminOnly ? { adminOnly: true } : {}),
   };
 }
 

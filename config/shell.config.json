@@ -18,9 +18,8 @@
       "name": "Boutique",
       "route": "/commerce",
       "visibleInNavigation": true,
-      "requiresAuth": false,
-      "adminOnly": false,
-      "anonymousViews": ["", "offers"],
+      "audience": "public",
+      "publicViews": ["", "offers"],
       "defaultView": "offers",
       "strictViews": ["", "offers", "cart", "orders"],
       "actions": [
@@ -33,13 +32,13 @@
       "name": "Réseau Social",
       "route": "/solara",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": false,
-      "anonymousViews": [],
+      "audience": "authenticated",
       "defaultView": "feed",
-      "strictViews": ["feed", "profile"],
+      "strictViews": ["feed", "profile", "activity"],
       "actions": [
-        { "id": "sol-feed", "label": "Fil d'actualité", "icon": "dynamic_feed", "route": "/", "type": "navigate", "permission": "solara:read:feed" }
+        { "id": "sol-feed", "label": "Fil d'actualité", "icon": "dynamic_feed", "route": "/solara?view=feed", "type": "navigate", "permission": "solara:read:feed" },
+        { "id": "sol-activity", "label": "Activité", "icon": "notifications", "route": "/solara?view=activity", "type": "navigate", "permission": "solara:read:feed" },
+        { "id": "sol-profile", "label": "Mon Profil", "icon": "person", "route": "/solara?view=profile", "type": "navigate", "permission": "solara:read:feed" }
       ]
     },
     {
@@ -47,8 +46,7 @@
       "name": "Agenda",
       "route": "/booking",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": false,
+      "audience": "authenticated",
       "actions": [
         { "id": "book-res", "label": "Prendre RDV", "icon": "calendar_month", "route": "/booking", "type": "navigate" }
       ]
@@ -58,11 +56,10 @@
       "name": "Espaces",
       "route": "/spaces",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": false,
-      "anonymousViews": ["", "list", "profile"],
+      "audience": "authenticated",
+      "publicViews": ["", "list", "profile"],
       "defaultView": "list",
-      "strictViews": ["", "list", "profile", "new"],
+      "strictViews": ["", "list", "profile", "new", "dashboard"],
       "actions": [
         { "id": "spc-dash", "label": "Tous mes Espaces", "icon": "dashboard", "route": "/spaces", "type": "navigate", "permission": "spaces:view:dashboard" }
       ]
@@ -72,8 +69,7 @@
       "name": "Messagerie",
       "route": "/beam",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": false,
+      "audience": "authenticated",
       "actions": [
         { "id": "bm-chats", "label": "Messages", "icon": "chat", "route": "/beam", "type": "navigate", "permission": "beam:send:message" }
       ]
@@ -83,10 +79,14 @@
       "name": "Portfolio",
       "route": "/portfolio",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": false,
+      "audience": "authenticated",
       "actions": [
-        { "id": "port-catalog", "label": "Galerie", "icon": "palette", "route": "/portfolio", "type": "navigate", "permission": "portfolio:view:catalog" }
+        { "id": "port-dashboard", "label": "Dashboard", "icon": "dashboard", "route": "/portfolio?view=dashboard", "type": "navigate" },
+        { "id": "port-catalog", "label": "Tous les Produits", "icon": "inventory_2", "route": "/portfolio?view=all", "type": "navigate" },
+        { "id": "port-features", "label": "Caractéristiques EAV", "icon": "tune", "route": "/portfolio?view=features", "type": "navigate" },
+        { "id": "port-categories", "label": "Catégories", "icon": "category", "route": "/portfolio?view=categories", "type": "navigate" },
+        { "id": "port-proposals", "label": "Propositions", "icon": "fact_check", "route": "/portfolio?view=proposals", "type": "navigate" },
+        { "id": "port-bulk", "label": "Import/Export", "icon": "swap_vert", "route": "/portfolio?view=bulk", "type": "navigate" }
       ]
     },
     {
@@ -94,9 +94,8 @@
       "name": "Citadelle (Sécurité)",
       "route": "/citadelle",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": false,
-      "anonymousViews": [
+      "audience": "authenticated",
+      "publicViews": [
         "auth/forgot-password", "forgot-password", "forgot",
         "auth/verify", "verify-email", "verify-phone", "verify-otp", "verify",
         "auth/challenge", "mfa-challenge", "security-check", "challenge",
@@ -105,7 +104,24 @@
         "auth/recovery", "account-recovery", "recovery"
       ],
       "actions": [
-        { "id": "id-account", "label": "Mon Compte", "icon": "account_circle", "route": "/citadelle?tab=account", "type": "navigate", "permission": "identity:view:profile" }
+        { "id": "id-account", "label": "Mon Compte", "icon": "account_circle", "route": "/citadelle?tab=account", "type": "navigate", "permission": "identity:view:profile", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
+        { "id": "id-security", "label": "Sécurité & MFA", "icon": "shield_person", "route": "/citadelle?tab=security", "type": "navigate", "permission": "identity:view:profile", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
+        { "id": "id-preferences", "label": "Préférences", "icon": "tune", "route": "/citadelle?tab=preferences", "type": "navigate", "permission": "identity:view:profile", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
+        { "id": "id-audit", "label": "Audit & Clés API", "icon": "receipt_long", "route": "/citadelle?tab=audit", "type": "navigate", "permission": "identity:view:profile", "group": "identity-compliance", "groupLabel": "Données & Conformité", "groupIcon": "verified_user" },
+        { "id": "id-export", "label": "Exporter mes données", "icon": "download", "route": "/api/user/export", "type": "navigate", "permission": "identity:view:profile", "group": "identity-compliance", "groupLabel": "Données & Conformité", "groupIcon": "verified_user" }
+      ]
+    },
+    {
+      "id": "shell_search",
+      "name": "Recherche",
+      "route": "/search",
+      "visibleInNavigation": false,
+      "audience": "public",
+      "actions": [
+        { "id": "search-all", "label": "Tout", "icon": "manage_search", "route": "/search", "type": "navigate", "group": "search-scope", "groupLabel": "Périmètre", "groupIcon": "manage_search" },
+        { "id": "search-apps", "label": "Applications", "icon": "apps", "route": "/search?tab=apps", "type": "navigate", "group": "search-scope", "groupLabel": "Périmètre", "groupIcon": "manage_search" },
+        { "id": "search-tools", "label": "Outils", "icon": "handyman", "route": "/search?tab=tools", "type": "navigate", "group": "search-scope", "groupLabel": "Périmètre", "groupIcon": "manage_search" },
+        { "id": "search-home", "label": "Accueil", "icon": "home", "route": "/", "type": "navigate", "group": "search-navigation", "groupLabel": "Navigation", "groupIcon": "explore" }
       ]
     },
     {
@@ -113,35 +129,14 @@
       "name": "Gouvernance",
       "route": "/imperia",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": true,
+      "audience": "authenticated",
+      "permissions": ["platform:admin"],
       "actions": [
-        { "id": "imp-status", "label": "Statut & Conformité", "icon": "monitoring", "route": "/imperia?tab=status", "type": "navigate", "permission": "imperia:governance:vote" },
-        { "id": "imp-policies", "label": "Policies Rego", "icon": "policy", "route": "/imperia?tab=policies", "type": "navigate", "permission": "imperia:governance:vote" },
-        { "id": "imp-audit", "label": "Journal d'Audit", "icon": "history", "route": "/imperia?tab=audit", "type": "navigate", "permission": "imperia:governance:vote" },
-        { "id": "imp-platform", "label": "Paramètres & Thèmes", "icon": "settings", "route": "/imperia?tab=plateforme", "type": "navigate", "permission": "imperia:platform:manage" },
-        { "id": "imp-ai", "label": "IJIDeals Intelligence", "icon": "neurology", "route": "/imperia?tab=ai", "type": "navigate", "permission": "imperia:platform:manage" }
-      ],
-      "actionGroups": [
-        {
-          "id": "governance",
-          "label": "Gouvernance",
-          "icon": "account_balance",
-          "items": [
-            { "id": "imp-status", "label": "Statut & Conformité", "icon": "monitoring", "route": "/imperia?tab=status", "type": "navigate", "permission": "imperia:governance:vote" },
-            { "id": "imp-policies", "label": "Policies Rego", "icon": "policy", "route": "/imperia?tab=policies", "type": "navigate", "permission": "imperia:governance:vote" },
-            { "id": "imp-audit", "label": "Journal d'Audit", "icon": "history", "route": "/imperia?tab=audit", "type": "navigate", "permission": "imperia:governance:vote" }
-          ]
-        },
-        {
-          "id": "platform",
-          "label": "Gestion Plateforme",
-          "icon": "admin_panel_settings",
-          "items": [
-            { "id": "imp-platform", "label": "Paramètres & Thèmes", "icon": "settings", "route": "/imperia?tab=plateforme", "type": "navigate", "permission": "imperia:platform:manage" },
-            { "id": "imp-ai", "label": "IJIDeals Intelligence", "icon": "neurology", "route": "/imperia?tab=ai", "type": "navigate", "permission": "imperia:platform:manage" }
-          ]
-        }
+        { "id": "imp-status", "label": "Statut & Conformité", "icon": "monitoring", "route": "/imperia?tab=status", "type": "navigate", "permission": "imperia:governance:vote", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
+        { "id": "imp-policies", "label": "Policies Rego", "icon": "policy", "route": "/imperia?tab=policies", "type": "navigate", "permission": "imperia:governance:vote", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
+        { "id": "imp-audit", "label": "Journal d'Audit", "icon": "history", "route": "/imperia?tab=audit", "type": "navigate", "permission": "imperia:governance:vote", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
+        { "id": "imp-platform", "label": "Paramètres & Thèmes", "icon": "settings", "route": "/imperia?tab=plateforme", "type": "navigate", "permission": "imperia:platform:manage", "group": "platform", "groupLabel": "Gestion Plateforme", "groupIcon": "admin_panel_settings" },
+        { "id": "imp-ai", "label": "IJIDeals Intelligence", "icon": "neurology", "route": "/imperia?tab=ai", "type": "navigate", "permission": "imperia:platform:manage", "group": "platform", "groupLabel": "Gestion Plateforme", "groupIcon": "admin_panel_settings" }
       ]
     },
     {
@@ -149,9 +144,8 @@
       "name": "Portail Développeur",
       "route": "/developer-portal",
       "visibleInNavigation": true,
-      "requiresAuth": false,
-      "adminOnly": false,
-      "anonymousViews": ["catalog"],
+      "audience": "public",
+      "publicViews": ["catalog"],
       "defaultView": "catalog",
       "actions": [
         { "id": "dp-catalog", "label": "Catalogue", "icon": "apps", "route": "/developer-portal", "type": "navigate" }
@@ -162,10 +156,12 @@
       "name": "Solidarité d'Urgence",
       "route": "/solidarity",
       "visibleInNavigation": true,
-      "requiresAuth": true,
-      "adminOnly": false,
+      "audience": "authenticated",
       "actions": [
-        { "id": "sol-campaigns", "label": "Campagnes", "icon": "volunteer_activism", "route": "/solidarity", "type": "navigate" }
+        { "id": "sol-operations", "label": "Opérations", "icon": "emergency", "route": "/solidarity?view=list", "type": "navigate" },
+        { "id": "sol-needs", "label": "Besoins", "icon": "inventory", "route": "/solidarity?view=needs", "type": "navigate" },
+        { "id": "sol-volunteers", "label": "Bénévoles", "icon": "groups", "route": "/solidarity?view=volunteers", "type": "navigate" },
+        { "id": "sol-reports", "label": "Rapports OCHA / HXL", "icon": "summarize", "route": "/solidarity?view=reports", "type": "navigate" }
       ]
     },
     {
@@ -173,8 +169,7 @@
       "name": "Abonnements & Facturation",
       "route": "/subscription",
       "visibleInNavigation": false,
-      "requiresAuth": true,
-      "adminOnly": false,
+      "audience": "authenticated",
       "actions": [
         { "id": "sub-plans", "label": "Plans & Forfaits", "icon": "credit_card", "route": "/subscription", "type": "navigate" }
       ]

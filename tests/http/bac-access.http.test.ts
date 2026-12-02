@@ -6,8 +6,7 @@
  * for the empty-state baseline) — no mocks. Proves the guard is actually wired:
  * unit tests of the resolver cannot catch a guard that is never called.
  *
- * Suite A (MOSAIX_DEMO_USERS=false): anonymous matrix + forged cookies.
- * Suite B (MOSAIX_DEMO_USERS=true): demo personas keep working + imperia 403.
+ * Anonymous matrix + forged cookies (no demo personas).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -17,6 +16,7 @@ import {
   spawnSync,
   type ChildProcess,
 } from "node:child_process";
+import * as path from "node:path";
 
 const ROOT = process.cwd();
 const BOOT_TIMEOUT_MS = 150_000;
@@ -165,7 +165,6 @@ function emptyCommerceVitrine(
 
 async function bootServer(
   port: number,
-  demoUsers: boolean,
 ): Promise<BootedServer> {
   // Never test against a stale orphan server: free the port first so the
   // readiness probe below can only succeed on the process we just spawned.
@@ -180,16 +179,16 @@ async function bootServer(
     MOSAIX_PORT: String(port),
     MOSAIX_DATABASE_URL: databaseUrl,
     DATABASE_URL: databaseUrl,
-    MOSAIX_DEMO_USERS: demoUsers ? "true" : "false",
-    // Allows the server to boot in non-demo mode for HTTP tests without
-    // requiring a dedicated persistent PlatformSettingsStore adapter.
-    // The test targets HTTP routing, not settings persistence.
+    // Allows the server to boot without requiring a dedicated persistent
+    // PlatformSettingsStore adapter. The test targets HTTP routing, not
+    // settings persistence.
     ALLOW_IN_MEMORY_IN_PRODUCTION: "true",
   };
 
-  const child: ChildProcess = spawn("npx", ["tsx", "src/start.ts"], {
+  const tsxBin = path.join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
+  const child: ChildProcess = spawn(tsxBin, ["src/start.ts"], {
     cwd: ROOT,
-    shell: true,
+    shell: false,
     env: serverEnv,
     stdio: "ignore",
   });
@@ -239,12 +238,12 @@ async function getRaw(baseUrl: string, p: string, cookie?: string) {
 }
 
 describe(
-  "HTTP BAC access — anonymous (demo off)",
+  "HTTP BAC access — anonymous",
   () => {
     let server: BootedServer;
 
     beforeAll(async () => {
-      server = await bootServer(3217, false);
+      server = await bootServer(3217);
     }, BOOT_TIMEOUT_MS);
 
     afterAll(async () => {
@@ -341,7 +340,7 @@ describe(
       expect(html).not.toContain("Xiaomi");
     });
 
-    it("forged role cookie grants nothing in demo-off mode", async () => {
+    it("forged role cookie grants nothing", async () => {
       const res = await getRaw(server.baseUrl, "/solara", "mosaix_role=admin");
       expect(res.status).toBe(302);
       const html = await (
@@ -387,34 +386,6 @@ describe(
       expect(((await res.json()) as Record<string, unknown>).error).toBe(
         "Password must be at least 8 characters",
       );
-    });
-  },
-  TEST_TIMEOUT_MS,
-);
-
-describe(
-  "HTTP BAC access — demo personas (demo on)",
-  () => {
-    let server: BootedServer;
-
-    beforeAll(async () => {
-      server = await bootServer(3218, true);
-    }, BOOT_TIMEOUT_MS);
-
-    afterAll(async () => {
-      await server.kill();
-    });
-
-    it("demo admin opens solara and imperia", async () => {
-      const solara = await getRaw(server.baseUrl, "/solara?role=admin");
-      expect(solara.status).toBe(200);
-      const imperia = await getRaw(server.baseUrl, "/imperia?role=admin");
-      expect(imperia.status).toBe(200);
-    });
-
-    it("demo member gets 403 on imperia", async () => {
-      const res = await getRaw(server.baseUrl, "/imperia?role=member");
-      expect(res.status).toBe(403);
     });
   },
   TEST_TIMEOUT_MS,

@@ -1,45 +1,52 @@
-import { createServerKernel } from "@mosaix/http";
-import { appConfig, shellConfiguration, logger, PORT, app, container } from "./shell/boot.js";
-import { BacRuntime, registerBacLoader } from "@mosaix/bac-runtime.js";
-import { ApiRouteRegistry, systemRouteRegistry, dispatchApiRequest } from "@mosaix/api-runtime.js";
-import { buildPrimaryNavViewModel, buildSecondaryNavViewModel } from "@mosaix/navigation.js";
+import {
+  createServerControl,
+  startMosaix,
+  withServerControl,
+} from "@mosaix/server";
+import { createProjectShell } from "./shell/shell.js";
+import { experienceResolver } from "./server/experience-bootstrap.js";
 
-// ─── Initialisation du framework MosaiX ──────────────────────────────
-// Configuration et container déjà bootés dans boot.ts
-// Enregistrement des BAC loaders (project-specific — must be provided)
-// Exemple : registerBacLoader(runtime, "solara", async () => await import("../apps/solara/src/composition-root.js").then(m => m.createSolaraDescriptor()))
+const logger = {
+  info: (message: string, meta?: Record<string, unknown>) =>
+    console.info(message, meta ?? ""),
+  warn: (message: string, meta?: Record<string, unknown>) =>
+    console.warn(message, meta ?? ""),
+  error: (message: string, meta: Record<string, unknown>) =>
+    console.error(message, meta),
+  debug: (message: string, meta?: Record<string, unknown>) =>
+    console.debug(message, meta ?? ""),
+  child: () => logger,
+};
 
-// ─── Création du serveur HTTP via @mosaix/http ──────────────────────
-// Le kernel gère : timeout, headers de sécurité, validation du host, shutdown graceful
-const serverKernel = createServerKernel(
-    {
-        port: PORT,
-        host: "0.0.0.0",
-        requestTimeoutMs: appConfig.platform.requestTimeoutMs,
-        allowedHosts: [], // Project can configure allowed hosts
-        csp: {}, // Project can configure CSP
-        debug: false,
-    },
-    {
-        error: (msg, meta) => {
-            logger.error("[ServerKernel]", { msg, meta });
-        },
-    },
-);
+const control = createServerControl();
+const server = await startMosaix({
+  shellModule: withServerControl(createProjectShell(), control),
+  logger,
+  experienceResolver,
+});
+control.bind({
+  start: () => server.start(),
+  stop: () => server.stop(),
+  isRunning: () => server.getKernel().getServer().listening,
+});
 
-// Enregistrement des handlers API et routes BAC
-// System routes are already registered in api-dispatcher.ts via systemRouteRegistry.
-// Here we add project-specific API handlers if needed.
+await server.start();
 
-// Start the server
-await serverKernel.start();
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, async () => {
+    await server.stop();
+    process.exit(0);
+  });
+}
 
-// Log and keep process alive
-logger.info(`MosaiX platform host listening on http://0.0.0.0:${PORT}`);
-
-// Export useful types for the project composition root
-export { appConfig, shellConfiguration, logger, PORT, app, container };
-export type { FileShellConfigLoader };
-
-// The server runs in the background; the process stays alive via the server.
-// Project-specific route handlers can be registered via dispatchApiRequest, etc.
+// Arrêt propre demandé par le DevSupervisor (IPC) : sans cela, le port 3000
+// reste tenu par un processus orphelin après un redémarrage du superviseur.
+process.on("message", (message: unknown) => {
+  if (
+    typeof message === "object" &&
+    message !== null &&
+    (message as { type?: string }).type === "shutdown"
+  ) {
+    void server.stop().finally(() => process.exit(0));
+  }
+});

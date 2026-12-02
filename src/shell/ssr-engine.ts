@@ -95,66 +95,16 @@ export function renderHeadBlock(
   ]);
 
   const HEAD_TTL_MS = 60_000;
+  // Detect production environment for client-side reload SSE
+  const isProductionEnv =
+    (process.env.MOSAIX_ENV ?? process.env.NODE_ENV ?? "development") ===
+    "production";
+  const envMeta = isProductionEnv
+    ? '      <meta name="mosaix-env" content="production">\n'
+    : '      <meta name="mosaix-env" content="development">\n';
   return ssrFragmentCache.getOrCompute(
     cacheKey,
-    () => `      <meta charset="UTF-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>${escapeHtml(pageTitle)} — MosaiX Platform</title>
-      <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-      <link rel="manifest" href="/site.webmanifest">
-      <link rel="preconnect" href="https://fonts.googleapis.com">
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-      ${themeStyleTagHtml}
-      <!-- PROD NOTE : le CDN Tailwind JIT ci-dessous est un choix dev. Pour la
-           production, compiler Tailwind au build (CSS versionné + cache
-           navigateur) et durcir la CSP (pas de CDN JS, pas de onclick inline,
-           scripts avec nonce). Mesurer FCP/LCP avant/après sur pages réelles. -->
-      <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-      <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-      <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-      ${buildTailwindConfigScript()}
-      <style>
-        ${sharedStylesHtml}
-        /* Forms & Inputs dark mode contrast overrides (overriding @tailwindcss/forms defaults) */
-        input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
-        textarea,
-        select {
-          color: var(--color-on-surface);
-          border-color: var(--color-outline-variant);
-        }
-        input:-webkit-autofill,
-        input:-webkit-autofill:hover,
-        input:-webkit-autofill:focus,
-        textarea:-webkit-autofill,
-        textarea:-webkit-autofill:hover,
-        textarea:-webkit-autofill:focus {
-          -webkit-text-fill-color: var(--color-on-surface) !important;
-          -webkit-box-shadow: 0 0 0 1000px var(--color-surface-container) inset !important;
-          transition: background-color 5000s ease-in-out 0s;
-        }
-        /* NOTE: aucun override .glass-card ici — l'apparence vient des
-           utilitaires Tailwind + des tokens de thème (Theme Manager), jamais
-           de RGBA codés en dur. */
-        .glass-hover-glow:hover {
-          box-shadow: 0 0 20px rgba(var(--color-primary), 0.15);
-          border-color: rgba(var(--color-primary), 0.3);
-          transition: all var(--mx-motion-durationNormal, 300ms) var(--mx-motion-easing, cubic-bezier(0.4, 0, 0.2, 1));
-        }
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-        /* Mobile Navigation Drawer & Bottom Sheet Styles */
-        #mobile-drawer-backdrop {
-          transition: opacity 0.25s ease-in-out;
-        }
-        #mobile-drawer {
-          transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        @media (prefers-reduced-motion: reduce) {
-          #mobile-drawer-backdrop, #mobile-drawer { transition: none; }
-        }
-      </style>
-  `,
+    () => `${envMeta}      <meta charset="UTF-8">\n      <meta name="viewport" content="width=device-width, initial-scale=1.0">\n      <title>${escapeHtml(pageTitle)} — MosaiX Platform</title>\n      <link rel="icon" type="image/svg+xml" href="/favicon.svg">\n      <link rel="manifest" href="/site.webmanifest">\n      <link rel="preconnect" href="https://fonts.googleapis.com">\n      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n      ${themeStyleTagHtml}\n      <!-- PROD NOTE : le CDN Tailwind JIT ci-dessous est un choix dev. Pour la\n           production, compiler Tailwind au build (CSS versionné + cache\n           navigateur) et durcir la CSP (pas de CDN JS, pas de onclick inline,\n           scripts avec nonce). Mesurer FCP/LCP avant/après sur pages réelles. -->\n      <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>\n      <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">\n      <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">\n      ${buildTailwindConfigScript()}\n      <style>\n        ${sharedStylesHtml}\n        /* Forms & Inputs dark mode contrast overrides (overriding @tailwindcss/forms defaults) */\n        input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),\n        textarea,\n        select {\n          color: var(--color-on-surface);\n          border-color: var(--color-outline-variant);\n        }\n        input:-webkit-autofill,\n        input:-webkit-autofill:hover,\n        input:-webkit-autofill:focus,\n        textarea:-webkit-autofill,\n        textarea:-webkit-autofill:hover,\n        textarea:-webkit-autofill:focus {\n          -webkit-text-fill-color: var(--color-on-surface) !important;\n          -webkit-box-shadow: 0 0 0 1000px var(--color-surface-container) inset !important;\n          transition: background-color 5000s ease-in-out 0s;\n        }\n        /* NOTE: aucun override .glass-card ici — l'apparence vient des\n           utilitaires Tailwind + des tokens de thème (Theme Manager), jamais\n           de RGBA codés en dur. */\n        .glass-hover-glow:hover {\n          box-shadow: 0 0 20px rgba(var(--color-primary), 0.15);\n          border-color: rgba(var(--color-primary), 0.3);\n          transition: all var(--mx-motion-durationNormal, 300ms) var(--mx-motion-easing, cubic-bezier(0.4, 0, 0.2, 1));\n        }\n        .no-scrollbar::-webkit-scrollbar { display: none; }\n        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }\n\n        /* Mobile Navigation Drawer & Bottom Sheet Styles */\n        #mobile-drawer-backdrop {\n          transition: opacity 0.25s ease-in-out;\n        }\n        #mobile-drawer {\n          transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);\n        }\n        @media (prefers-reduced-motion: reduce) {\n          #mobile-drawer-backdrop, #mobile-drawer { transition: none; }\n        }\n      </style>\n  `,
     HEAD_TTL_MS,
   );
 }

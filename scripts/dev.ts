@@ -1,7 +1,7 @@
 /**
  * @scripts/dev — MOSAIX // COMMAND CENTER entry point (`pnpm dev`).
  *
- * Supervises the platform server (`tsx --watch src/start.ts`) and the MCP
+ * Supervises the platform server (`tsx src/start.ts`) and the MCP
  * stdio server (`packages/mcp/src/stdio-server.ts`) with independent
  * lifecycle management, .env watching, a live event timeline, bounded logs,
  * keyboard shortcuts and graceful shutdown.
@@ -42,15 +42,21 @@ const doExport = exportLogsPath !== undefined || exportDiagnosticsPath !== undef
 
 const shouldWait = doExport ? 3000 : 0; // laisser le temps au boot de remplir l'historique
 
+// Lance tsx via l'exécutable Node courant et son CLI ESM : sous Windows,
+// spawner directement node_modules/.bin/tsx.cmd exige shell:true et lève
+// `spawn EINVAL` (Node 26/win32). process.execPath se termine par .exe, donc
+// le ProcessManager le lance sans shell, avec des arguments séparés.
+const tsxCli = path.join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
+
 // Marque le démarrage du supervisor dans le fichier de log.
 fileLogger.info("DevSupervisor starting", { root: ROOT, noTui, debounceMs, doExport });
 
 const supervisor = new DevSupervisor({
   root: ROOT,
-  apiCommand: process.platform === "win32" ? "npx.cmd" : "npx",
-  apiArgs: ["tsx", "--watch", "src/start.ts"],
-  mcpCommand: process.platform === "win32" ? "npx.cmd" : "npx",
-  mcpArgs: ["tsx", "packages/mcp/src/stdio-server.ts"],
+  apiCommand: process.execPath,
+  apiArgs: [tsxCli, "src/start.ts"],
+  mcpCommand: process.execPath,
+  mcpArgs: [tsxCli, "packages/mcp/src/stdio-server.ts"],
   watchedFiles: [".env", ".env.local"],
   debounceMs,
   noTui,

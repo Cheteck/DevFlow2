@@ -77,18 +77,49 @@ export interface BacContribution {
   icon?: string;
   /** Identifiant du thème associé (optionnel). */
   themeId?: string;
-  /** Le BAC est-il visible dans la navigation principale ? */
+  /**
+   * @deprecated La visibilité doit résulter de la composition (Experience
+   * Engine) et de la projection du viewer, pas d'un drapeau statique du BAC.
+   * Conservé pendant la migration : `buildNavRegistry` le lit encore.
+   */
   visibleInNavigation: boolean;
-  /** Le BAC nécessite-t-il une authentification ? */
-  requiresAuth: boolean;
-  /** Le BAC est-il réservé aux administrateurs ? */
-  adminOnly: boolean;
+  /**
+   * Audience par défaut des vues du BAC.
+   *
+   * - `public` : un visiteur anonyme peut ouvrir les vues listées dans
+   *   `publicViews`.
+   * - `authenticated` : une session est requise, hors `publicViews`.
+   *
+   * Ce champ décrit **à qui s'adresse la surface**. Il n'accorde aucune
+   * autorisation : les `permissions` restent évaluées par le Runtime.
+   * Absent = dérivé de `requiresAuth` (compatibilité).
+   */
+  audience?: "public" | "authenticated";
+  /** @deprecated Déprécié au profit de `audience`. */
+  requiresAuth?: boolean;
+  /** @deprecated Déprécié au profit de `permissions` (sucre `platform:admin`). */
+  adminOnly?: boolean;
+  /**
+   * Permissions déclaratives requises pour voir les entrées de ce BAC.
+   * Déclarations uniquement : le Runtime (`PermissionRegistry`) reste
+   * l'autorité d'évaluation. Une liste vide = pas de filtre d'affichage.
+   */
+  permissions?: string[];
+  /**
+   * La composition du BAC dépend du Space actif (contexte d'exécution).
+   * Interprété par la projection de navigation (`activeCapabilities`),
+   * jamais comme une autorisation.
+   */
+  spaceScoped?: boolean;
+  /** Capacités métier nécessaires au fonctionnement des contributions du BAC. */
+  requiredCapabilities?: string[];
   /**
    * Vues ouvertes aux visiteurs anonymes. `""` = vue par défaut (sans
-   * `?view=`). Absent = dérivé de `requiresAuth` (public → `[""]`,
-   * protégé → `[]`). Une politique par vue ne peut pas s'exprimer avec le
-   * seul booléen `requiresAuth` : ce champ la rend déclarative.
+   * `?view=`). Nom préféré ; `anonymousViews` reste accepté pour la
+   * compatibilité pendant la migration.
    */
+  publicViews?: string[];
+  /** @deprecated Déprécié au profit de `publicViews`. */
   anonymousViews?: string[];
   /**
    * Vue rendue quand `?view=` est absent. Doit correspondre à la vue par
@@ -101,18 +132,21 @@ export interface BacContribution {
    * Absent = les sessions authentifiées conservent le comportement par vue.
    */
   strictViews?: string[];
-  /** Actions contextuelles proposées par le BAC (déclaratives, pas de code JS). */
+  /**
+   * Actions contextuelles — source unique. Les groupes d'affichage sont
+   * portés par `BacAction.group` / `groupLabel`, jamais par une seconde
+   * liste concurrente.
+   */
   actions: BacAction[];
   /**
-   * Sections optionnelles d'actions contextuelles. Quand elles sont fournies,
-   * la sidebar secondaire les rend comme des groupes titrés (ex: « Gouvernance »
-   * et « Gestion Plateforme » pour Imperia). `actions` reste la liste plate de
-   * repli pour les BACs qui n'utilisent pas de groupes.
+   * @deprecated Déprécié : utiliser `BacAction.group` / `groupLabel`.
+   * Conservé uniquement pour la lecture des configurations existantes ;
+   * le chargeur fusionne ces groupes dans `actions`.
    */
   actionGroups?: BacActionGroup[];
 }
 
-/** Groupe titré d'actions contextuelles déclaratives. */
+/** @deprecated Voir `BacContribution.actionGroups`. */
 export interface BacActionGroup {
   id: string;
   label: string;
@@ -132,6 +166,57 @@ export interface BacAction {
   permission?: string;
   badge?: string;
   badgeClass?: string;
+  /** Identifiant du groupe d'affichage (remplace `actionGroups`). */
+  group?: string;
+  /** Libellé humain du groupe d'affichage. */
+  groupLabel?: string;
+  /** Icône Material Symbols du groupe d'affichage (optionnel). */
+  groupIcon?: string;
+}
+
+/**
+ * Source unique des actions déclarées par un BAC.
+ *
+ * Fusionne `actions` et l'ancien `actionGroups` (compatibilité de migration),
+ * déduplique par `id` et reporte `group` / `groupLabel` sur chaque action.
+ * Aucun consommateur ne doit relire `actionGroups` directement : il doit
+ * passer par cette fonction, qui applique la même sémantique partout.
+ */
+export function resolveBacActions(
+  bac: Pick<BacContribution, "actions" | "actionGroups">,
+): BacAction[] {
+  const result: BacAction[] = [];
+  const index = new Map<string, number>();
+
+  const push = (action: BacAction): void => {
+    const existingIndex = index.get(action.id);
+    if (existingIndex !== undefined) {
+      const existing = result[existingIndex];
+      if (existing !== undefined && existing.group === undefined && action.group !== undefined) {
+        result[existingIndex] = {
+          ...existing,
+          group: action.group,
+          ...(action.groupLabel !== undefined ? { groupLabel: action.groupLabel } : {}),
+        };
+      }
+      return;
+    }
+    index.set(action.id, result.length);
+    result.push(action);
+  };
+
+  for (const action of bac.actions ?? []) push(action);
+  for (const group of bac.actionGroups ?? []) {
+    for (const item of group.items) {
+      push({
+        ...item,
+        group: item.group ?? group.id,
+        groupLabel: item.groupLabel ?? group.label,
+      });
+    }
+  }
+
+  return result;
 }
 
 // ─── Expériences publiques et authentifiées ─────────────────────────────────

@@ -5,6 +5,9 @@
 import { Router } from "@mosaix/sdk";
 import type * as http from "node:http";
 import type { URL } from "node:url";
+import type { Session } from "@mosaix/contracts";
+import type { SessionManager } from "@mosaix/auth";
+import { isPasswordRotationCapable } from "@mosaix/adapter-auth-local";
 import { strictRateLimiter } from "../../shell/rate-limiter.js";
 import { getSharedAuthComposition } from "../../../bootstrap/auth-composition.js";
 
@@ -237,6 +240,28 @@ function readSessionId(req: http.IncomingMessage): string | undefined {
   return match?.[1];
 }
 
+/**
+ * Resolve the caller's session from the HttpOnly cookie, rejecting missing,
+ * expired and revoked sessions. Shared by the self-service security routes so
+ * none of them can drift from the password-rotation checks.
+ */
+async function resolveActiveSession(
+  req: http.IncomingMessage,
+  sessionManager: SessionManager,
+): Promise<Session | null> {
+  const sessionId = readSessionId(req);
+  if (!sessionId) return null;
+  const session = await sessionManager.get(sessionId);
+  if (
+    !session ||
+    sessionManager.isExpired(session) ||
+    sessionManager.isRevoked(session)
+  ) {
+    return null;
+  }
+  return session;
+}
+
 function json(res: http.ServerResponse, statusCode: number, body: unknown, headers: Record<string, string> = {}): void {
   res.writeHead(statusCode, { "Content-Type": "application/json", ...headers });
   res.end(JSON.stringify(body));
@@ -257,6 +282,10 @@ export async function handleAuthRoutes(
     pathname !== "/api/auth/login" &&
     pathname !== "/api/auth/logout" &&
     pathname !== "/api/auth/register" &&
+    pathname !== "/api/auth/password" &&
+    pathname !== "/api/auth/sessions" &&
+    pathname !== "/api/auth/sessions/revoke-others" &&
+    pathname !== "/api/auth/mfa/status" &&
     pathname !== "/api/auth/session"
   ) {
     return false;
@@ -319,6 +348,245 @@ export async function handleAuthRoutes(
   }
 
   const sessionId = readSessionId(req);
+
+  // POST /api/auth/password — self-service password rotation.
+  // Requires the current password (never a body-supplied identity), rotates
+  // the scrypt credential and revokes every OTHER active session.
+  if (pathname === "/api/auth/password") {
+    if (req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    if (!strictRateLimiter.middleware("auth:password")(req, res)) {
+      return true;
+    }
+    if (!sessionId) {
+      json(res, 401, { success: false, error: "Session non authentifiée." });
+      return true;
+    }
+    const session = await sessionManager.get(sessionId);
+    if (
+      !session ||
+      sessionManager.isExpired(session) ||
+      sessionManager.isRevoked(session)
+    ) {
+      json(res, 401, {
+        success: false,
+        error: "Session expirée ou révoquée. Reconnectez-vous.",
+      });
+      return true;
+    }
+    if (!authManager) {
+      json(res, 503, {
+        success: false,
+        error: "La gestion des mots de passe n'est pas configurée sur ce nœud.",
+      });
+      return true;
+    }
+
+    const body = await readJsonBody(req);
+    const currentPassword =
+      typeof body["currentPassword"] === "string" ? body["currentPassword"] : "";
+    const newPassword =
+      typeof body["newPassword"] === "string" ? body["newPassword"] : "";
+
+    if (!currentPassword || !newPassword) {
+      json(res, 400, {
+        success: false,
+        error: "Mot de passe actuel et nouveau mot de passe requis.",
+      });
+      return true;
+    }
+    if (newPassword.length < 8) {
+      json(res, 400, {
+        success: false,
+        error: "Le nouveau mot de passe doit contenir au moins 8 caractères.",
+      });
+      return true;
+    }
+    if (newPassword.length > 200) {
+      json(res, 400, {
+        success: false,
+        error: "Le nouveau mot de passe est trop long (200 caractères maximum).",
+      });
+      return true;
+    }
+    if (newPassword === currentPassword) {
+      json(res, 400, {
+        success: false,
+        error: "Le nouveau mot de passe doit être différent de l'actuel.",
+      });
+      return true;
+    }
+
+    // The local provider owns the scrypt/pepper pipeline; a provider without
+    // password rotation (OIDC/WebAuthn) is an honest 503, not a fake success.
+    const provider = authManager.getProvider("local");
+    if (!isPasswordRotationCapable(provider)) {
+      json(res, 503, {
+        success: false,
+        error: "La rotation de mot de passe n'est pas disponible sur ce nœud.",
+      });
+      return true;
+    }
+
+    const result = await provider.changePassword({
+      identityId: session.identityId,
+      currentPassword,
+      newPassword,
+    });
+
+    if (!result.ok) {
+      if (result.code === "invalid_current_password") {
+        json(res, 400, { success: false, error: "Mot de passe actuel incorrect." });
+        return true;
+      }
+      if (result.code === "no_password") {
+        json(res, 409, {
+          success: false,
+          error: "Aucun mot de passe local n'est défini pour ce compte.",
+        });
+        return true;
+      }
+      json(res, 400, {
+        success: false,
+        error: "Le nouveau mot de passe doit être différent de l'actuel.",
+      });
+      return true;
+    }
+
+    // Invalidate every other terminal. The current session stays valid so the
+    // user is not logged out by their own security action.
+    let revokedSessions = 0;
+    try {
+      const activeSessions = await sessionManager.listActiveForIdentity(
+        session.identityId,
+      );
+      for (const active of activeSessions) {
+        if (active.id === session.id) continue;
+        await sessionManager.revoke(active.id);
+        revokedSessions += 1;
+      }
+    } catch (_err) {
+      // Rotation already succeeded; a session cleanup failure must not turn
+      // the response into an error the user would retry blindly.
+      revokedSessions = 0;
+    }
+
+    json(res, 200, {
+      success: true,
+      message: "Mot de passe mis à jour.",
+      revokedSessions,
+    });
+    return true;
+  }
+
+  // GET /api/auth/sessions — list the caller's real active sessions.
+  // Self-only: the identity always comes from the server-side session.
+  if (pathname === "/api/auth/sessions") {
+    if (req.method !== "GET") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    const active = await resolveActiveSession(req, sessionManager);
+    if (!active) {
+      json(res, 401, {
+        success: false,
+        error: "Session non authentifiée.",
+      });
+      return true;
+    }
+    const sessions = (await sessionManager.listActiveForIdentity(
+      active.identityId,
+    ))
+      .filter(
+        (candidate) =>
+          !sessionManager.isRevoked(candidate) &&
+          !sessionManager.isExpired(candidate),
+      )
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .map((candidate) => ({
+        // Never echo the bearer token itself: the session id IS the cookie
+        // value, so only a non-reversible display suffix leaves the server.
+        idSuffix: candidate.id.slice(-6),
+        createdAt: candidate.createdAt,
+        expiresAt: candidate.expiresAt,
+        current: candidate.id === active.id,
+        applicationId: candidate.applicationId ?? null,
+      }));
+
+    json(res, 200, { success: true, sessions });
+    return true;
+  }
+
+  // POST /api/auth/sessions/revoke-others — revoke every session except the
+  // one performing the request. The current session is never killed by its
+  // own security action.
+  if (pathname === "/api/auth/sessions/revoke-others") {
+    if (req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    if (!strictRateLimiter.middleware("auth:sessions:revoke")(req, res)) {
+      return true;
+    }
+    const active = await resolveActiveSession(req, sessionManager);
+    if (!active) {
+      json(res, 401, {
+        success: false,
+        error: "Session non authentifiée.",
+      });
+      return true;
+    }
+
+    let revoked = 0;
+    const others = await sessionManager.listActiveForIdentity(active.identityId);
+    for (const candidate of others) {
+      if (candidate.id === active.id) continue;
+      if (sessionManager.isRevoked(candidate)) continue;
+      await sessionManager.revoke(candidate.id);
+      revoked += 1;
+    }
+
+    json(res, 200, {
+      success: true,
+      revoked,
+      message:
+        revoked > 0
+          ? `${revoked} autre(s) session(s) révoquée(s).`
+          : "Aucune autre session active à révoquer.",
+    });
+    return true;
+  }
+
+  // GET /api/auth/mfa/status — report the MFA capability of THIS node.
+  // The Shell composition owns no MFA service (Citadelle's MFA subsystem is
+  // not mounted here and login does not enforce a second factor), so the
+  // honest answer is "not available". Never claim "enabled".
+  if (pathname === "/api/auth/mfa/status") {
+    if (req.method !== "GET") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    const active = await resolveActiveSession(req, sessionManager);
+    if (!active) {
+      json(res, 401, {
+        success: false,
+        error: "Session non authentifiée.",
+      });
+      return true;
+    }
+    json(res, 200, {
+      success: true,
+      available: false,
+      enabled: false,
+      factors: [],
+      reason:
+        "Le service MFA (Citadelle) n'est pas monté sur ce nœud : l'authentification à deux facteurs n'est pas appliquée ici.",
+    });
+    return true;
+  }
+
   if (pathname === "/api/auth/register") {
     if (req.method !== "POST") {
       json(res, 405, { error: "Method not allowed" });

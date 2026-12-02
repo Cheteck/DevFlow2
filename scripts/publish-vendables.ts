@@ -92,8 +92,8 @@ async function main(): Promise<void> {
   const workflow = new VendableWorkflow();
 
   try {
-    const service = new PortfolioService(new PostgresVendableRepository(db));
-    const all = await service.listVendables(TENANT);
+    const service = new PortfolioService(new PostgresVendableRepository(db, TENANT));
+    const all = await service.listVendables();
     const scope = all.filter((v) => v.identity.reference.startsWith(PREFIX));
 
     let translated = 0;
@@ -107,7 +107,6 @@ async function main(): Promise<void> {
         current = await service.updateVendable(
           vendable.identity.id,
           { content },
-          TENANT,
         );
       } else if (changed) {
         current = { ...vendable, content };
@@ -128,7 +127,6 @@ async function main(): Promise<void> {
           await service.updateWorkflowStatus(
             current.identity.id,
             "Published",
-            TENANT,
           );
         }
       }

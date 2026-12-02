@@ -34,6 +34,7 @@ const elementTypes = [
   { type: "framework-primitive", pattern: "packages/database/**" },
   { type: "framework-primitive", pattern: "packages/control-plane/**" },
   { type: "framework-primitive", pattern: "packages/theme/**" },
+  { type: "framework-primitive", pattern: "packages/experience-engine/**" },
 
   // Layer 5: Runtime Entry & Tooling
   { type: "runtime-entry", pattern: "packages/gateway/**" },

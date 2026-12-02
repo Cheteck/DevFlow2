@@ -1,6 +1,6 @@
 /**
  * @tests/production/in-memory-guard.e2e.test.ts — P0-1 / R06
- * Verifies that all in-memory fallbacks fail fast in production or when demo mode is off.
+ * Verifies that all in-memory fallbacks fail fast in production.
  */
 import { describe, expect, it, afterEach } from "vitest";
 import { InMemoryGuard } from "@mosaix/support";
@@ -42,18 +42,9 @@ describe("Production Guarding — All In-Memory Fallbacks (P0-1 / R06)", () => {
     expect(() => new InMemoryPlatformSettingsStore()).toThrow(/ProductionInvariantViolation/);
   });
 
-  it("fails fast when demo mode is explicitly disabled (MOSAIX_DEMO_USERS=false)", () => {
+  it("allows instantiation in development mode", () => {
     process.env.NODE_ENV = "development";
-    process.env.MOSAIX_DEMO_USERS = "false";
     delete process.env.ALLOW_IN_MEMORY_IN_PRODUCTION;
-
-    expect(() => new InMemoryTokenStore()).toThrow(/ProductionInvariantViolation/);
-    expect(() => new InMemorySessionStore()).toThrow(/ProductionInvariantViolation/);
-  });
-
-  it("allows instantiation in development mode when demo mode is enabled", () => {
-    process.env.NODE_ENV = "development";
-    process.env.MOSAIX_DEMO_USERS = "true";
 
     expect(() => new InMemoryTokenStore()).not.toThrow();
     expect(() => new InMemorySessionStore()).not.toThrow();

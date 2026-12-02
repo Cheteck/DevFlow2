@@ -1,0 +1,23 @@
+{
+  "id": "test-bac-api",
+  "version": "1.0.0",
+  "displayName": "Test BAC API",
+  "description": "BAC de test avec routes API",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/test/hello",
+      "handler": "routes/hello.get",
+      "metadata": { "summary": "Test hello endpoint" }
+    },
+    {
+      "method": "POST",
+      "path": "/api/test/echo",
+      "handler": "routes/echo.post",
+      "metadata": { "summary": "Echo request body" }
+    }
+  ],
+  "middlewares": [],
+  "dependencies": [],
+  "provides": ["test-api"]
+}

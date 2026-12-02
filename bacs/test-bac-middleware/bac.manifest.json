@@ -1,0 +1,17 @@
+{
+  "id": "test-bac-middleware",
+  "version": "1.0.0",
+  "displayName": "Test BAC Middleware",
+  "description": "BAC de test avec middlewares personnalisés",
+  "routes": [],
+  "middlewares": [
+    {
+      "phase": "request",
+      "handler": "middlewares/test-header",
+      "priority": 50,
+      "match": { "paths": ["/api/test/**"] }
+    }
+  ],
+  "dependencies": [],
+  "provides": ["test-middleware"]
+}

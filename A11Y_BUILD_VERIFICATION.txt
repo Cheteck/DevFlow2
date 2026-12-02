@@ -1,0 +1,61 @@
+{
+  "timestamp": "2026-11-27T17:21:54.750Z",
+  "environment": "light",
+  "testStyles": [
+    {
+      "name": "--ui-font-sans",
+      "found": true
+    },
+    {
+      "name": "--ui-color-bg",
+      "found": true
+    },
+    {
+      "name": "--ui-color-fg",
+      "found": true
+    },
+    {
+      "name": "--ui-color-primary",
+      "found": true
+    },
+    {
+      "name": "--ui-color-primary-hover",
+      "found": true
+    },
+    {
+      "name": "--ui-color-primary-contrast",
+      "found": true
+    },
+    {
+      "name": "--ui-color-secondary",
+      "found": true
+    },
+    {
+      "name": "--ui-space-md",
+      "found": true
+    },
+    {
+      "name": "--ui-radius-md",
+      "found": true
+    },
+    {
+      "name": "--ui-transition-fast",
+      "found": true
+    },
+    {
+      "name": "--ui-motion-prefer-reduced",
+      "found": true
+    },
+    {
+      "name": "--ui-focus-ring-offset",
+      "found": true
+    },
+    {
+      "name": "--ui-focus-ring-opacity",
+      "found": true
+    }
+  ],
+  "fails": [],
+  "score": 100,
+  "passed": true
+}

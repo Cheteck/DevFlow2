@@ -1,0 +1,806 @@
+
+> mosaix@0.1.0 dev E:\Projets\devflow
+> tsx scripts/dev.ts
+
+[watch] Watching .env, .env.local (debounce 300 ms)
+[api] New process spawned (pid 26524)
+[api] Service api started (pid 26524)
+[mcp] New process spawned (pid 44296)
+[mcp] Service mcp started (pid 44296)
+[system] Non-interactive terminal — text output mode
+[system] Commands: 1-6 views, L logs, E errors, P watch, Z freeze, C clear, Tab select, r restart, s stop, a start, q quit
+[watch] Source file update: packages\contracts\src\route.ts (file changed: packages\contracts\src\route.ts)
+[restart] Restart scheduled — SOURCE update: packages\contracts\src\route.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:28:58.716Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 61188)
+[api] Service api started (pid 61188)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[watch] Source file update: packages\contracts\src\index.ts (file changed: packages\contracts\src\index.ts)
+[restart] Restart scheduled — SOURCE update: packages\contracts\src\index.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:29:17.075Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 60896)
+[api] Service api started (pid 60896)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[watch] Source file update: packages\contracts\dist\bac\middleware-contract.js (file changed: packages\contracts\dist\bac\middleware-contract.js)
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\bac\middleware-contract.js
+[system] Previous process stopping
+[watch] Source file update: packages\contracts\dist\bac\middleware-contract.js (file changed: packages\contracts\dist\bac\middleware-contract.js)
+[watch] Source file update: packages\contracts\dist\bac\middleware-contract.d.ts (file changed: packages\contracts\dist\bac\middleware-contract.d.ts)
+[watch] Source file update: packages\contracts\dist\bac\middleware-contract.d.ts (file changed: packages\contracts\dist\bac\middleware-contract.d.ts)
+[watch] Source file update: packages\contracts\dist\route.js (file changed: packages\contracts\dist\route.js)
+[watch] Source file update: packages\contracts\dist\route.js (file changed: packages\contracts\dist\route.js)
+[watch] Source file update: packages\contracts\dist\route.d.ts (file changed: packages\contracts\dist\route.d.ts)
+[watch] Source file update: packages\contracts\dist\route.d.ts (file changed: packages\contracts\dist\route.d.ts)
+[watch] Source file update: packages\contracts\dist\index.js (file changed: packages\contracts\dist\index.js)
+[watch] Source file update: packages\contracts\dist\index.js (file changed: packages\contracts\dist\index.js)
+[watch] Source file update: packages\contracts\dist\index.d.ts (file changed: packages\contracts\dist\index.d.ts)
+[watch] Source file update: packages\contracts\dist\index.d.ts (file changed: packages\contracts\dist\index.d.ts)
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:29:49.596Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 26832)
+[api] Service api started (pid 26832)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\bac\middleware-contract.js
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:30:14.037Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Operation failed — restart (SOURCE update: packages\contracts\dist\bac\middleware-contract.js): Timeout taskkill sur PID 26832
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\bac\middleware-contract.d.ts
+[system] Previous process stopping
+[api] New process spawned (pid 4640)
+[api] Service api started (pid 4640)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\bac\middleware-contract.d.ts
+[system] Previous process stopping
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 20312)
+[api] Service api started (pid 20312)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\route.js
+[system] Previous process stopping
+[watch] Source file full-reload: packages\server\package.json (critical file changed: package.json)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Restart scheduled — SOURCE full-reload: packages\server\package.json
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\route.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\route.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\index.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\index.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\index.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\index.d.ts
+[system] Previous process stopping
+[api] New process spawned (pid 22784)
+[api] Service api started (pid 22784)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[watch] Source file update: packages\contracts\src\index.ts (file changed: packages\contracts\src\index.ts)
+[restart] Restart scheduled — SOURCE update: packages\contracts\src\index.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:30:51.269Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 45944)
+[api] Service api started (pid 45944)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:31:02.415Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\contracts\dist\index.js (file changed: packages\contracts\dist\index.js)
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\index.js
+[system] Previous process stopping
+[watch] Source file update: packages\contracts\dist\index.js (file changed: packages\contracts\dist\index.js)
+[watch] Source file update: packages\contracts\dist\index.d.ts (file changed: packages\contracts\dist\index.d.ts)
+[watch] Source file update: packages\contracts\dist\index.d.ts (file changed: packages\contracts\dist\index.d.ts)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 20512)
+[api] Service api started (pid 20512)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\index.js
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:31:23.990Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 48468)
+[api] Service api started (pid 48468)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\contracts\dist\index.d.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:31:31.764Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\core\dist\config\config-schema.d.ts (file changed: packages\core\dist\config\config-schema.d.ts)
+[watch] Source file update: packages\core\dist\config\config-schema.d.ts (file changed: packages\core\dist\config\config-schema.d.ts)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Restart scheduled — SOURCE update: packages\core\dist\config\config-schema.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\config\config-schema.d.ts
+[system] Previous process stopping
+[api] New process spawned (pid 39324)
+[api] Service api started (pid 39324)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:31:41.275Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\core\src\plugin\plugin-lifecycle-manager.ts (file changed: packages\core\src\plugin\plugin-lifecycle-manager.ts)
+[restart] Restart scheduled — SOURCE update: packages\core\src\plugin\plugin-lifecycle-manager.ts
+[system] Previous process stopping
+[watch] Source file update: packages\core\src\plugin\plugin-lifecycle-manager.ts (file changed: packages\core\src\plugin\plugin-lifecycle-manager.ts)
+[watch] Source file update: packages\core\src\plugin\plugin-lifecycle-manager.ts (file changed: packages\core\src\plugin\plugin-lifecycle-manager.ts)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 60132)
+[api] Service api started (pid 60132)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\core\src\plugin\plugin-lifecycle-manager.ts
+[system] Previous process stopping
+[watch] Source file update: packages\core\src\plugin\plugin-lifecycle-manager.ts (file changed: packages\core\src\plugin\plugin-lifecycle-manager.ts)
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:32:06.592Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Operation failed — restart (SOURCE update: packages\core\src\plugin\plugin-lifecycle-manager.ts): taskkill a échoué pour PID 60132, code=255
+[restart] Restart scheduled — SOURCE update: packages\core\src\plugin\plugin-lifecycle-manager.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\src\plugin\plugin-lifecycle-manager.ts
+[system] Previous process stopping
+[api] New process spawned (pid 1880)
+[api] Service api started (pid 1880)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:32:17.723Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\core\dist\plugin\plugin-lifecycle-manager.js (file changed: packages\core\dist\plugin\plugin-lifecycle-manager.js)
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\plugin-lifecycle-manager.js
+[system] Previous process stopping
+[watch] Source file update: packages\core\dist\plugin\plugin-lifecycle-manager.js (file changed: packages\core\dist\plugin\plugin-lifecycle-manager.js)
+[watch] Source file full-reload: src\workbench\package.json (critical file changed: package.json)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 56652)
+[api] Service api started (pid 56652)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\plugin-lifecycle-manager.js
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[watch] Source file full-reload: packages\http\tsconfig.json (critical file changed: tsconfig.json)
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:32:43.842Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Restart scheduled — SOURCE full-reload: packages\http\tsconfig.json
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE full-reload: src\workbench\package.json
+[system] Previous process stopping
+[mcp] Service mcp stopped (code=1 signal=?)
+[mcp] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 48016)
+[api] Service api started (pid 48016)
+[api] New process spawned
+[mcp] New process spawned (pid 20700)
+[mcp] Service mcp started (pid 20700)
+[mcp] New process spawned
+[system] Environment reload completed — restart done
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:33:02.998Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\api-runtime\dist\api-context.d.ts (file changed: packages\api-runtime\dist\api-context.d.ts)
+[restart] Restart scheduled — SOURCE update: packages\api-runtime\dist\api-context.d.ts
+[system] Previous process stopping
+[watch] Source file update: packages\api-runtime\dist\api-route-registry.d.ts (file changed: packages\api-runtime\dist\api-route-registry.d.ts)
+[watch] Source file update: packages\api-runtime\dist\index.d.ts (file changed: packages\api-runtime\dist\index.d.ts)
+[watch] Source file update: packages\api-runtime\dist\middleware-pipeline.d.ts (file changed: packages\api-runtime\dist\middleware-pipeline.d.ts)
+[watch] Source file update: packages\api-runtime\dist\route-registration.d.ts (file changed: packages\api-runtime\dist\route-registration.d.ts)
+[watch] Source file update: packages\bac-runtime\dist\bac-runtime.d.ts (file changed: packages\bac-runtime\dist\bac-runtime.d.ts)
+[watch] Source file update: packages\bac-runtime\dist\config-validator.d.ts (file changed: packages\bac-runtime\dist\config-validator.d.ts)
+[watch] Source file update: packages\bac-runtime\dist\index.d.ts (file changed: packages\bac-runtime\dist\index.d.ts)
+[watch] Source file full-reload: packages\http-security\tsconfig.json (critical file changed: tsconfig.json)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 54492)
+[api] Service api started (pid 54492)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\api-runtime\dist\api-route-registry.d.ts
+[system] Previous process stopping
+[watch] Source file update: packages\core\dist\app-discovery.d.ts (file changed: packages\core\dist\app-discovery.d.ts)
+[watch] Source file update: packages\core\dist\app-registry.d.ts (file changed: packages\core\dist\app-registry.d.ts)
+[watch] Source file update: packages\core\dist\application-runtime.d.ts (file changed: packages\core\dist\application-runtime.d.ts)
+[watch] Source file update: packages\core\dist\auth\policy.d.ts (file changed: packages\core\dist\auth\policy.d.ts)
+[watch] Source file update: packages\core\dist\capability-registry.d.ts (file changed: packages\core\dist\capability-registry.d.ts)
+[watch] Source file update: packages\core\dist\capability.d.ts (file changed: packages\core\dist\capability.d.ts)
+[watch] Source file update: packages\core\dist\component-lifecycle.d.ts (file changed: packages\core\dist\component-lifecycle.d.ts)
+[watch] Source file update: packages\core\dist\composition-override-manager.d.ts (file changed: packages\core\dist\composition-override-manager.d.ts)
+[watch] Source file update: packages\core\dist\composition-resolver.d.ts (file changed: packages\core\dist\composition-resolver.d.ts)
+[watch] Source file update: packages\core\dist\config\config-loader.d.ts (file changed: packages\core\dist\config\config-loader.d.ts)
+[watch] Source file update: packages\core\dist\context-registry.d.ts (file changed: packages\core\dist\context-registry.d.ts)
+[watch] Source file update: packages\core\dist\database-resolver.d.ts (file changed: packages\core\dist\database-resolver.d.ts)
+[watch] Source file update: packages\core\dist\effective-permission-resolver.d.ts (file changed: packages\core\dist\effective-permission-resolver.d.ts)
+[watch] Source file update: packages\core\dist\env\env.d.ts (file changed: packages\core\dist\env\env.d.ts)
+[watch] Source file update: packages\core\dist\env\env.schema.d.ts (file changed: packages\core\dist\env\env.schema.d.ts)
+[watch] Source file update: packages\core\dist\event-schema-registry.d.ts (file changed: packages\core\dist\event-schema-registry.d.ts)
+[watch] Source file update: packages\core\dist\file-logger.d.ts (file changed: packages\core\dist\file-logger.d.ts)
+[watch] Source file update: packages\core\dist\http\exception-handler.d.ts (file changed: packages\core\dist\http\exception-handler.d.ts)
+[watch] Source file update: packages\core\dist\http\http-context.d.ts (file changed: packages\core\dist\http\http-context.d.ts)
+[watch] Source file update: packages\core\dist\http\middleware-pipeline.d.ts (file changed: packages\core\dist\http\middleware-pipeline.d.ts)
+[watch] Source file update: packages\core\dist\identity.d.ts (file changed: packages\core\dist\identity.d.ts)
+[watch] Source file update: packages\core\dist\kernel-errors.d.ts (file changed: packages\core\dist\kernel-errors.d.ts)
+[watch] Source file update: packages\core\dist\kernel-module.d.ts (file changed: packages\core\dist\kernel-module.d.ts)
+[watch] Source file update: packages\core\dist\kernel.d.ts (file changed: packages\core\dist\kernel.d.ts)
+[watch] Source file update: packages\core\dist\lifecycle.d.ts (file changed: packages\core\dist\lifecycle.d.ts)
+[watch] Source file update: packages\core\dist\log-handler.d.ts (file changed: packages\core\dist\log-handler.d.ts)
+[watch] Source file update: packages\core\dist\modules\capabilities-module.d.ts (file changed: packages\core\dist\modules\capabilities-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\database-module.d.ts (file changed: packages\core\dist\modules\database-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\events-module.d.ts (file changed: packages\core\dist\modules\events-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\index.d.ts (file changed: packages\core\dist\modules\index.d.ts)
+[watch] Source file update: packages\core\dist\modules\infrastructure-module.d.ts (file changed: packages\core\dist\modules\infrastructure-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\maintenance-module.d.ts (file changed: packages\core\dist\modules\maintenance-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\observability-module.d.ts (file changed: packages\core\dist\modules\observability-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\permissions-module.d.ts (file changed: packages\core\dist\modules\permissions-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\plugin-module.d.ts (file changed: packages\core\dist\modules\plugin-module.d.ts)
+[watch] Source file update: packages\core\dist\modules\theme-module.d.ts (file changed: packages\core\dist\modules\theme-module.d.ts)
+[watch] Source file update: packages\core\dist\observability.d.ts (file changed: packages\core\dist\observability.d.ts)
+[watch] Source file update: packages\core\dist\permission.d.ts (file changed: packages\core\dist\permission.d.ts)
+[watch] Source file update: packages\core\dist\platform-settings.d.ts (file changed: packages\core\dist\platform-settings.d.ts)
+[watch] Source file update: packages\core\dist\plugin\index.d.ts (file changed: packages\core\dist\plugin\index.d.ts)
+[watch] Source file update: packages\core\dist\plugin\plugin-errors.d.ts (file changed: packages\core\dist\plugin\plugin-errors.d.ts)
+[watch] Source file update: packages\core\dist\plugin\plugin-lifecycle-manager.d.ts (file changed: packages\core\dist\plugin\plugin-lifecycle-manager.d.ts)
+[watch] Source file update: packages\core\dist\plugin\plugin-registry-impl.d.ts (file changed: packages\core\dist\plugin\plugin-registry-impl.d.ts)
+[watch] Source file update: packages\core\dist\plugin\plugin-registry.d.ts (file changed: packages\core\dist\plugin\plugin-registry.d.ts)
+[watch] Source file update: packages\core\dist\plugin\plugin-types.d.ts (file changed: packages\core\dist\plugin\plugin-types.d.ts)
+[watch] Source file update: packages\core\dist\providers\base-service-provider.d.ts (file changed: packages\core\dist\providers\base-service-provider.d.ts)
+[watch] Source file update: packages\core\dist\request-diagnostics-store.d.ts (file changed: packages\core\dist\request-diagnostics-store.d.ts)
+[watch] Source file update: packages\core\dist\result.d.ts (file changed: packages\core\dist\result.d.ts)
+[watch] Source file update: packages\core\dist\route-registry.d.ts (file changed: packages\core\dist\route-registry.d.ts)
+[watch] Source file update: packages\core\dist\shell-entry-policy.d.ts (file changed: packages\core\dist\shell-entry-policy.d.ts)
+[watch] Source file update: packages\core\dist\shell-registry.d.ts (file changed: packages\core\dist\shell-registry.d.ts)
+[watch] Source file update: packages\core\dist\shell-user-state.d.ts (file changed: packages\core\dist\shell-user-state.d.ts)
+[watch] Source file update: packages\core\dist\value-objects.d.ts (file changed: packages\core\dist\value-objects.d.ts)
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:33:33.928Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Restart scheduled — SOURCE update: packages\core\dist\app-discovery.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\api-runtime\dist\middleware-pipeline.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\api-runtime\dist\route-registration.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\bac-runtime\dist\bac-runtime.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\bac-runtime\dist\config-validator.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\bac-runtime\dist\index.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE full-reload: packages\http-security\tsconfig.json
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\app-registry.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\application-runtime.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\auth\policy.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\capability-registry.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\capability.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\component-lifecycle.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\composition-override-manager.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\composition-resolver.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\config\config-loader.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\context-registry.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\database-resolver.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\effective-permission-resolver.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\env\env.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\env\env.schema.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\event-schema-registry.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\file-logger.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\http\exception-handler.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\http\http-context.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\http\middleware-pipeline.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\identity.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\kernel-errors.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\kernel-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\kernel.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\lifecycle.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\log-handler.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\capabilities-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\database-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\events-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\index.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\infrastructure-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\maintenance-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\observability-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\permissions-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\plugin-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\modules\theme-module.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\observability.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\permission.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\platform-settings.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\index.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\plugin-errors.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\plugin-lifecycle-manager.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\plugin-registry-impl.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\plugin-registry.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\plugin\plugin-types.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\providers\base-service-provider.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\request-diagnostics-store.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\result.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\route-registry.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\shell-entry-policy.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\shell-registry.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\shell-user-state.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\value-objects.d.ts
+[system] Previous process stopping
+[api] New process spawned (pid 30372)
+[api] Service api started (pid 30372)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:33:51.454Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\http-security\src\index.d.ts (file changed: packages\http-security\src\index.d.ts)
+[restart] Restart scheduled — SOURCE update: packages\http-security\src\index.d.ts
+[system] Previous process stopping
+[watch] Source file update: packages\http-security\src\index.js (file changed: packages\http-security\src\index.js)
+[watch] Source file update: packages\http-security\src\security-middleware.d.ts (file changed: packages\http-security\src\security-middleware.d.ts)
+[watch] Source file update: packages\http-security\src\security-middleware.js (file changed: packages\http-security\src\security-middleware.js)
+[watch] Source file update: packages\server\dist\bac-discovery.js (file changed: packages\server\dist\bac-discovery.js)
+[watch] Source file update: packages\server\dist\config-loader.d.ts (file changed: packages\server\dist\config-loader.d.ts)
+[watch] Source file update: packages\server\dist\config-loader.js (file changed: packages\server\dist\config-loader.js)
+[watch] Source file update: packages\server\dist\control\server-control.js (file changed: packages\server\dist\control\server-control.js)
+[watch] Source file update: packages\server\dist\index.d.ts (file changed: packages\server\dist\index.d.ts)
+[watch] Source file update: packages\server\dist\index.js (file changed: packages\server\dist\index.js)
+[watch] Source file update: packages\server\dist\plugin-kernel-adapter.d.ts (file changed: packages\server\dist\plugin-kernel-adapter.d.ts)
+[watch] Source file update: packages\server\dist\plugin-kernel-adapter.js (file changed: packages\server\dist\plugin-kernel-adapter.js)
+[watch] Source file update: packages\server\dist\plugin-loader.d.ts (file changed: packages\server\dist\plugin-loader.d.ts)
+[watch] Source file update: packages\server\dist\plugin-loader.js (file changed: packages\server\dist\plugin-loader.js)
+[watch] Source file update: packages\server\dist\services\payment\subscription-payment-service.js (file changed: packages\server\dist\services\payment\subscription-payment-service.js)
+[watch] Source file update: packages\server\dist\start-mosaix.d.ts (file changed: packages\server\dist\start-mosaix.d.ts)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 45252)
+[api] Service api started (pid 45252)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\http-security\src\index.js
+[system] Previous process stopping
+[watch] Source file update: packages\ui\dist\styles\accessibility-bridge-token-build.css (file changed: packages\ui\dist\styles\accessibility-bridge-token-build.css)
+[watch] Source file update: packages\ui\dist\styles\feedback.css (file changed: packages\ui\dist\styles\feedback.css)
+[watch] Source file update: packages\ui\dist\styles\forms.css (file changed: packages\ui\dist\styles\forms.css)
+[watch] Source file update: packages\ui\dist\styles\globals.css (file changed: packages\ui\dist\styles\globals.css)
+[watch] Source file update: packages\ui\dist\styles\surfaces.css (file changed: packages\ui\dist\styles\surfaces.css)
+[watch] Source file update: packages\ui\dist\styles\utilities.css (file changed: packages\ui\dist\styles\utilities.css)
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:34:17.488Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\styles\accessibility-bridge-token-build.css
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\http-security\src\security-middleware.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\bac-discovery.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\config-loader.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\config-loader.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\control\server-control.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\index.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\index.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\plugin-kernel-adapter.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\plugin-kernel-adapter.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\plugin-loader.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\plugin-loader.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\services\payment\subscription-payment-service.js
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\server\dist\start-mosaix.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\styles\feedback.css
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\styles\forms.css
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\styles\globals.css
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\styles\surfaces.css
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\styles\utilities.css
+[system] Previous process stopping
+[api] New process spawned (pid 60512)
+[api] Service api started (pid 60512)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:34:33.238Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: src\server\middleware\auth-guard.ts (file changed: src\server\middleware\auth-guard.ts)
+[restart] Restart scheduled — SOURCE update: src\server\middleware\auth-guard.ts
+[system] Previous process stopping
+[watch] Source file update: src\generated-bac-registry.ts (file changed: src\generated-bac-registry.ts)
+[watch] Source file update: src\server\middleware\health-check.middleware.ts (file changed: src\server\middleware\health-check.middleware.ts)
+[watch] Source file update: src\server\middleware\space-resolution.ts (file changed: src\server\middleware\space-resolution.ts)
+[watch] Source file update: src\server\routes\intelligence-routes.ts (file changed: src\server\routes\intelligence-routes.ts)
+[watch] Source file update: src\shell\database\postgres-patches.ts (file changed: src\shell\database\postgres-patches.ts)
+[watch] Source file update: src\shell\experience\experience-adapter.ts (file changed: src\shell\experience\experience-adapter.ts)
+[watch] Source file update: src\shell\experience\experience-view-port.ts (file changed: src\shell\experience\experience-view-port.ts)
+[watch] Source file update: src\shell\experience\inert-contribution-report.ts (file changed: src\shell\experience\inert-contribution-report.ts)
+[watch] Source file update: src\shell\experience\integration-harness.ts (file changed: src\shell\experience\integration-harness.ts)
+[watch] Source file update: src\shell\experience\test-fixtures.ts (file changed: src\shell\experience\test-fixtures.ts)
+[watch] Source file update: src\shell\experience\workbench-compat-facade.ts (file changed: src\shell\experience\workbench-compat-facade.ts)
+[watch] Source file update: src\shell\navigation\desktop-header.ts (file changed: src\shell\navigation\desktop-header.ts)
+[watch] Source file update: src\shell\navigation\index.ts (file changed: src\shell\navigation\index.ts)
+[watch] Source file update: src\shell\seeders\database-seeder.ts (file changed: src\shell\seeders\database-seeder.ts)
+[watch] Source file update: src\test\e2e-test-helpers.ts (file changed: src\test\e2e-test-helpers.ts)
+[watch] Source file update: src\theme\resolve-slot.ts (file changed: src\theme\resolve-slot.ts)
+[watch] Source file update: src\theme\resolve-tokens.ts (file changed: src\theme\resolve-tokens.ts)
+[watch] Source file update: src\workbench\adapters\runtime\runtime-port.ts (file changed: src\workbench\adapters\runtime\runtime-port.ts)
+[watch] Source file update: src\workbench\context\workspace-context.ts (file changed: src\workbench\context\workspace-context.ts)
+[watch] Source file update: src\workbench\core\configuration\workbench-config-loader.ts (file changed: src\workbench\core\configuration\workbench-config-loader.ts)
+[watch] Source file update: src\workbench\core\contracts\workbench-configuration.ts (file changed: src\workbench\core\contracts\workbench-configuration.ts)
+[watch] Source file update: src\workbench\core\contributions\command-validator.ts (file changed: src\workbench\core\contributions\command-validator.ts)
+[watch] Source file update: src\workbench\core\contributions\contribution-registry.ts (file changed: src\workbench\core\contributions\contribution-registry.ts)
+[watch] Source file update: src\workbench\core\contributions\contribution-resolver.ts (file changed: src\workbench\core\contributions\contribution-resolver.ts)
+[watch] Source file update: src\workbench\core\contributions\contribution-validator.ts (file changed: src\workbench\core\contributions\contribution-validator.ts)
+[watch] Source file update: src\workbench\core\contributions\create-default-validators.ts (file changed: src\workbench\core\contributions\create-default-validators.ts)
+[watch] Source file update: src\workbench\core\contributions\errors.ts (file changed: src\workbench\core\contributions\errors.ts)
+[watch] Source file update: src\workbench\core\contributions\order-resolver.ts (file changed: src\workbench\core\contributions\order-resolver.ts)
+[watch] Source file update: src\workbench\core\contributions\page-validator.ts (file changed: src\workbench\core\contributions\page-validator.ts)
+[watch] Source file update: src\workbench\core\contributions\section-validator.ts (file changed: src\workbench\core\contributions\section-validator.ts)
+[watch] Source file update: src\workbench\index.ts (file changed: src\workbench\index.ts)
+[watch] Source file update: src\workbench\layout\engine\layout-engine.ts (file changed: src\workbench\layout\engine\layout-engine.ts)
+[watch] Source file update: src\workbench\layout\engine\resolved-layout.ts (file changed: src\workbench\layout\engine\resolved-layout.ts)
+[watch] Source file update: src\workbench\navigation\engine\navigation-engine.ts (file changed: src\workbench\navigation\engine\navigation-engine.ts)
+[watch] Source file update: src\workbench\navigation\engine\resolved-navigation.ts (file changed: src\workbench\navigation\engine\resolved-navigation.ts)
+[watch] Source file update: src\workbench\rendering\engine\rendering-adapter.ts (file changed: src\workbench\rendering\engine\rendering-adapter.ts)
+[watch] Source file update: src\workbench\rendering\engine\resolved-to-html.ts (file changed: src\workbench\rendering\engine\resolved-to-html.ts)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 20608)
+[api] Service api started (pid 20608)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: src\generated-bac-registry.ts
+[system] Previous process stopping
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 13824)
+[api] Service api started (pid 13824)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: src\server\middleware\health-check.middleware.ts
+[system] Previous process stopping
+[watch] Source file update: packages\core\dist\index.d.ts (file changed: packages\core\dist\index.d.ts)
+[watch] Source file update: packages\core\dist\event-bus.d.ts (file changed: packages\core\dist\event-bus.d.ts)
+[watch] Source file update: packages\core\dist\timestamp-validation.d.ts (file changed: packages\core\dist\timestamp-validation.d.ts)
+[watch] Source file update: packages\core\dist\canonicalize.d.ts (file changed: packages\core\dist\canonicalize.d.ts)
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:35:27.094Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Restart scheduled — SOURCE update: packages\core\dist\index.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\server\routes\intelligence-routes.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\database\postgres-patches.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\experience\experience-adapter.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\experience\experience-view-port.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\experience\inert-contribution-report.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\experience\integration-harness.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\experience\test-fixtures.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\experience\workbench-compat-facade.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\navigation\desktop-header.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\navigation\index.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\shell\seeders\database-seeder.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\test\e2e-test-helpers.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\theme\resolve-slot.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\theme\resolve-tokens.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\adapters\runtime\runtime-port.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\context\workspace-context.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\configuration\workbench-config-loader.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contracts\workbench-configuration.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\command-validator.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\contribution-registry.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\contribution-resolver.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\contribution-validator.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\create-default-validators.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\errors.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\order-resolver.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\page-validator.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\core\contributions\section-validator.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\index.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\layout\engine\layout-engine.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\layout\engine\resolved-layout.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\navigation\engine\navigation-engine.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\navigation\engine\resolved-navigation.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\rendering\engine\rendering-adapter.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: src\workbench\rendering\engine\resolved-to-html.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\event-bus.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\timestamp-validation.d.ts
+[system] Previous process stopping
+[restart] Restart scheduled — SOURCE update: packages\core\dist\canonicalize.d.ts
+[system] Previous process stopping
+[api] New process spawned (pid 39768)
+[api] Service api started (pid 39768)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:35:39.704Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\ports\logging\src\index.ts (file changed: packages\ports\logging\src\index.ts)
+[restart] Restart scheduled — SOURCE update: packages\ports\logging\src\index.ts
+[system] Previous process stopping
+[watch] Source file update: packages\adapters\logger-pino\src\index.ts (file changed: packages\adapters\logger-pino\src\index.ts)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 7076)
+[api] Service api started (pid 7076)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\adapters\logger-pino\src\index.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:36:25.953Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Operation failed — restart (SOURCE update: packages\adapters\logger-pino\src\index.ts): taskkill a échoué pour PID 7076, code=255
+[watch] Source file update: packages\ui\dist\themes\index.d.ts (file changed: packages\ui\dist\themes\index.d.ts)
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\themes\index.d.ts
+[system] Previous process stopping
+[api] New process spawned (pid 27920)
+[api] Service api started (pid 27920)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[watch] Source file update: packages\ui\dist\themes\theme-resolver.d.ts (file changed: packages\ui\dist\themes\theme-resolver.d.ts)
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\themes\theme-resolver.d.ts
+[system] Previous process stopping
+[watch] Source file update: packages\ui\dist\tokens\design-tokens.d.ts (file changed: packages\ui\dist\tokens\design-tokens.d.ts)
+[watch] Source file update: packages\ui\dist\types.d.ts (file changed: packages\ui\dist\types.d.ts)
+[watch] Source file update: packages\ui\dist\themes\ThemeProvider.d.ts (file changed: packages\ui\dist\themes\ThemeProvider.d.ts)
+[watch] Source file update: packages\ui\dist\themes\ijideals.tokens.d.ts (file changed: packages\ui\dist\themes\ijideals.tokens.d.ts)
+[watch] Source file update: packages\ui\dist\tokens\index.d.ts (file changed: packages\ui\dist\tokens\index.d.ts)
+[watch] Source file update: packages\ui\dist\tokens\css-vars.d.ts (file changed: packages\ui\dist\tokens\css-vars.d.ts)
+[watch] Source file update: packages\ui\dist\index.d.ts (file changed: packages\ui\dist\index.d.ts)
+[watch] Source file update: packages\ui\dist\lib\index.d.ts (file changed: packages\ui\dist\lib\index.d.ts)
+[watch] Source file update: packages\ui\dist\lib\cx.d.ts (file changed: packages\ui\dist\lib\cx.d.ts)
+[watch] Source file update: packages\ui\dist\lib\keyboard.d.ts (file changed: packages\ui\dist\lib\keyboard.d.ts)
+[watch] Source file update: packages\ui\dist\lib\contrast.d.ts (file changed: packages\ui\dist\lib\contrast.d.ts)
+[watch] Source file update: packages\ui\dist\hooks\index.d.ts (file changed: packages\ui\dist\hooks\index.d.ts)
+[watch] Source file update: packages\ui\dist\hooks\useTheme.d.ts (file changed: packages\ui\dist\hooks\useTheme.d.ts)
+[watch] Source file update: packages\ui\dist\hooks\useFocusTrap.d.ts (file changed: packages\ui\dist\hooks\useFocusTrap.d.ts)
+[watch] Source file update: packages\ui\dist\components\layout\index.d.ts (file changed: packages\ui\dist\components\layout\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\layout\Container.d.ts (file changed: packages\ui\dist\components\layout\Container.d.ts)
+[watch] Source file update: packages\ui\dist\components\surfaces\index.d.ts (file changed: packages\ui\dist\components\surfaces\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\surfaces\Card.d.ts (file changed: packages\ui\dist\components\surfaces\Card.d.ts)
+[watch] Source file update: packages\ui\dist\components\surfaces\Modal.d.ts (file changed: packages\ui\dist\components\surfaces\Modal.d.ts)
+[watch] Source file update: packages\ui\dist\components\navigation\index.d.ts (file changed: packages\ui\dist\components\navigation\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\navigation\Dropdown.d.ts (file changed: packages\ui\dist\components\navigation\Dropdown.d.ts)
+[watch] Source file update: packages\ui\dist\components\data-display\index.d.ts (file changed: packages\ui\dist\components\data-display\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\data-display\Badge.d.ts (file changed: packages\ui\dist\components\data-display\Badge.d.ts)
+[watch] Source file update: packages\ui\dist\components\data-display\Progress.d.ts (file changed: packages\ui\dist\components\data-display\Progress.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\index.d.ts (file changed: packages\ui\dist\components\forms\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\Button.d.ts (file changed: packages\ui\dist\components\forms\Button.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\IconButton.d.ts (file changed: packages\ui\dist\components\forms\IconButton.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\Input.d.ts (file changed: packages\ui\dist\components\forms\Input.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\Textarea.d.ts (file changed: packages\ui\dist\components\forms\Textarea.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\Select.d.ts (file changed: packages\ui\dist\components\forms\Select.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\Checkbox.d.ts (file changed: packages\ui\dist\components\forms\Checkbox.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\Switch.d.ts (file changed: packages\ui\dist\components\forms\Switch.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\FormField.d.ts (file changed: packages\ui\dist\components\forms\FormField.d.ts)
+[watch] Source file update: packages\ui\dist\components\forms\FormFieldContext.d.ts (file changed: packages\ui\dist\components\forms\FormFieldContext.d.ts)
+[watch] Source file update: packages\ui\dist\components\feedback\index.d.ts (file changed: packages\ui\dist\components\feedback\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\feedback\Alert.d.ts (file changed: packages\ui\dist\components\feedback\Alert.d.ts)
+[watch] Source file update: packages\ui\dist\components\feedback\Spinner.d.ts (file changed: packages\ui\dist\components\feedback\Spinner.d.ts)
+[watch] Source file update: packages\ui\dist\components\typography\index.d.ts (file changed: packages\ui\dist\components\typography\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\typography\Label.d.ts (file changed: packages\ui\dist\components\typography\Label.d.ts)
+[watch] Source file update: packages\ui\dist\components\media\index.d.ts (file changed: packages\ui\dist\components\media\index.d.ts)
+[watch] Source file update: packages\ui\dist\components\utilities\index.d.ts (file changed: packages\ui\dist\components\utilities\index.d.ts)
+[watch] Source file update: packages\dev-server\dist\index.d.ts (file changed: packages\dev-server\dist\index.d.ts)
+[watch] Source file update: packages\dev-server\dist\dev-server.d.ts (file changed: packages\dev-server\dist\dev-server.d.ts)
+[watch] Source file update: packages\hmr-bus\dist\index.d.ts (file changed: packages\hmr-bus\dist\index.d.ts)
+[watch] Source file update: packages\hmr-bus\dist\hmr-bus.d.ts (file changed: packages\hmr-bus\dist\hmr-bus.d.ts)
+[watch] Source file update: packages\dev-server\dist\errors.d.ts (file changed: packages\dev-server\dist\errors.d.ts)
+[watch] Source file update: packages\dev-server\dist\dev-server-error.d.ts (file changed: packages\dev-server\dist\dev-server-error.d.ts)
+[watch] Source file update: packages\setup-engine\dist\index.d.ts (file changed: packages\setup-engine\dist\index.d.ts)
+[watch] Source file update: packages\setup-contracts\dist\index.d.ts (file changed: packages\setup-contracts\dist\index.d.ts)
+[watch] Source file update: packages\setup-core\dist\index.d.ts (file changed: packages\setup-core\dist\index.d.ts)
+[watch] Source file update: packages\scaffolding\dist\index.d.ts (file changed: packages\scaffolding\dist\index.d.ts)
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:36:49.099Z","fields":{"component":"ShellServer"}}
+[watch] Source file update: packages\adapters\logger-winston\src\index.ts (file changed: packages\adapters\logger-winston\src\index.ts)
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 10728)
+[api] Service api started (pid 10728)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\tokens\design-tokens.d.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:37:01.559Z","fields":{"component":"ShellServer"}}
+[api] {"level":"info","message":"Boot: createApplication done","timestamp":"2026-11-29T01:37:01.895Z","fields":{"component":"ShellServer"}}
+[api] {"level":"info","message":"Boot: Shell configuration loaded from 1.0.0","timestamp":"2026-11-29T01:37:01.899Z","fields":{"component":"ShellServer"}}
+[api] {"level":"info","message":"Boot: platformSettingsService initialized with PostgresPlatformSettingsStore","timestamp":"2026-11-29T01:37:01.902Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 54640)
+[api] Service api started (pid 54640)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\types.d.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:37:11.454Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 40440)
+[api] Service api started (pid 40440)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\themes\ThemeProvider.d.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:37:20.715Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[api] New process spawned (pid 11984)
+[api] Service api started (pid 11984)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\themes\ijideals.tokens.d.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:37:30.713Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+[restart] Operation failed — restart (SOURCE update: packages\ui\dist\themes\ijideals.tokens.d.ts): taskkill a échoué pour PID 11984, code=255
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\tokens\index.d.ts
+[system] Previous process stopping
+[api] New process spawned (pid 4892)
+[api] Service api started (pid 4892)
+[api] New process spawned
+[system] Environment reload completed — restart done
+[restart] Restart scheduled — SOURCE update: packages\ui\dist\tokens\css-vars.d.ts
+[system] Previous process stopping
+[api] DEBUG SocialAuthService constructor config: undefined
+[api] DEBUG SocialAuthService.config: undefined
+[api] {"level":"info","message":"Boot: createApplication starting","timestamp":"2026-11-29T01:37:41.157Z","fields":{"component":"ShellServer"}}
+[api] Service api stopped (code=1 signal=?)
+[api] Process terminated (code=1 signal=?)
+ ELIFECYCLE  Command failed with exit code 1.

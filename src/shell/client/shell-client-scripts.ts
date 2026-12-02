@@ -3,6 +3,15 @@
  * Provides unified toast, dialogs, localization, theme, user/space switcher, search, command palette & dev inspector.
  */
 
+import {
+  renderMobileNavStyles,
+  renderMobileNavigationClientScript,
+} from "../navigation/mobile.js";
+import {
+  THEME_SWITCH_CSS,
+  renderThemeSwitchClientScript,
+} from "../navigation/theme-switch.js";
+
 export function renderShellToastContainer(): string {
   return `<div id="shell-toast-container" class="fixed bottom-4 right-4 z-[300] flex flex-col gap-2 max-w-sm w-full pointer-events-auto"></div>`;
 }
@@ -224,9 +233,68 @@ export function getShellClientScripts(): string {
           if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
         };
 
-        // Safe User Dropdown Toggle
+        // Right user-menu drawer (Citadelle IAM mockup). The trigger is the
+        // header pill and the mobile "Compte" item. The drawer is rendered at
+        // page level, outside the header's backdrop-filter containing block.
+        window.openUserMenuDrawer = function() {
+          const drawer = document.getElementById('user-menu-drawer');
+          const backdrop = document.getElementById('user-menu-backdrop');
+          const btn = document.getElementById('user-menu-button');
+          if (!drawer) return;
+          drawer.classList.remove('translate-x-full', 'pointer-events-none');
+          drawer.setAttribute('aria-hidden', 'false');
+          if (backdrop) {
+            backdrop.classList.remove('opacity-0', 'pointer-events-none');
+            backdrop.classList.add('opacity-100');
+          }
+          if (btn) btn.setAttribute('aria-expanded', 'true');
+        };
+
+        window.closeUserMenuDrawer = function() {
+          const drawer = document.getElementById('user-menu-drawer');
+          const backdrop = document.getElementById('user-menu-backdrop');
+          const btn = document.getElementById('user-menu-button');
+          if (!drawer) return;
+          drawer.classList.add('translate-x-full', 'pointer-events-none');
+          drawer.setAttribute('aria-hidden', 'true');
+          if (backdrop) {
+            backdrop.classList.add('opacity-0', 'pointer-events-none');
+            backdrop.classList.remove('opacity-100');
+          }
+          if (btn) btn.setAttribute('aria-expanded', 'false');
+        };
+
+        window.toggleUserMenuDrawer = function(e) {
+          if (e) e.stopPropagation();
+          const drawer = document.getElementById('user-menu-drawer');
+          if (!drawer) return window.toggleUserDropdown(e);
+          if (drawer.getAttribute('aria-hidden') === 'true') window.openUserMenuDrawer();
+          else window.closeUserMenuDrawer();
+        };
+
+        window.toggleUserMenuSpaces = function(btn) {
+          const list = document.getElementById('user-menu-spaces-list');
+          if (!list) return;
+          const expanded = btn ? btn.getAttribute('aria-expanded') === 'true' : !list.classList.contains('hidden');
+          list.classList.toggle('hidden', expanded);
+          list.classList.toggle('flex', !expanded);
+          if (btn) {
+            btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+            const icon = btn.querySelector('.material-symbols-outlined');
+            if (icon) icon.textContent = expanded ? 'expand_more' : 'expand_less';
+          }
+        };
+
+        // Safe User Dropdown Toggle (legacy alias, kept for pages without the
+        // right drawer; delegates to the drawer when it is mounted).
         window.toggleUserDropdown = function(e) {
           if (e) e.stopPropagation();
+          const drawer = document.getElementById('user-menu-drawer');
+          if (drawer) {
+            if (drawer.getAttribute('aria-hidden') === 'true') window.openUserMenuDrawer();
+            else window.closeUserMenuDrawer();
+            return;
+          }
           const menu = document.getElementById('user-menu-dropdown');
           const btn = document.getElementById('user-menu-button');
           if (menu) {
@@ -234,25 +302,56 @@ export function getShellClientScripts(): string {
           }
         };
 
-        window.toggleMobileDrawer = function() {
+        // Une seule implémentation : le contrôleur LIFO partagé prend le
+        // relais dès qu'il est monté ; le repli historique reste pour les
+        // pages qui n'incluent pas le panneau mobile.
+        window.toggleMobileDrawer = function(e) {
+          if (e) e.stopPropagation();
+          if (window.__mosaixNavOverlay) return window.__mosaixNavOverlay.toggle('mobile-drawer');
           const drawer = document.getElementById('mobile-drawer');
           if (drawer) window.setOverlayOpen(drawer, null, drawer.classList.contains('hidden'));
         };
 
-        window.toggleMobileCreateSheet = function() {
+        // Navigation contextuelle mobile (sidebar secondaire du BAC actif).
+        // Le rail secondaire n'est visible qu'a partir de lg : sur telephone,
+        // ce panneau donne acces aux memes actions, filtrees cote serveur.
+        window.toggleSecondaryNavMobile = function(open, trigger) {
+          const panel = document.getElementById('secondary-nav-mobile');
+          if (!panel) return;
+          const shouldOpen = typeof open === 'boolean' ? open : panel.classList.contains('hidden');
+          const triggerBtn = trigger || document.querySelector('[aria-controls="secondary-nav-mobile"]');
+          window.setOverlayOpen(panel, triggerBtn || null, shouldOpen);
+          panel.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+        };
+
+        // Lanceur d'applications (grille des BAC visibles, façon Google).
+        window.toggleAppsLauncher = function(e) {
+          if (e) e.stopPropagation();
+          const panel = document.getElementById('apps-launcher-panel');
+          const btn = document.querySelector('#apps-launcher > button');
+          if (!panel) return;
+          window.setOverlayOpen(panel, btn, panel.classList.contains('hidden'));
+        };
+
+        window.toggleMobileCreateSheet = function(e) {
+          if (e) e.stopPropagation();
+          if (window.__mosaixNavOverlay) return window.__mosaixNavOverlay.toggle('mobile-create-sheet');
           const sheet = document.getElementById('mobile-create-sheet');
           if (sheet) window.setOverlayOpen(sheet, null, sheet.classList.contains('hidden'));
         };
 
-        window.toggleMobileNotificationsSheet = function() {
+        window.toggleMobileNotificationsSheet = function(e) {
+          if (e) e.stopPropagation();
+          if (window.__mosaixNavOverlay) return window.__mosaixNavOverlay.toggle('mobile-notifications-sheet');
           const sheet = document.getElementById('mobile-notifications-sheet');
           if (sheet) window.setOverlayOpen(sheet, null, sheet.classList.contains('hidden'));
         };
 
-        // Command Palette & Dev Inspector Wiring
+        // Command Palette & Dev Inspector Wiring — IDs canoniques (T1/D09).
         window.openCommandPalette = function() {
-          const modal = document.getElementById('command-palette-modal');
-          const input = document.getElementById('command-palette-input');
+          if (window.__mosaixNavPalette) return window.__mosaixNavPalette.open();
+          const modal = document.getElementById('mosaix-cmd-palette');
+          const input = document.getElementById('mosaix-cmd-input');
           if (modal) {
             window.setOverlayOpen(modal, null, true);
             if (input) setTimeout(() => input.focus(), 50);
@@ -260,7 +359,8 @@ export function getShellClientScripts(): string {
         };
 
         window.closeCommandPalette = function() {
-          const modal = document.getElementById('command-palette-modal');
+          if (window.__mosaixNavPalette) return window.__mosaixNavPalette.close();
+          const modal = document.getElementById('mosaix-cmd-palette');
           if (modal) window.setOverlayOpen(modal, null, false);
         };
 
@@ -272,20 +372,6 @@ export function getShellClientScripts(): string {
         window.toggleDevInspector = function() {
           const drawer = document.getElementById('dev-inspector-drawer');
           if (drawer) window.setOverlayOpen(drawer, null, drawer.classList.contains('hidden'));
-        };
-
-        window.markNotificationsAsRead = function() {
-          const badges = document.querySelectorAll('.notification-unread-badge');
-          badges.forEach(b => b.classList.add('hidden'));
-          const notifList = document.getElementById('notifications-list-container');
-          const emptyState = document.getElementById('notifications-empty-state');
-          if (notifList && emptyState) {
-            notifList.classList.add('hidden');
-            emptyState.classList.remove('hidden');
-          }
-          if (typeof window.showToast === 'function') {
-            window.showToast('Toutes les notifications sont marquées comme lues', 'success', 2500);
-          }
         };
 
         window.openFeedComposer = function() {
@@ -456,13 +542,28 @@ export function getShellClientScripts(): string {
           }
         });
 
-        // Close dropdowns and modals on click outside or keydown
+        // Close dropdowns, drawer and modals on click outside or keydown
         document.addEventListener('click', function(e) {
+          const drawer = document.getElementById('user-menu-drawer');
+          const drawerBtn = document.getElementById('user-menu-button');
+          if (drawer && drawer.getAttribute('aria-hidden') === 'false') {
+            if (!drawer.contains(e.target) && (!drawerBtn || !drawerBtn.contains(e.target))) {
+              window.closeUserMenuDrawer();
+            }
+          }
           const menu = document.getElementById('user-menu-dropdown');
           const btn = document.getElementById('user-menu-button');
           if (menu && !menu.classList.contains('hidden')) {
             if (!menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
               window.setOverlayOpen(menu, btn, false);
+            }
+          }
+          const appsPanel = document.getElementById('apps-launcher-panel');
+          const appsRoot = document.getElementById('apps-launcher');
+          if (appsPanel && !appsPanel.classList.contains('hidden')) {
+            if (!appsRoot || !appsRoot.contains(e.target)) {
+              const appsBtn = appsRoot ? appsRoot.querySelector('button') : null;
+              window.setOverlayOpen(appsPanel, appsBtn, false);
             }
           }
         });
@@ -477,6 +578,7 @@ export function getShellClientScripts(): string {
               window.openCommandPalette();
             }
           } else if (e.key === 'Escape') {
+            window.closeUserMenuDrawer();
             const menu = document.getElementById('user-menu-dropdown');
             const btn = document.getElementById('user-menu-button');
             if (menu && !menu.classList.contains('hidden')) {
@@ -484,6 +586,15 @@ export function getShellClientScripts(): string {
             }
             window.closeCommandPalette();
             window.closeDevInspector();
+            if (typeof window.toggleAppsLauncher === 'function') {
+              const appsPanel = document.getElementById('apps-launcher-panel');
+              if (appsPanel && !appsPanel.classList.contains('hidden')) {
+                window.toggleAppsLauncher();
+              }
+            }
+            if (typeof window.toggleSecondaryNavMobile === 'function') {
+              window.toggleSecondaryNavMobile(false);
+            }
           }
         });
 
@@ -513,6 +624,17 @@ export function getShellClientScripts(): string {
               item.classList.add('hidden');
             }
           });
+          // Sections : masquer celles sans résultat, déplier celles qui en ont.
+          const groups = container.querySelectorAll('details[data-nav-group]');
+          groups.forEach(group => {
+            const matches = group.querySelectorAll('.sidebar-nav-item:not(.hidden)').length;
+            if (q && matches === 0) {
+              group.classList.add('hidden');
+              return;
+            }
+            group.classList.remove('hidden');
+            if (q) group.setAttribute('open', '');
+          });
           const emptyMsg = document.getElementById('secondary-sidebar-empty-state');
           if (emptyMsg) {
             if (visibleCount === 0 && q) {
@@ -522,6 +644,37 @@ export function getShellClientScripts(): string {
             }
           }
         };
+
+        // Sections pliables de la sidebar secondaire : l'état est mémorisé par
+        // groupe, et la section contenant la page courante reste toujours
+        // dépliée. Sans JavaScript, les sections restent ouvertes (attribut SSR open).
+        window.initSecondaryNavGroups = function() {
+          const container = document.getElementById('mosaix-slot-shell-sidebar-secondary');
+          if (!container) return;
+          const prefix = 'mosaix_nav_group_';
+          container.querySelectorAll('details[data-nav-group]').forEach(function(group) {
+            const id = group.getAttribute('data-nav-group') || '';
+            let collapsed = false;
+            try { collapsed = window.localStorage.getItem(prefix + id) === '0'; } catch (e) {}
+            if (group.querySelector('[aria-current="page"]')) collapsed = false;
+            if (collapsed) group.removeAttribute('open');
+            // Seul un clic utilisateur mémorise l'état : les basculements
+            // programmatiques (recherche, restauration) ne polluent pas la
+            // préférence.
+            const summary = group.querySelector('summary');
+            if (!summary) return;
+            summary.addEventListener('click', function() {
+              window.setTimeout(function() {
+                try { window.localStorage.setItem(prefix + id, group.open ? '1' : '0'); } catch (e) {}
+              }, 0);
+            });
+          });
+        };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', window.initSecondaryNavGroups);
+        } else {
+          window.initSecondaryNavGroups();
+        }
 
         window.clearSecondarySidebarFilter = function() {
           const input = document.getElementById('secondary-sidebar-filter');
@@ -556,41 +709,58 @@ export function getShellClientScripts(): string {
             const tip = document.getElementById('rail-tooltip');
             if (!tip) return;
             const sub = anchor.getAttribute('data-rail-sub') || '';
-            tip.innerHTML = '';
-            const titleEl = document.createElement('span');
-            titleEl.className = 'rail-tip-title';
-            titleEl.textContent = title;
-            tip.appendChild(titleEl);
-            if (sub) {
-              const subEl = document.createElement('span');
-              subEl.className = 'rail-tip-sub';
-              subEl.textContent = sub;
-              tip.appendChild(subEl);
-            }
-            const rect = anchor.getBoundingClientRect();
-            if (!rect.width && !rect.height) return;
-            const maxLeft = Math.max(88, window.innerWidth - 232);
-            tip.style.left = Math.min(rect.right + 12, maxLeft) + 'px';
-            const half = 28;
-            tip.style.top = Math.max(half, Math.min(rect.top + rect.height / 2, window.innerHeight - half)) + 'px';
-            tip.classList.add('rail-tip-visible');
-            tip.setAttribute('aria-hidden', 'false');
+            
+            requestAnimationFrame(() => {
+              tip.innerHTML = '';
+              const titleEl = document.createElement('span');
+              titleEl.className = 'rail-tip-title';
+              titleEl.textContent = title;
+              tip.appendChild(titleEl);
+              if (sub) {
+                const subEl = document.createElement('span');
+                subEl.className = 'rail-tip-sub';
+                subEl.textContent = sub;
+                tip.appendChild(subEl);
+              }
+              const rect = anchor.getBoundingClientRect();
+              if (!rect.width && !rect.height) return;
+              const maxLeft = Math.max(88, window.innerWidth - 232);
+              tip.style.left = Math.min(rect.right + 12, maxLeft) + 'px';
+              const half = 28;
+              tip.style.top = Math.max(half, Math.min(rect.top + rect.height / 2, window.innerHeight - half)) + 'px';
+              tip.classList.add('rail-tip-visible');
+              tip.setAttribute('aria-hidden', 'false');
+            });
           }
 
-          document.addEventListener('mouseover', function(e) {
+          const onMouseOver = function(e) {
             const anchor = e.target && e.target.closest ? e.target.closest('[data-rail-tip]') : null;
             if (anchor) showRailTip(anchor);
             else hideRailTip();
-          });
-          document.addEventListener('focusin', function(e) {
+          };
+          const onFocusIn = function(e) {
             const anchor = e.target && e.target.closest ? e.target.closest('[data-rail-tip]') : null;
             if (anchor) showRailTip(anchor);
-          });
-          document.addEventListener('focusout', hideRailTip);
-          document.addEventListener('scroll', hideRailTip, true);
-          window.addEventListener('resize', hideRailTip);
-          document.addEventListener('keydown', function(e) {
+          };
+          const onKeyDown = function(e) {
             if (e.key === 'Escape') hideRailTip();
+          };
+
+          document.addEventListener('mouseover', onMouseOver, { passive: true });
+          document.addEventListener('focusin', onFocusIn);
+          document.addEventListener('focusout', hideRailTip);
+          document.addEventListener('scroll', hideRailTip, { passive: true, capture: true });
+          window.addEventListener('resize', hideRailTip, { passive: true });
+          document.addEventListener('keydown', onKeyDown);
+
+          if (!window.__mosaixCleanups) window.__mosaixCleanups = [];
+          window.__mosaixCleanups.push(function() {
+            document.removeEventListener('mouseover', onMouseOver);
+            document.removeEventListener('focusin', onFocusIn);
+            document.removeEventListener('focusout', hideRailTip);
+            document.removeEventListener('scroll', hideRailTip, true);
+            window.removeEventListener('resize', hideRailTip);
+            document.removeEventListener('keydown', onKeyDown);
           });
         })();
 
@@ -609,5 +779,9 @@ export function getShellClientScripts(): string {
         }, 50);
       })();
     </script>
+    ${renderMobileNavStyles()}
+    <style data-mx-theme-switch>${THEME_SWITCH_CSS}</style>
+    ${renderThemeSwitchClientScript()}
+    ${renderMobileNavigationClientScript()}
   `;
 }

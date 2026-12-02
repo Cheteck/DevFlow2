@@ -1,0 +1,403 @@
+{
+  "servers": [
+    {
+      "name": "Mosaix Production Server",
+      "description": "Main production HTTP server handling all requests via ShellModule",
+      "techStack": {
+        "language": "TypeScript 5.7.0",
+        "runtime": "Node.js ≥22 (ESM)",
+        "packageManager": "pnpm 9.15.4",
+        "buildTool": "TypeScript (tsc --build)",
+        "coreFrameworks": [
+          "@mosaix/server@0.1.0",
+          "@mosaix/core@0.1.0",
+          "@mosaix/http@0.1.0",
+          "@mosaix/api-runtime@workspace:*",
+          "@mosaix/bac-runtime@workspace:*",
+          "@mosaix/contracts@workspace:*",
+          "@mosaix/config@workspace:*",
+          "@mosaix/container@workspace:*",
+          "@mosaix/database@workspace:*",
+          "@mosaix/migrations@workspace:*",
+          "@mosaix/theme@workspace:*",
+          "@mosaix/security@workspace:*",
+          "@mosaix/conformance@workspace:*",
+          "@mosaix/support@workspace:*"
+        ],
+        "projectPackages": [
+          "@ijideals/commerce",
+          "@ijideals/solara",
+          "@ijideals/booking",
+          "@ijideals/spaces",
+          "@ijideals/beam",
+          "@ijideals/portfolio",
+          "@ijideals/citadelle",
+          "@ijideals/imperia",
+          "@ijideals/developer-portal",
+          "@ijideals/solidarity",
+          "@ijideals/subscription",
+          "@ijideals/inventory",
+          "@ijideals/payment-processing",
+          "@ijideals/shifty"
+        ],
+        "keyExternalDeps": {
+          "zod": "3.25.76",
+          "uuid": "11.0.0"
+        }
+      },
+      "version": "0.1.0",
+      "configFilePaths": [
+        "config/app.config.ts",
+        "config/shell.config.json",
+        "config/bacs.json",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "tsconfig.json",
+        ".npmrc",
+        ".env",
+        ".env.local"
+      ],
+      "entryPoint": {
+        "primaryFile": "src/start.ts",
+        "primaryFunction": "Module default export (top-level await) → startMosaix() → server.start()",
+        "orchestrationFile": "packages/server/src/start-mosaix.ts",
+        "orchestrationFunction": "startMosaix(options)",
+        "callChain": "src/start.ts → startMosaix() → MosaixServer { start, stop, getKernel }",
+        "scripts": {
+          "start": "pnpm start",
+          "serve": "pnpm serve"
+        }
+      },
+      "customExtensions": [
+        {
+          "name": "ShellModule Contract",
+          "type": "Framework-Project Boundary",
+          "definedIn": "@mosaix/contracts",
+          "projectImplementation": "src/shell/shell.ts → createProjectShell()",
+          "methods": [
+            "handleHttp(req, res, requestId): Promise<boolean>",
+            "handleRequest(context): Promise<ShellResponse | null>",
+            "initialize(): Promise<void>",
+            "shutdown(): Promise<void>"
+          ],
+          "description": "Project owns full HTTP pipeline via handleHttp → delegates to src/host.ts:handleHostRequest()"
+        },
+        {
+          "name": "BAC Lifecycle Hooks",
+          "type": "Framework → Project",
+          "source": "@mosaix/bac-runtime",
+          "hooks": [
+            {
+              "name": "discoverAndLoadBacs",
+              "phase": "Discovery",
+              "purpose": "Scans apps/ + plugins/, loads manifests"
+            },
+            {
+              "name": "activateBacs",
+              "phase": "Activation",
+              "purpose": "Registers routes, middlewares, integration points via apiRouteRegistry, apiRuntime, compositionContext"
+            },
+            {
+              "name": "initializeBacs",
+              "phase": "Initialization",
+              "purpose": "Calls BAC initialize(context) with config, DI container, scoped logger"
+            },
+            {
+              "name": "shutdownBacs",
+              "phase": "Shutdown",
+              "purpose": "Graceful cleanup"
+            }
+          ],
+          "bacManifestFields": ["id", "name", "route", "renderView?", "loadDescriptor?", "contributions"]
+        },
+        {
+          "name": "Declarative Shell Configuration",
+          "type": "Project → Framework",
+          "configFile": "config/shell.config.json",
+          "loader": "FileShellConfigLoader in src/shell/config/config-loader.ts",
+          "sections": [
+            "branding",
+            "navigation.groups / globalItems",
+            "bacContributions[] (primary extension point)",
+            "experience (unauthenticatedStrategy, guestExperience)",
+            "theme (availableThemeIds[], userSelectable)",
+            "uiCapabilities (commandPalette, liveEditor, notifications, mobileDrawer, presence)"
+          ],
+          "bacContributionFields": ["id", "name", "route", "visibleInNavigation", "requiresAuth", "adminOnly", "anonymousViews[]", "strictViews[]", "actions[]", "actionGroups[]"]
+        },
+        {
+          "name": "API Runtime Middleware Pipeline",
+          "type": "Framework + Project",
+          "configuredIn": "packages/server/src/start-mosaix.ts",
+          "systemMiddlewares": [
+            { "name": "cors", "priority": 100, "description": "CORS headers" },
+            { "name": "security-headers", "priority": 90, "description": "X-Content-Type-Options, X-Frame-Options, etc." },
+            { "name": "body-parser", "priority": 80, "description": "Delegated to HTTP kernel" },
+            { "name": "fail-fast", "priority": 95, "description": "Aborts when health check fails (excludes health endpoints)" },
+            { "name": "timeout-enforcement", "priority": 90, "description": "Adaptive timeout with 503 (excludes health endpoints)" }
+          ],
+          "projectExtension": "BACs can register additional middlewares via activateBacs()"
+        },
+        {
+          "name": "Authentication Providers",
+          "type": "Project → Framework",
+          "registeredIn": "src/host.ts at boot",
+          "providers": [
+            {
+              "name": "LocalPasswordProvider",
+              "key": "credentials",
+              "source": "@mosaix/adapter-auth-local",
+              "stores": [
+                "SQLiteIdentityStoreAdapter",
+                "SQLiteSessionStoreAdapter",
+                "SQLiteCredentialStoreAdapter",
+                "SQLiteTokenStoreAdapter"
+              ]
+            }
+          ],
+          "extensibility": "Project can add OAuth/OIDC/WebAuthn via authManager.registerProvider()"
+        },
+        {
+          "name": "Theme System",
+          "type": "Project ↔ Framework",
+          "levels": [
+            "Platform theme (platform_settings table in Postgres)",
+            "Per-space theme (space.themeId in DB)",
+            "Dev override (cookies: mosaix_theme_id, mosaix_theme_mode)"
+          ],
+          "cssGeneration": "getUnifiedThemeCssVariables(mode) → injected via renderThemeStyleTag() + getSharedStyles()"
+        },
+        {
+          "name": "BAC Access Control",
+          "type": "Declarative → Runtime",
+          "configSource": "config/shell.config.json → bacContributions[].anonymousViews[], strictViews[], adminOnly",
+          "runtimeResolution": "src/host.ts via resolveBacAccess(ssrAuth, bacId, view) → { kind: 'allowed' | 'login' | 'forbidden' }",
+          "viewParsing": "parseBacView(searchParams) normalizes ?view= parameter"
+        },
+        {
+          "name": "Composition Overrides",
+          "type": "Project → Framework",
+          "manager": "compositionOverrideManager from createApplication()",
+          "overridableServices": [
+            "buildProposalServices (for /api/spaces/*/proposals)",
+            "Other domain services via composition root"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mosaix Development Server (DevSupervisor)",
+      "description": "Process supervisor for development mode - manages API and MCP child processes with TUI",
+      "techStack": {
+        "language": "TypeScript 5.7.0",
+        "runtime": "Node.js ≥22 (ESM)",
+        "coreFrameworks": [
+          "@mosaix/command-center@0.1.0",
+          "@mosaix/dev-server@0.2.0",
+          "@mosaix/dev-session@workspace:*",
+          "@mosaix/hmr-bus@workspace:*",
+          "@mosaix/cli@0.1.0"
+        ],
+        "keyExternalDeps": {
+          "graphify-opencode": "1.1.1",
+          "@graphify-sf/cli-win32-x64": "0.6.1",
+          "open": "10.1.0"
+        }
+      },
+      "version": "0.1.0",
+      "configFilePaths": [
+        ".env",
+        ".env.local",
+        "package.json"
+      ],
+      "entryPoint": {
+        "primaryFile": "scripts/dev.ts",
+        "primaryFunction": "main() → creates DevSupervisor",
+        "supervisorClass": "DevSupervisor in packages/command-center/src/index.ts",
+        "managedProcesses": [
+          "API: tsx src/start.ts",
+          "MCP: tsx packages/mcp/src/stdio-server.ts"
+        ],
+        "features": [
+          "TUI rendering (optional --no-tui)",
+          "Health checks with 120s readiness timeout",
+          "File watching (.env, .env.local) with debounced restart (300ms)",
+          "IPC shutdown signaling",
+          "Export flags: --export-logs, --export-diagnostics"
+        ],
+        "scripts": {
+          "dev": "pnpm dev"
+        }
+      },
+      "customExtensions": [
+        {
+          "name": "DevSupervisor Lifecycle Hooks",
+          "type": "Framework",
+          "hooks": [
+            {
+              "name": "File Watch",
+              "files": [".env", ".env.local"],
+              "behavior": "Debounced restart (default 300ms)"
+            },
+            {
+              "name": "Readiness Check",
+              "timeout": "120s for initial boot",
+              "type": "Custom health check"
+            },
+            {
+              "name": "IPC Shutdown",
+              "mechanism": "process.on('message', { type: 'shutdown' }) → graceful stop"
+            },
+            {
+              "name": "Export Diagnostics",
+              "flags": ["--export-logs <path>", "--export-diagnostics <path>"],
+              "purpose": "CI integration"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mosaix Dev HMR Server",
+      "description": "Hot Module Replacement session orchestrator with event bus",
+      "techStack": {
+        "language": "TypeScript 5.7.0",
+        "runtime": "Node.js ≥22 (ESM)",
+        "coreFrameworks": [
+          "@mosaix/dev-server@0.2.0",
+          "@mosaix/dev-session@workspace:*",
+          "@mosaix/hmr-bus@workspace:*"
+        ]
+      },
+      "version": "0.2.0",
+      "configFilePaths": [],
+      "entryPoint": {
+        "primaryFile": "packages/dev-server/src/dev-server.ts",
+        "primaryClass": "DevServer",
+        "sessionConfig": "DevSessionConfig { sessionId, appId, targetDir }",
+        "methods": [
+          "startSession()",
+          "triggerHMR()",
+          "triggerFullReload()",
+          "triggerError()",
+          "stopSession()",
+          "subscribe() to HMR events"
+        ]
+      },
+      "customExtensions": [
+        {
+          "name": "HMR Event Types",
+          "type": "Custom Event System",
+          "definedIn": "@mosaix/contracts → HmrEventType",
+          "events": [
+            { "type": "connected", "description": "Session established" },
+            { "type": "update", "description": "File changed, modules invalidated" },
+            { "type": "full-reload", "description": "Full page reload required" },
+            { "type": "error", "description": "Compilation/runtime error" },
+            { "type": "disconnected", "description": "Session ended" }
+          ],
+          "publishers": [
+            "DevServer.triggerHMR()",
+            "DevServer.triggerFullReload()",
+            "DevServer.triggerError()",
+            "DevServer.startSession()",
+            "DevServer.stopSession()"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mosaix CLI Dev Server Adapter",
+      "description": "Bridges CLI commands to DevServer and DevSupervisor with diagnostics",
+      "techStack": {
+        "language": "TypeScript 5.9.3 (CLI-specific)",
+        "runtime": "Node.js ≥22 (ESM)",
+        "coreFrameworks": [
+          "@mosaix/cli@0.1.0",
+          "@mosaix/dev-server@0.2.0",
+          "@mosaix/command-center@0.1.0",
+          "@mosaix/conformance@workspace:*"
+        ]
+      },
+      "version": "0.1.0",
+      "configFilePaths": [],
+      "entryPoint": {
+        "primaryFile": "packages/cli/src/dev-server/cli-adapter.ts",
+        "primaryClass": "DevServerCliAdapter",
+        "methods": [
+          "prepareDiagnostics() - discovers apps/plugins, validates conformance, starts HMR session",
+          "start() - launches TUI (via DevSupervisor) or headless",
+          "healthCheck()",
+          "stop()"
+        ]
+      },
+      "customExtensions": [
+        {
+          "name": "Diagnostics & Conformance",
+          "type": "Pre-flight Checks",
+          "operations": [
+            "Discovers apps/ and plugins/",
+            "Validates conformance via @mosaix/conformance",
+            "Starts HMR session"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mosaix Shell HTTP Handler",
+      "description": "Project-owned HTTP request pipeline handling static assets, auth, API, SSR, and BAC routing",
+      "techStack": {
+        "language": "TypeScript 5.7.0",
+        "runtime": "Node.js ≥22 (ESM)",
+        "projectImplementation": "src/host.ts (1209 lines)",
+        "shellModule": "src/shell/shell.ts → createProjectShell()"
+      },
+      "version": "0.1.0",
+      "configFilePaths": [
+        "config/shell.config.json",
+        "config/app.config.ts"
+      ],
+      "entryPoint": {
+        "primaryFile": "src/host.ts",
+        "primaryFunction": "handleHostRequest(req, res, requestId)",
+        "shellBridge": "src/shell/shell.ts → createProjectShell() → ShellModule.handleHttp delegates to handleHostRequest"
+      },
+      "customExtensions": [
+        {
+          "name": "HTTP Request Pipeline",
+          "type": "Full Request Handling",
+          "stages": [
+            "Static assets (public/, apps/*/assets/)",
+            "Auth context (session, identity, roles)",
+            "Theme resolution (platform → space → cookie)",
+            "Maintenance gate",
+            "API dispatcher (theme, user, flags, auth, feed, GDPR, SSE)",
+            "Public auth pages (/login, /register)",
+            "BAC workspace routing (descriptor.render or renderView)",
+            "Default BAC resolution",
+            "Fallback home page"
+          ]
+        },
+        {
+          "name": "Dual HTTP Handling",
+          "type": "Contract Compliance",
+          "modes": [
+            "ShellModule.handleHttp (full native req/res) for production",
+            "ShellModule.handleRequest (high-level context) for tests/embeds"
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "generatedAt": "2026-11-27",
+    "sourceReport": "SERVER_STACK_ANALYSIS.md",
+    "sourceTask": "t_1426518e",
+    "totalServers": 5,
+    "totalFrameworkPackages": 25,
+    "totalProjectBACs": 14,
+    "totalConfigFiles": 10,
+    "totalEntryPoints": 5,
+    "totalExtensionHooks": 10
+  }
+}

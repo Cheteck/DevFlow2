@@ -1,0 +1,60 @@
+/* @ijideals/ui — styles des surfaces et conteneurs. */
+.ui-container {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--ui-space-md);
+}
+.ui-container--sm { max-width: 40rem; }
+.ui-container--md { max-width: 48rem; }
+.ui-container--lg { max-width: 64rem; }
+.ui-container--xl { max-width: 80rem; }
+.ui-container--full { max-width: none; }
+
+.ui-card {
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface, var(--ui-color-background));
+  color: var(--ui-color-foreground);
+}
+.ui-card--elevation-0 { box-shadow: none; }
+.ui-card--elevation-1 { box-shadow: var(--ui-shadow-sm); }
+.ui-card--elevation-2 { box-shadow: var(--ui-shadow-md); }
+.ui-card--elevation-3 { box-shadow: var(--ui-shadow-lg); }
+.ui-card--padding-none { padding: 0; }
+.ui-card--padding-sm { padding: var(--ui-space-sm); }
+.ui-card--padding-md { padding: var(--ui-space-md); }
+.ui-card--padding-lg { padding: var(--ui-space-lg); }
+
+.ui-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ui-z-overlay);
+  display: grid;
+  place-items: center;
+  background: var(--ui-color-overlay, rgb(17 24 39 / 0.55));
+  padding: var(--ui-space-md);
+}
+
+.ui-modal {
+  position: relative;
+  z-index: var(--ui-z-modal);
+  width: 100%;
+  max-height: calc(100vh - 2 * var(--ui-space-lg));
+  overflow: auto;
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface, var(--ui-color-background));
+  color: var(--ui-color-foreground);
+  box-shadow: var(--ui-shadow-lg);
+  padding: var(--ui-space-lg);
+}
+.ui-modal:focus { outline: none; }
+.ui-modal:focus-visible { outline: 2px solid var(--ui-color-focus, var(--ui-color-primary)); }
+.ui-modal--sm { max-width: 24rem; }
+.ui-modal--md { max-width: 32rem; }
+.ui-modal--lg { max-width: 48rem; }
+.ui-modal--full { max-width: none; height: 100%; }
+.ui-modal__title { margin: 0 var(--ui-space-xl) var(--ui-space-sm) 0; font-size: var(--ui-font-size-xl); }
+.ui-modal__description { margin: 0 0 var(--ui-space-md); color: var(--ui-color-muted); }
+.ui-modal__body { font-size: var(--ui-font-size-md); }
+.ui-modal__close { position: absolute; top: var(--ui-space-sm); right: var(--ui-space-sm); }

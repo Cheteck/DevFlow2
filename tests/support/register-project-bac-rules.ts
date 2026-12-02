@@ -12,7 +12,7 @@ import {
 } from "../../src/shell/bac-access.js";
 import { buildBacAccessRules } from "../../src/shell/config/bac-access-rules.js";
 import type { ShellConfiguration } from "../../src/shell/config/shell-config.js";
-import shellConfig from "../../config/shell.config.json";
+import shellConfig from "../../config/shell.config.json" with { type: "json" };
 
 export function registerProjectBacAccessRules(): void {
   resetBacAccessRegistry();

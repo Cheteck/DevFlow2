@@ -1,0 +1,10 @@
+{
+  "id": "test-bac-fail",
+  "version": "1.0.0",
+  "displayName": "Test BAC Fail",
+  "description": "BAC qui échoue à l'initialisation",
+  "routes": [],
+  "middlewares": [],
+  "dependencies": [],
+  "provides": []
+}

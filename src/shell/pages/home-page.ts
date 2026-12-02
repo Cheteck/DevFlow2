@@ -13,6 +13,7 @@ import {
   renderMobileBottomNav,
   renderAuthButtons,
   renderUserSwitcherWidget,
+  renderUserMenuDrawer,
   renderHeaderSearchAndDevControls,
   renderShellToastContainer,
   renderShellConfirmModal,
@@ -21,6 +22,7 @@ import type { SsrAuthContext } from "../ssr-auth-context.js";
 import { renderHeadBlock } from "../ssr-engine.js";
 import { renderThemeStyleTag } from "../theme/theme-bridge.js";
 import { getShellClientScripts } from "../client/shell-client-scripts.js";
+import { renderThemeSwitch } from "../navigation/theme-switch.js";
 import type {
   ShellPrimaryNavViewModel,
   ShellSecondaryNavViewModel,
@@ -102,7 +104,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
     ${renderSecondarySidebar(nav, "shell_home", requestUrl || "/", currentSpace, opts.secondaryNav)}
 
     <!-- MOBILE NAVIGATION DRAWER -->
-    ${renderMobileDrawer(nav, "/", activeMode)}
+    ${renderMobileDrawer(nav, "/", activeMode, opts.primaryNav, opts.secondaryNav)}
 
     <!-- 3. MAIN CONTENT CONTAINER -->
     <div class="main-workspace flex-1 flex flex-col min-w-0 md:ml-[72px] lg:ml-[336px]">
@@ -150,12 +152,9 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
 
           <div class="hidden lg:block h-5 w-px bg-outline-variant/20"></div>
 
-          <!-- Dynamic Theme Toggle -->
-          <div class="hidden lg:flex items-center gap-0.5 bg-surface-container-low border border-outline-variant/20 p-0.5 rounded-xl text-xs">
-            <button onclick="setTheme('light')" class="px-2 py-1 rounded-lg transition ${activeMode === "light" ? "bg-primary text-on-primary font-bold shadow-sm" : "text-on-surface-variant hover:bg-surface-variant/30"}" title="Thème Clair">Light</button>
-            <button onclick="setTheme('dark')" class="px-2 py-1 rounded-lg transition ${activeMode === "dark" ? "bg-primary text-on-primary font-bold shadow-sm" : "text-on-surface-variant hover:bg-surface-variant/30"}" title="Thème Sombre">Dark</button>
-            <button onclick="setTheme('system')" class="px-2 py-1 rounded-lg transition ${activeMode === "system" ? "bg-primary text-on-primary font-bold shadow-sm" : "text-on-surface-variant hover:bg-surface-variant/30"}" title="Thème Automatique">Auto</button>
-
+          <!-- Sélecteur de thème canonique, partagé avec tout le shell. -->
+          <div class="hidden lg:flex items-center">
+            ${renderThemeSwitch({ activeMode, variant: "icon" })}
           </div>
 
           <div class="hidden lg:block h-5 w-px bg-outline-variant/20"></div>
@@ -438,7 +437,8 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
     </div>
   </div>
 
-  ${renderMobileBottomNav("/", nav, currentSpace)}
+  ${renderMobileBottomNav("/", nav, currentSpace, opts.primaryNav)}
+  ${navbarAuth.kind === "anonymous" ? "" : renderUserMenuDrawer(navbarAuth.profile, currentSpace)}
   ${renderShellToastContainer()}
   ${renderShellConfirmModal()}
 

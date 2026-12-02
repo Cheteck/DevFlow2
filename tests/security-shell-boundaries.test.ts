@@ -10,6 +10,9 @@ beforeEach(() => {
 });
 
 function mockAuthCtx(role: "member" | "admin" = "member", isAuthenticated = true): SsrAuthContext {
+  const adminProfile = { ...USER_PROFILES.member, role: "admin" as const, roleLabel: "Administrateur" };
+  const profileFor = (r: "member" | "admin") => (r === "admin" ? adminProfile : USER_PROFILES.member);
+
   if (!isAuthenticated) {
     return {
       kind: "anonymous",
@@ -27,9 +30,9 @@ function mockAuthCtx(role: "member" | "admin" = "member", isAuthenticated = true
     user: {
       id: "user-123",
       roles: [role],
-      permissions: USER_PROFILES[role]?.permissions || [],
+      permissions: profileFor(role).permissions || [],
     },
-    profile: USER_PROFILES[role] || USER_PROFILES.member,
+    profile: profileFor(role),
     tenantId: "tenant-default",
     spaceId: null,
     isAuthenticated: true,

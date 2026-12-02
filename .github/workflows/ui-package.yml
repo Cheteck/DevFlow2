@@ -1,0 +1,51 @@
+name: UI Package (@ijideals/ui) — Verify
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'packages/ui/**'
+      - '.github/workflows/ui-package.yml'
+  pull_request:
+    paths:
+      - 'packages/ui/**'
+      - '.github/workflows/ui-package.yml'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Typecheck, build, exports, pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck (strict)
+        run: pnpm --filter @ijideals/ui typecheck
+
+      - name: Build (ESM + declarations + CSS)
+        run: pnpm --filter @ijideals/ui build
+
+      - name: Verify export map
+        run: pnpm --filter @ijideals/ui verify:exports
+
+      - name: Unit tests
+        run: pnpm --filter @ijideals/ui test:unit
+
+      - name: Dry-run package tarball
+        run: pnpm --filter @ijideals/ui pack:dry

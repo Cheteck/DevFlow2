@@ -505,6 +505,19 @@ export function setActiveThemeId(id: string): void {
       `[theme] unknown theme "${id}" — available: ${[...catalog.keys()].join(", ") || "(none)"}`,
     );
   }
+  
+  // Apply the theme to the runtime state
+  const runtime = getRuntime();
+  const manifest = runtime.getTheme(id);
+  if (!manifest) {
+    throw new Error(`Theme "${id}" not found in runtime catalog`);
+  }
+  
+  // Store the active theme ID in the current context
+  const state = getState();
+  if (state) {
+    state.themeId = id;
+  }
 }
 
 export class ShellThemeProvider {

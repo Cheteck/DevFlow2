@@ -4,7 +4,7 @@
 #
 # Prod invariants (RELEASE-READINESS P0/P1):
 # - No bind-mount of the source tree (unlike compose.yml dev).
-# - NODE_ENV/MOSAIX_ENV forced to production, demo mode forced off.
+# - NODE_ENV/MOSAIX_ENV forced to production.
 # - Secrets REQUIRED from shell env (never hardcoded, never committed).
 # - DB/cache ports NOT published to the host.
 # NOTE: runtime is still `pnpm start` (tsx) until the compiled-dist pipeline
@@ -22,7 +22,6 @@ services:
     environment:
       NODE_ENV: production
       MOSAIX_ENV: production
-      MOSAIX_DEMO_USERS: "false"
       ALLOW_IN_MEMORY_IN_PRODUCTION: "false"
       MOSAIX_PORT: "${MOSAIX_PORT:-3000}"
       PORT: "${MOSAIX_PORT:-3000}"

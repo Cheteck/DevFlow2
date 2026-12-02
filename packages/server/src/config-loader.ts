@@ -1,0 +1,115 @@
+/**
+ * @mosaix/server — Chargeur de configuration
+ */
+
+import type { PlatformConfig } from "@mosaix/core";
+import { loadJsonFile } from "./utils.js";
+
+export interface ShellConfiguration {
+  readonly branding: { readonly platformName: string; readonly logo?: string };
+  readonly navigation: { readonly primary: readonly unknown[] };
+  readonly layouts: Record<string, unknown>;
+  readonly workspaces: Record<string, unknown>;
+}
+
+export interface AppConfig {
+  readonly platform: PlatformConfig;
+  readonly shell: ShellConfiguration;
+  readonly bacs: BacConfig;
+  readonly plugins: readonly PluginConfigEntry[];
+  readonly dev?: DevConfig;
+  readonly env?: EnvConfig;
+}
+
+export interface BacConfig {
+  readonly bacs: readonly BacEntry[];
+}
+
+export interface BacEntry {
+  readonly id: string;
+  readonly enabled: boolean;
+  readonly config?: Record<string, unknown>;
+}
+
+/** Plugin configuration entry from config/app.config.ts */
+export interface PluginConfigEntry {
+  readonly name: string;
+  readonly enabled?: boolean;
+  readonly config?: Record<string, unknown>;
+  readonly basePath?: string;
+}
+
+/** Development configuration */
+export interface DevConfig {
+  readonly hmr?: { readonly enabled: boolean; readonly port: number; readonly websocketPath: string };
+  readonly tui?: { readonly enabled: boolean; readonly theme: "dark" | "light"; readonly refreshRate: number };
+  readonly mcp?: { readonly enabled: boolean; readonly stdio: boolean; readonly port?: number };
+  readonly watch?: { readonly paths: readonly string[]; readonly debounceMs: number; readonly ignored: readonly string[] };
+  readonly diagnostics?: { readonly enabled: boolean; readonly conformance: boolean; readonly exportPath?: string };
+}
+
+/** Environment validation schema */
+export interface EnvConfig {
+  readonly required: readonly string[];
+  readonly optional: Record<string, unknown>;
+}
+function toFileUrl(path: string): string {
+  if (path.startsWith("file://")) return path;
+  const normalized = path.replace(/\\/g, "/");
+  return `file:///${normalized.replace(/^\/+/, "")}`;
+}
+
+/** Charge app.config.ts (ESM) */
+export async function loadAppConfig(configPath: string): Promise<AppConfig> {
+  const fileUrl = toFileUrl(configPath);
+  const mod = await import(fileUrl);
+  const config = mod.default ?? mod.config ?? mod;
+
+  // Ensure plugins array exists with defaults
+  const plugins: PluginConfigEntry[] = config.plugins ?? [
+    { name: "config", enabled: true },
+    { name: "hmr", enabled: true, config: {} },
+    { name: "mcp", enabled: true, config: {} },
+    { name: "tui", enabled: true, config: {} },
+    { name: "diagnostics", enabled: true, config: {} },
+    { name: "auth-local", enabled: true, config: {} },
+    { name: "theme", enabled: true, config: {} },
+  ];
+
+  return {
+      platform: {
+        defaultBacId: config.defaultBacId ?? "home",
+        fallbackBacId: config.fallbackBacId ?? "home",
+        compositionId: config.compositionId ?? "default",
+        defaultThemeId: config.defaultThemeId ?? "default",
+        maintenanceMode: config.maintenanceMode ?? false,
+        requestTimeoutMs: config.requestTimeoutMs ?? 30000,
+        csp: config.csp,
+      },
+    shell: config.shell ?? { branding: { platformName: "Mosaix" }, navigation: { primary: [] }, layouts: {}, workspaces: {} },
+    bacs: config.bacs ?? { bacs: [] },
+    plugins,
+    dev: config.dev,
+    env: config.env,
+  };
+}
+
+/** Charge shell.config.json */
+export async function loadShellConfig(configPath: string): Promise<ShellConfiguration> {
+  return loadJsonFile(configPath);
+}
+
+/** Charge bacs.json */
+export async function loadBacsConfig(configPath: string): Promise<BacConfig> {
+  return loadJsonFile(configPath);
+}
+
+/** Charge tous les fichiers de config */
+export async function loadAllConfig(basePath: string): Promise<AppConfig> {
+  const config = await loadAppConfig(`${basePath}/config/app.config.ts`);
+  const [shell, bacs] = await Promise.all([
+    loadShellConfig(`${basePath}/config/shell.config.json`),
+    loadBacsConfig(`${basePath}/config/bacs.json`),
+  ]);
+  return { ...config, shell, bacs };
+}

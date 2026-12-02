@@ -1,10 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { ResolvedExperience } from "@mosaix/contracts";
 import type { SpaceProfile } from "../../shell/profiles.js";
 import type { ResolvedTheme } from "../services/theme-resolution.service.js";
 
 export interface RenderContext {
   space?: SpaceProfile | null;
   theme: ResolvedTheme;
+  /** Expérience résolue en amont par le serveur ; optionnelle pour les rendus sans moteur. */
+  experience?: ResolvedExperience;
 }
 
 export const renderContext = new AsyncLocalStorage<RenderContext>();

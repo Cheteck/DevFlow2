@@ -1,11 +1,29 @@
 import { describe, it, expect, vi } from "vitest";
 import type * as http from "node:http";
-import { systemRouteRegistry, dispatchApiRequest } from "./api-dispatcher.js";
+import {
+  apiRouteRegistry as frameworkApiRouteRegistry,
+  systemRouteRegistry as frameworkSystemRouteRegistry,
+} from "@mosaix/api-runtime";
+import {
+  apiRouteRegistry,
+  systemRouteRegistry,
+  dispatchApiRequest,
+} from "./api-dispatcher.js";
 
 describe("systemRouteRegistry (OCP)", () => {
+  it("enregistre les handlers du dispatcher dans le registre du framework", () => {
+    expect(frameworkApiRouteRegistry.getHandlers()).toHaveLength(
+      apiRouteRegistry.getHandlers().length,
+    );
+    expect(frameworkApiRouteRegistry.getHandlers().length).toBeGreaterThanOrEqual(17);
+    expect(frameworkSystemRouteRegistry.getHandlers().length).toBeGreaterThanOrEqual(
+      systemRouteRegistry.getHandlers().length,
+    );
+  });
+
   it("dispatches a registered system handler", async () => {
     const handler = vi.fn(async () => true);
-    systemRouteRegistry.register((p) => p === "/__test_system", handler);
+    frameworkSystemRouteRegistry.register((p: string) => p === "/__test_system", handler);
     const req = {} as http.IncomingMessage;
     const res = {
       writeHead: () => {},

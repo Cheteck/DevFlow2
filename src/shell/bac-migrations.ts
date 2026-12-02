@@ -77,11 +77,13 @@ import { migration as portfolioNormalizeMigration } from "../../apps/portfolio/s
 import { migration as portfolioNormalizeFixesMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261010100000_normalize_pim_fixes.js";
 import { migration as portfolioApprovalFieldsMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261013010000_proposal_approval_fields.js";
 import { migration as portfolioTenantIdMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261108120000_add_tenant_id_to_portfolio.js";
+import { migration as portfolioWideFeatureValueMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261203000000_wide_feature_value.js";
 import { migration as bookingSchemaMigration } from "../../apps/booking/src/infrastructure/migrations/20260926091000_move_to_booking_schema.js";
 import { migration as bookingHardeningMigration } from "../../apps/booking/src/infrastructure/migrations/20260926140000_harden_booking.js";
 import { migration as commerceSchemaMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926092000_move_to_commerce_schema.js";
 import { migration as commerceHardeningMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926110000_harden_commerce.js";
 import { migration as commerceOrderStatusMigration } from "../../apps/commerce/src/infrastructure/migrations/20261013000000_order_pending_payment.js";
+import { migration as commerceOfferProductCheckMigration } from "../../apps/commerce/src/infrastructure/migrations/20261203000000_add_offer_product_check.js";
 import { migration as imperiaSchemaMigration } from "../../apps/imperia/src/infrastructure/migrations/20260926093000_move_to_imperia_schema.js";
 import { migration as solidaritySchemaMigration } from "../../apps/solidarity/src/infrastructure/migrations/20260926095000_move_to_solidarity_schema.js";
 import { migration as solidarityAllocationsMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261010090000_add_solidarity_allocations.js";
@@ -107,6 +109,7 @@ export const BAC_CANONICAL_IDS = {
   commerceSchema: "commerce.shop.v1.002_move_to_schema",
   commerceHardening: "commerce.shop.v1.003_harden_commerce",
   commerceOrderStatus: "commerce.shop.v1.004_order_pending_payment",
+  commerceOfferProductCheck: "commerce.catalog.v1.005_add_offer_product_check",
   imperia: "imperia.ops.v1.001_create_imperia_tables",
   imperiaSchema: "imperia.ops.v1.002_move_to_schema",
   portfolioTables: "portfolio.catalog.v1.001_create_portfolio_tables",
@@ -153,6 +156,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       commerceSchemaMigration,
       commerceHardeningMigration,
       commerceOrderStatusMigration,
+      commerceOfferProductCheckMigration,
     ]),
     new ManifestMigrationProvider("developer-portal", [
       developerPortalCatalogMigration,
@@ -168,6 +172,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       portfolioNormalizeFixesMigration,
       portfolioApprovalFieldsMigration,
       portfolioTenantIdMigration,
+      portfolioWideFeatureValueMigration,
     ]),
     new SolaraPostgresMigrationProvider(),
     new SolidarityPostgresMigrationProvider(),

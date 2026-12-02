@@ -1,8 +1,8 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM Lancer tsx --watch src/start.ts en arrière-plan
-start "tsx_server" /B "node_modules\.bin\tsx.cmd" --watch src/start.ts > "%TEMP%\tsx_stdout.txt" 2> "%TEMP%\tsx_stderr.txt"
+REM Lancer tsx src/start.ts en arrière-plan (sans --watch)
+start "tsx_server" /B "node_modules\.bin\tsx.cmd" src/start.ts > "%TEMP%\tsx_stdout.txt" 2> "%TEMP%\tsx_stderr.txt"
 
 REM Trouver le PID de tsx
 for /f "tokens=2" %%a in ('tasklist /fi "imagename eq tsx.cmd" /fo table /nh') do set TSX_PID=%%a

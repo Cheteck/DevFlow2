@@ -1,0 +1,27 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "tsBuildInfoFile": "./dist/.tsbuildinfo",
+    "allowImportingTsExtensions": false,
+    "baseUrl": ".",
+    "paths": {
+      "@mosaix/contracts": ["../contracts/dist/index.d.ts"],
+      "@mosaix/contracts/bac": ["../../packages/contracts/src/bac/index.ts"],
+      "@mosaix/api-runtime": ["../api-runtime/dist/index.d.ts"],
+      "@mosaix/bac-runtime": ["../bac-runtime/dist/index.d.ts"],
+      "@mosaix/http": ["../../.mosaix/build/packages/http/src/index.d.ts"],
+      "@mosaix/core": ["../core/dist/index.d.ts"],
+      "@mosaix/core/*": ["../core/src/*"],
+      "@mosaix/ports-logging": ["../../.mosaix/build/packages/ports__logging/src/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
+  "references": [{ "path": "../contracts" }, { "path": "../api-runtime" }]
+}

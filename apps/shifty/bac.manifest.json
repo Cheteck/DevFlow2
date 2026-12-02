@@ -1,0 +1,119 @@
+{
+  "id": "shifty",
+  "version": "1.0.0",
+  "displayName": "Shifty — Payment & Financial Infrastructure",
+  "description": "BAC centralisé pour paiements, remboursements, ledger, wallets et escrow. Isolé par tenant/Space, idempotent, extensible multi-PSP.",
+  "dependencies": [
+    "citadelle"
+  ],
+  "provides": [
+    "shifty.payment.intent",
+    "shifty.refund",
+    "shifty.ledger",
+    "shifty.wallet"
+  ],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "defaultProvider": {
+        "type": "string",
+        "enum": ["satim", "stripe", "manual", "wallet"],
+        "description": "Fournisseur de paiement par défaut"
+      },
+      "supportedProviders": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Liste des fournisseurs activés"
+      },
+      "defaultCommissionRateBps": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000,
+        "default": 500,
+        "description": "Commission plateforme par défaut en points de base (500 = 5%)"
+      },
+      "escrowEnabled": {
+        "type": "boolean",
+        "default": true,
+        "description": "Activer l'escrow pour Spaces/tenants"
+      },
+      "webhookSecrets": {
+        "type": "object",
+        "properties": {
+          "satim": { "type": "string", "description": "Secret HMAC SATIM" },
+          "stripe": { "type": "string", "description": "Secret webhook Stripe" }
+        },
+        "description": "Secrets pour vérification webhooks (via env en prod)"
+      },
+      "idempotencyKeyTtlDays": {
+        "type": "integer",
+        "default": 30,
+        "description": "TTL des clés d'idempotence en jours"
+      }
+    },
+    "required": ["defaultProvider", "supportedProviders"]
+  },
+  "configDefaults": {
+    "defaultProvider": "manual",
+    "supportedProviders": ["manual", "wallet"],
+    "defaultCommissionRateBps": 500,
+    "escrowEnabled": true,
+    "idempotencyKeyTtlDays": 30
+  },
+  "routes": [
+    { "method": "POST", "path": "/api/shifty/payment-intents", "handler": "routes/payment-intents/create.post" },
+    { "method": "POST", "path": "/api/shifty/payment-intents/:id/confirm", "handler": "routes/payment-intents/confirm.post" },
+    { "method": "POST", "path": "/api/shifty/payment-intents/:id/authorize", "handler": "routes/payment-intents/authorize.post" },
+    { "method": "POST", "path": "/api/shifty/payment-intents/:id/capture", "handler": "routes/payment-intents/capture.post" },
+    { "method": "POST", "path": "/api/shifty/payment-intents/:id/cancel", "handler": "routes/payment-intents/cancel.post" },
+    { "method": "GET", "path": "/api/shifty/payment-intents/:id", "handler": "routes/payment-intents/get.get" },
+    { "method": "GET", "path": "/api/shifty/payment-intents", "handler": "routes/payment-intents/list.get" },
+
+    { "method": "POST", "path": "/api/shifty/refunds", "handler": "routes/refunds/create.post" },
+    { "method": "GET", "path": "/api/shifty/refunds/:id", "handler": "routes/refunds/get.get" },
+    { "method": "GET", "path": "/api/shifty/refunds", "handler": "routes/refunds/list.get" },
+    { "method": "POST", "path": "/api/shifty/refunds/:id/retry", "handler": "routes/refunds/retry.post" },
+
+    { "method": "GET", "path": "/api/shifty/wallets/:ownerType/:ownerId", "handler": "routes/wallets/get.get" },
+    { "method": "POST", "path": "/api/shifty/wallets/:ownerType/:ownerId/recharge", "handler": "routes/wallets/recharge.post" },
+    { "method": "POST", "path": "/api/shifty/wallets/:ownerType/:ownerId/escrow-hold", "handler": "routes/wallets/escrow-hold.post" },
+    { "method": "POST", "path": "/api/shifty/wallets/:ownerType/:ownerId/escrow-release", "handler": "routes/wallets/escrow-release.post" },
+    { "method": "POST", "path": "/api/shifty/wallets/:ownerType/:ownerId/payout", "handler": "routes/wallets/payout.post" },
+
+    { "method": "GET", "path": "/api/shifty/ledger/entries", "handler": "routes/ledger/get.get" },
+    { "method": "GET", "path": "/api/shifty/ledger/balance", "handler": "routes/ledger/balance.get" },
+    { "method": "GET", "path": "/api/shifty/ledger/reconcile", "handler": "routes/ledger/reconcile.get" },
+
+    { "method": "POST", "path": "/api/shifty/webhooks/:provider", "handler": "routes/webhooks/provider.post" }
+  ],
+  "middlewares": [
+    { "phase": "request", "handler": "middlewares/auth.required", "priority": 100 },
+    { "phase": "request", "handler": "middlewares/tenant.resolve", "priority": 90 },
+    { "phase": "request", "handler": "middlewares/idempotency.check", "priority": 80, "match": { "methods": ["POST"] } },
+    { "phase": "request", "handler": "middlewares/space.resolve", "priority": 70 }
+  ],
+  "integrationPoints": [
+    { "slot": "admin.pages", "component": "pages/ShiftyAdminPage", "priority": 10, "condition": { "permissions": ["shifty:admin:read"] } },
+    { "slot": "dashboard.widgets", "component": "widgets/RevenueWidget", "priority": 5, "condition": { "permissions": ["shifty:ledger:read"] } }
+  ],
+  "events": {
+    "publishes": [
+      "shifty.payment_intent.created",
+      "shifty.payment_intent.authorized",
+      "shifty.payment_intent.captured",
+      "shifty.payment_intent.failed",
+      "shifty.payment_intent.canceled",
+      "shifty.refund.created",
+      "shifty.refund.succeeded",
+      "shifty.refund.failed",
+      "shifty.ledger.entry_recorded",
+      "shifty.wallet.balance_changed"
+    ],
+    "subscribes": [
+      "commerce.order.created",
+      "booking.reservation.confirmed",
+      "subscription.renewal.due",
+      "spaces.revenue.distribution"
+    ]
+  }
+}

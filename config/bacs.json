@@ -1,0 +1,80 @@
+{
+  "bacs": [
+    {
+      "id": "citadelle",
+      "enabled": true
+    },
+    {
+      "id": "commerce",
+      "enabled": true
+    },
+    {
+      "id": "solara",
+      "enabled": true
+    },
+    {
+      "id": "booking",
+      "enabled": true
+    },
+    {
+      "id": "spaces",
+      "enabled": true
+    },
+    {
+      "id": "beam",
+      "enabled": true
+    },
+    {
+      "id": "portfolio",
+      "enabled": true
+    },
+    {
+      "id": "imperia",
+      "enabled": true
+    },
+    {
+      "id": "developer-portal",
+      "enabled": true
+    },
+    {
+      "id": "solidarity",
+      "enabled": true
+    },
+    {
+      "id": "subscription",
+      "enabled": true
+    },
+    {
+      "id": "inventory",
+      "enabled": true
+    },
+    {
+      "id": "payment-processing",
+      "enabled": true
+    },
+    {
+      "id": "shifty",
+      "enabled": true
+    },
+    {
+      "id": "experience-manager",
+      "enabled": true
+    },
+    {
+      "id": "test-bac-api",
+      "enabled": false
+    },
+    {
+      "id": "test-bac-middleware",
+      "enabled": false
+    },
+    {
+      "id": "test-bac-deps",
+      "enabled": false
+    },
+    {
+      "id": "test-bac-fail",
+      "enabled": false
+    }
+  ]
+}

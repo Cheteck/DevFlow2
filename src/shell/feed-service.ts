@@ -5,7 +5,6 @@ import * as crypto from "node:crypto";
 
 import type { DatabasePort } from "@mosaix/ports-database";
 import { initDatabase } from "./database-bootstrap.js";
-import { isDemoMode } from "./profiles.js";
 
 export interface ShellFeedItem {
   id: string;

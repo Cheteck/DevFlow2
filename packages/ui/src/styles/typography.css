@@ -1,0 +1,41 @@
+/* Text component variants and colors. */
+
+.ui-text-base {
+  font-size: var(--ui-font-size-base);
+  line-height: var(--ui-line-height-normal);
+}
+
+.ui-text-sm {
+  font-size: var(--ui-font-size-sm);
+  line-height: var(--ui-line-height-normal);
+}
+
+.ui-text-lg {
+  font-size: var(--ui-font-size-lg);
+  line-height: var(--ui-line-height-normal);
+}
+
+/* Text colors using semantic color tokens. */
+.ui-text-on-surface {
+  color: var(--ui-color-foreground);
+}
+
+.ui-text-on-surface-variant {
+  color: var(--ui-color-foreground-muted);
+}
+
+.ui-text-primary {
+  color: var(--ui-color-primary);
+}
+
+.ui-text-success {
+  color: var(--ui-color-success);
+}
+
+.ui-text-warning {
+  color: var(--ui-color-warning);
+}
+
+.ui-text-error {
+  color: var(--ui-color-error);
+}

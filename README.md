@@ -284,8 +284,8 @@ devflow/                          # Monorepo root
 │   └── terracotta/               # Clay tones
 │
 ├── src/                          # Application entry points
-│   ├── shell/                    # Current shell (legacy)
-│   ├── workbench/                # New Workbench (in development)
+│   ├── shell/                    # Shell MosaiX — seul environnement d'exécution des BACs
+│   │   └── experience/           # Experience Engine : port UI
 │   ├── server/                   # Server bootstrap
 │   ├── theme/                    # Theme runtime
 │   ├── themes/                   # Theme registry
@@ -295,7 +295,6 @@ devflow/                          # Monorepo root
 ├── config/                       # Configuration files
 │   ├── compositions/             # App composition definitions
 │   ├── shell.config.json         # Shell configuration
-│   └── workbench.ijideals.json   # Workbench configuration
 │
 ├── docs/                         # Documentation
 │   ├── bacs/                     # Per-BAC documentation
@@ -404,6 +403,7 @@ MOSAIX_AUTH_SECRET=base64:<32-bytes>      # JWT signing, required
 | **[Roadmap](docs/MOSAIX-ROADMAP-EVOLUTION.md)** | Milestones & evolution plan |
 | **[Ecosystem Roadmap](docs/IJIDEALS-ECOSYSTEM-ROADMAP.md)** | IJIDeals platform vision |
 | **[ADR Index](docs/decisions.md)** | Architecture Decision Records |
+| **[ADR-0039](.project/decisions/ADR-0039-experience-engine.md)** | Experience Engine, moteur de composition |
 | **[Framework Spec](FRAMEWORK.md)** | Internal framework conventions |
 
 > **Internal governance** (`.project/`) contains the master specification, requirements catalog, active state, and operational workflows. Not published to npm.
@@ -419,18 +419,8 @@ These projects are under active development. Implementation maturity is tracked 
 | **MosaiX** | Core architecture, runtime, reusable infrastructure | 🟡 Beta |
 | **IJIDeals** | Platform applications & ecosystem integration | 🟡 Beta |
 | **RAQIB** | Agent orchestration, memory, operational autonomy | 🔵 Alpha |
-| **Workbench** | Next-gen shell & developer experience | 🔵 Alpha |
 
 ---
-
-## Contributing
-
-1. **Fork** the repository
-2. **Create a branch** — `git checkout -b feature/my-feature`
-3. **Follow conventions** — See [AGENTS.md](AGENTS.md) for coding standards
-4. **Commit** — `git commit -m "feat: my feature"`
-5. **Push** — `git push origin feature/my-feature`
-6. **Open a Pull Request**
 
 ### Code Standards
 

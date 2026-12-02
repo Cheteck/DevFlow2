@@ -1,7 +1,6 @@
 import type * as http from "node:http";
 import type { URL } from "node:url";
 import type { DatabasePort } from "@mosaix/ports-database";
-import { isDemoMode } from "@mosaix/support";
 
 export interface UserProfile {
   id: string;
@@ -18,13 +17,25 @@ export interface UserProfile {
 }
 
 /**
- * @deprecated Données de démonstration IJIDeals en dur. Le Shell autonome
- * ne doit contenir aucun profil, rôle ou allowedBacs codé en dur.
- * Remplacer par ShellUserViewModel (config/view-models.ts) résolu depuis
- * la configuration déclarative et le Runtime. Conservé pour la
- * rétrocompatibilité pendant la migration progressive.
+ * Profils d'affichage neutres — aucune donnée IJIDeals en dur.
+ * Ces profils ne sont qu'une projection d'affichage : les permissions
+ * réelles sont évaluées côté Runtime (PermissionRegistry), jamais ici.
  */
-// Removed USER_PROFILES (IJIDeals demo data — Shell autonomous)
+export const LOCAL_USER_PROFILE: UserProfile = {
+  id: "local-user",
+  name: "Utilisateur local",
+  handle: "@local",
+  role: "member",
+  roleLabel: "Membre",
+  badgeClass: "bg-blue-500/20 text-blue-300 border-blue-500/30",
+  avatar: "👤",
+  allowedBacs: [],
+  permissions: [],
+};
+
+export const USER_PROFILES: Record<string, UserProfile> = {
+  member: { ...LOCAL_USER_PROFILE },
+};
 
 export interface SpaceProfile {
   id: string;
@@ -38,15 +49,9 @@ export interface SpaceProfile {
 }
 
 /**
- * Neutral local identity used when demo mode is off
- * (`MOSAIX_DEMO_USERS=false` or production).
- *
- * This is NOT a persona: no fake name, no fake handle. Access level is
- * identical to the `member` demo profile (the platform has no real session
- * resolution yet — see AUTH-REAL backlog), but nothing person-like is
- * displayed in the UI (usermenu, sidebar, greeting).
+ * Neutral local identity (no real session resolution yet — see AUTH-REAL
+ * backlog). Nothing person-like is displayed in the UI.
  */
-// Removed LOCAL_USER_PROFILE (IJIDeals demo data — Shell autonomous)
 
 let spacesCache: SpaceProfile[] | null = null;
 let spacesCacheTime = 0;
@@ -126,43 +131,11 @@ export async function getActiveSpaceProfile(
 }
 
 export function getActiveUserProfile(
-  req: http.IncomingMessage,
-  parsedUrl: URL,
+  _req: http.IncomingMessage,
+  _parsedUrl: URL,
 ): UserProfile {
-  // Query-param override is a demo convenience — never in production.
-  if (isDemoMode()) {
-    const roleQuery =
-      parsedUrl.searchParams.get("role") || parsedUrl.searchParams.get("user");
-    if (roleQuery && USER_PROFILES[roleQuery]) {
-      return USER_PROFILES[roleQuery];
-    }
-  }
-
-  // The role cookie is a demo credential (set by `/api/user/switch`, which
-  // is itself demo-gated). When demo mode is off (`MOSAIX_DEMO_USERS=false`
-  // or production) the cookie is ignored so a forged `mosaix_role=admin`
-  // cookie can never escalate privileges — everyone resolves to the
-  // neutral local profile until real session resolution lands (AUTH-REAL).
-  if (!isDemoMode()) {
-    return LOCAL_USER_PROFILE;
-  }
-
-  const cookieHeader = req.headers.cookie || "";
-  const match = cookieHeader.match(/mosaix_role=([a-z_]+)/);
-  if (match && USER_PROFILES[match[1]]) {
-    return USER_PROFILES[match[1]];
-  }
-
-  return USER_PROFILES.member;
+  return LOCAL_USER_PROFILE;
 }
-
-/**
- * Demo session switcher flag (usermenu "Aperçu Démo", `?role=`,
- * `/api/user/switch`). Canonical implementation lives in
- * `@mosaix/support` (shared with BACs); re-exported here for
- * backward compatibility.
- */
-export { isDemoMode };
 
 /**
  * @deprecated Catalogue de BAC IJIDeals en dur. Le Shell autonome ne doit

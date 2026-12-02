@@ -93,6 +93,8 @@ export interface ShellNavItemViewModel {
   icon?: string;
   active: boolean;
   visible: boolean;
+  /** Groupe déclaratif du registre ; jamais déduit dans un renderer (D01). */
+  group?: string;
 }
 
 // ─── Navigation secondaire (actions contextuelles d'un BAC) ─────────────────
@@ -120,6 +122,24 @@ export interface ShellActionGroupViewModel {
   label: string;
   icon?: string;
   actions: ShellActionViewModel[];
+}
+
+// ─── Navigation unifiée (socle desktop + mobile) ────────────────────────────
+
+/**
+ * ViewModel unique alimentant rail, drawer, barre inférieure, palette et menu
+ * utilisateur. Extension additive de `ShellPrimaryNavViewModel` : aucune
+ * surface ne recalcule ses propres items ou son propre état actif (D03).
+ */
+export interface ShellNavigationViewModel extends ShellPrimaryNavViewModel {
+  sections: Array<{ id: string; label: string; items: ShellNavItemViewModel[] }>;
+  quickActions: ShellActionViewModel[];
+  userMenu: ShellActionViewModel[];
+  capabilities: {
+    commandPalette: boolean;
+    notifications: boolean;
+    mobileDrawer: boolean;
+  };
 }
 
 // ─── Contexte complet de rendu d'une page Shell ─────────────────────────────

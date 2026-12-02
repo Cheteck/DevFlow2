@@ -8,7 +8,7 @@
  *
  * Principes de design & cohérence MosaiX :
  *   - Identité de marque canonique : logo auto_awesome à gradient MosaïX (from-primary via-primary-hover to-secondary).
- *   - Barre d'en-tête globale avec sélecteur de thème persistant (Clair / Sombre / Contraste) + retour vitrine.
+ *   - Barre d'en-tête globale avec le sélecteur de thème canonique (Clair / Sombre / Auto) + retour vitrine.
  *   - Script d'amorçage thème dans le `<head>` aligné sur home-page & bac-page (zéro flash de mauvais thème).
  *   - Typographie harmonisée : Plus Jakarta Sans (titres) & JetBrains Mono (badges, technique) & Inter (corps).
  *   - Composants : tokens Tailwind & Material 3 stricts (`--color-*`), glassmorphism, frames, crosshairs.
@@ -20,6 +20,7 @@ import type { ThemeMode } from "@mosaix/contracts";
 import { renderHeadBlock } from "../ssr-engine.js";
 import { renderThemeStyleTag } from "../theme/theme-bridge.js";
 import { getShellClientScripts } from "../client/shell-client-scripts.js";
+import { renderThemeSwitch } from "../navigation/theme-switch.js";
 
 export interface AuthPageOptions {
   activeMode: ThemeMode;
@@ -327,106 +328,31 @@ const AUTH_CLIENT_RUNTIME = `<script>
     });
   }
 
-  // Gestion unifiée du thème sur les pages auth via le Theme Manager
-  var nativeSetTheme = window.setTheme;
-
-  function applyTheme(mode) {
-    var valid = (mode === 'light' || mode === 'dark' || mode === 'system') ? mode : 'system';
-    if (typeof nativeSetTheme === 'function') {
-      nativeSetTheme(valid);
-    } else {
-      var html = document.documentElement;
-      var effective = valid;
-      if (valid === 'system') {
-        effective = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
-      }
-      html.setAttribute('data-theme-mode', valid);
-      html.setAttribute('data-resolved-mode', effective);
-      if (effective === 'dark') {
-        html.classList.add('dark');
-        html.classList.remove('light');
-      } else {
-        html.classList.remove('dark');
-        html.classList.add('light');
-      }
-      try { localStorage.setItem('mosaix_theme_mode', valid); } catch (e) {}
-      try { fetch('/api/theme?mode=' + valid, { method: 'POST' }); } catch (e) {}
-      window.dispatchEvent(new CustomEvent('mosaix:theme-changed', {
-        detail: { mode: valid, effectiveMode: effective }
-      }));
-    }
-    updateThemeBtns(valid);
-  }
-
-  function updateThemeBtns(mode) {
-    var activeMode = mode || document.documentElement.getAttribute('data-theme-mode') || 'system';
-    document.querySelectorAll('[data-theme-btn]').forEach(function(b) {
-      var active = b.getAttribute('data-theme-btn') === activeMode;
-      b.classList.toggle('bg-primary', active);
-      b.classList.toggle('text-on-primary', active);
-      b.classList.toggle('shadow-sm', active);
-      b.classList.toggle('text-on-surface-variant', !active);
-    });
-  }
-
-  document.addEventListener('DOMContentLoaded', function() {
-    var mode = document.documentElement.getAttribute('data-theme-mode') || 'system';
-    updateThemeBtns(mode);
-    document.querySelectorAll('[data-theme-btn]').forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        applyTheme(this.getAttribute('data-theme-btn'));
-      });
-    });
-  });
-
-  window.addEventListener('mosaix:theme-changed', function(e) {
-    if (e && e.detail && e.detail.mode) {
-      updateThemeBtns(e.detail.mode);
-    }
-  });
-
-  window.setTheme = applyTheme;
-
+  // Le thème est piloté par le moteur global window.setTheme() et le
+  // sélecteur canonique [data-theme-btn] : aucune logique dupliquée ici.
   window.MxAuth = Object.freeze({
     isEmail: isEmail, safeNext: safeNext, setHint: setHint, setFieldState: setFieldState,
     showBanner: showBanner, hideBanner: hideBanner, setBusy: setBusy, postJson: postJson,
     errorMessage: errorMessage, networkMessage: networkMessage, bindPasswordToggle: bindPasswordToggle,
-    applyTheme: applyTheme
+    applyTheme: window.setTheme
   });
 })();
 </script>`;
 
 // ─── En-tête globale MosaiX (partagée avec le shell) ─────────────────────────
-function authTopHeader(): string {
+function authTopHeader(activeMode: ThemeMode = "system"): string {
   return `
     <header class="w-full border-b border-white/[0.06] bg-surface/75 backdrop-blur-xl px-4 sm:px-8 py-3.5 flex items-center justify-between sticky top-0 z-30 select-none">
       <a href="/commerce" class="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-2xl">
         <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-primary via-primary-hover to-secondary flex items-center justify-center shadow-lg shadow-primary/25 border border-primary/20 group-hover:scale-105 active:scale-95 transition-all">
           <span class="material-symbols-outlined text-surface-container-lowest font-extrabold text-2xl group-hover:rotate-12 transition-transform">auto_awesome</span>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="font-bold text-lg text-on-surface tracking-tight group-hover:text-primary transition-colors">MosaiX</span>
-          <span class="text-[10px] font-mono font-medium tracking-wider px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/30 hidden sm:inline-block">MODULAR OS</span>
-        </div>
+        <span class="font-bold text-lg text-on-surface tracking-tight group-hover:text-primary transition-colors">MosaiX</span>
       </a>
       
       <div class="flex items-center gap-3">
-        <!-- Sélecteur de Thème Accessible (aligné sur le système MosaiX) -->
-        <div class="flex items-center bg-surface-container p-1 rounded-2xl border border-outline-variant/30 text-xs font-mono" role="group" aria-label="Mode d'affichage">
-          <button type="button" data-theme-btn="light" aria-label="Mode Clair" title="Mode Clair" class="px-2.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer text-on-surface-variant hover:text-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary min-h-[36px]">
-            <span class="material-symbols-outlined text-base leading-none">light_mode</span>
-            <span class="text-[11px] font-medium hidden md:inline">Clair</span>
-          </button>
-          <button type="button" data-theme-btn="dark" aria-label="Mode Sombre" title="Mode Sombre" class="px-2.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer text-on-surface-variant hover:text-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary min-h-[36px]">
-            <span class="material-symbols-outlined text-base leading-none">dark_mode</span>
-            <span class="text-[11px] font-medium hidden md:inline">Sombre</span>
-          </button>
-          <button type="button" data-theme-btn="system" aria-label="Mode Automatique" title="Mode Automatique" class="px-2.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer text-on-surface-variant hover:text-on-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary min-h-[36px]">
-            <span class="material-symbols-outlined text-base leading-none">settings_brightness</span>
-            <span class="text-[11px] font-medium hidden md:inline">Auto</span>
-          </button>
-
-        </div>
+        <!-- Sélecteur de thème canonique, partagé avec tout le shell. -->
+        ${renderThemeSwitch({ activeMode, variant: "compact" })}
 
         <a href="/commerce" class="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/30 text-xs font-mono font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary min-h-[44px]">
           <span class="material-symbols-outlined text-base">storefront</span>
@@ -445,9 +371,9 @@ function editorialColumn(): string {
         <span class="text-xs font-mono font-semibold tracking-wider uppercase">MosaiX Gateway</span>
       </div>
 
-      <div class="space-y-8 my-auto py-10">
+      <div class="space-y-8 my-auto py-10 text-center">
         <!-- Emblème modulaire architectural MosaiX -->
-        <div aria-hidden="true" class="relative w-fit p-6 rounded-3xl bg-surface-container/70 border border-outline-variant/30 shadow-xl backdrop-blur-xl auth-crosshair">
+        <div aria-hidden="true" class="relative w-fit mx-auto p-6 rounded-3xl bg-surface-container/70 border border-outline-variant/30 shadow-xl backdrop-blur-xl auth-crosshair">
           <div class="grid grid-cols-2 gap-3">
             <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-primary to-primary-hover shadow-md shadow-primary/25 flex items-center justify-center text-on-primary">
               <span class="material-symbols-outlined text-xl">auto_awesome</span>
@@ -468,13 +394,13 @@ function editorialColumn(): string {
           <h2 class="text-3xl xl:text-4xl font-extrabold text-on-surface tracking-tight leading-tight">
             L'écosystème <span class="auth-h1-gradient">modulaire.</span>
           </h2>
-          <p class="text-sm text-on-surface-variant leading-relaxed max-w-sm">
+          <p class="text-sm text-on-surface-variant leading-relaxed max-w-sm mx-auto">
             Vos espaces connectés, composables et orchestrés en toute souveraineté. Un compte unique pour l'ensemble de vos modules.
           </p>
         </div>
 
         <!-- Garanties vérifiables et factuelles -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md mx-auto">
           <div class="p-3.5 rounded-2xl bg-surface-container/80 border border-outline-variant/25 backdrop-blur-sm shadow-sm">
             <div class="flex items-center gap-2 text-xs font-mono font-semibold text-primary mb-1.5">
               ${icon(ICON.lock, "w-4 h-4 shrink-0")}
@@ -627,7 +553,7 @@ ${renderHeadBlock(title, activeMode, renderThemeStyleTag(activeMode), sharedStyl
 </head>
 <body class="bg-background text-on-surface min-h-screen font-sans antialiased flex flex-col selection:bg-primary/30 selection:text-primary">
   <a href="#auth-main" class="auth-skip text-sm">Aller au formulaire</a>
-  ${authTopHeader()}
+  ${authTopHeader(activeMode)}
   ${AUTH_CLIENT_RUNTIME}
   <div class="flex-1 flex min-h-[calc(100vh-65px)]">
     ${editorialColumn()}

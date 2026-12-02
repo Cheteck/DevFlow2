@@ -20,8 +20,6 @@ import {
 } from "@mosaix/analytics";
 // FEAT-04 & FEAT-05
 import { auctionService, deliveryPartnerService } from "@ijideals/commerce";
-// FEAT-08
-import { socialAutoSharePlugin } from "@ijideals/solara";
 // FEAT-10
 import { spaceBusinessRegistryService } from "@ijideals/spaces";
 // FEAT-11
@@ -215,30 +213,7 @@ describe("Backlog 2026-09-24 Features Suite", () => {
     });
   });
 
-  // 🟠 FEAT-08: Partage auto réseaux sociaux
-  describe("FEAT-08: Social Auto-Share Plugin [PLUGIN application]", () => {
-    it("generates publication drafts and validates seller approval", async () => {
-      const draft = socialAutoSharePlugin.handleVendablePublished({
-        vendableId: "vend_123",
-        name: "Chaise Scandinave Chêne",
-        price: 180,
-        currency: "EUR",
-        slug: "chaise-scandinave-chene",
-        vendorId: "usr_vendor_1",
-        spaceId: "space_deco",
-      });
-
-      expect(draft).toBeDefined();
-      expect(draft?.status).toBe("draft_pending_review");
-      expect(draft?.suggestedCopy).toContain("Chaise Scandinave Chêne");
-
-      const approved = await socialAutoSharePlugin.approveAndPublish(draft!.id, {
-        channels: ["solara", "x_twitter"],
-      });
-      expect(approved.status).toBe("approved_and_published");
-      expect(approved.publishedAt).toBeDefined();
-    });
-  });
+  // 🟠 FEAT-08: Partage auto réseaux sociaux — SUPPRIMÉ (code mort solara, plugin non branché).
 
   // 🟡 FEAT-09: Compteur de visites
   describe("FEAT-09: GDPR Traffic Analytics Service [CŒUR]", () => {

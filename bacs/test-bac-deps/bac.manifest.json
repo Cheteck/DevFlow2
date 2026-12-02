@@ -1,0 +1,17 @@
+{
+  "id": "test-bac-deps",
+  "version": "1.0.0",
+  "displayName": "Test BAC Dependencies",
+  "description": "BAC de test avec dépendances",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/test/deps-check",
+      "handler": "routes/deps-check.get",
+      "metadata": { "summary": "Verify dependencies loaded" }
+    }
+  ],
+  "middlewares": [],
+  "dependencies": ["test-bac-api"],
+  "provides": ["test-deps"]
+}

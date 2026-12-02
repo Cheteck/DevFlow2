@@ -1,0 +1,891 @@
+<!DOCTYPE html><html class="dark h-full" lang="fr"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Space Manager — Meta Business Suite Style Dashboard</title>
+<!-- Tailwind CSS v3 CDN with forms & container-queries -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Configuration matching the screenshot color palette -->
+<script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              100: '#ede9fe',
+              500: '#6366f1',
+              600: '#5850ec',
+              700: '#4f46e5',
+              neon: '#8b5cf6',
+              accent: '#7c3aed'
+            },
+            surface: {
+              primary: '#0d0f12',    /* Leftmost dock */
+              secondary: '#13161c',  /* Secondary sidebar */
+              main: '#171922',       /* Main body background */
+              card: '#1e222d',       /* Content cards */
+              cardhover: '#262b39',
+              border: '#2a2f3e',     /* Subtle borders */
+              pill: '#252936'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+<!-- Google Fonts: Inter -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+<!-- Lucide Icons -->
+<script src="https://unpkg.com/lucide@latest"></script>
+<!-- Custom Scrollbar & Micro-Styles -->
+<style data-purpose="custom-scrollbars">
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #13161c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2b3142;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3e465e;
+    }
+  </style>
+<style data-purpose="glow-effects">
+    .brand-glow {
+      box-shadow: 0 0 20px -3px rgba(99, 102, 241, 0.35);
+    }
+    .neon-pill {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(139, 92, 246, 0.25) 100%);
+      border: 1px solid rgba(139, 92, 246, 0.4);
+    }
+  </style>
+</head>
+<body class="bg-surface-main text-slate-200 font-sans antialiased h-full flex overflow-hidden selection:bg-brand-500 selection:text-white">
+<!-- BEGIN: LeftmostAppDock -->
+<!-- Étroite barre latérale gauche iconographique (dock Meta suite avec icônes colorées) -->
+<aside class="w-16 flex-shrink-0 bg-surface-primary border-r border-surface-border flex flex-col items-center justify-between py-3 z-30 select-none" data-purpose="primary-icon-dock">
+<!-- Top App Launcher & Apps Group -->
+<div class="flex flex-col items-center gap-4 w-full">
+<!-- App Switcher Logo (Violet gradient star/orb) -->
+<a class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 via-indigo-500 to-purple-400 flex items-center justify-center text-white shadow-lg brand-glow hover:scale-105 transition-transform" href="#" title="MosaiX Suite Suite Core">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="sparkles" class="lucide lucide-sparkles w-5 h-5"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path><path d="M20 3v4"></path><path d="M22 5h-4"></path><path d="M4 17v2"></path><path d="M5 18H3"></path></svg>
+</a>
+<!-- Quick Search Icon -->
+<button class="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-surface-secondary flex items-center justify-center transition-colors" title="Recherche rapide (⌘K)">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="search" class="lucide lucide-search w-4 h-4"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
+</button>
+<div class="w-8 h-px bg-surface-border my-0.5"></div>
+<!-- Core Modules List with Vivid Meta/Suite App Icons -->
+<nav class="flex flex-col items-center gap-3 w-full">
+<!-- Dashboard Home -->
+<button class="w-10 h-10 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-surface-card flex items-center justify-center transition group relative" title="Accueil">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="home" class="lucide lucide-home w-5 h-5"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Accueil</span>
+</button>
+<!-- Spaces Active (Glowing Selected State) -->
+<button class="w-10 h-10 rounded-xl bg-brand-500/20 text-brand-500 flex items-center justify-center transition group relative border border-brand-500/40" title="Espaces">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="layout-grid" class="lucide lucide-layout-grid w-5 h-5"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+<span class="absolute left-0 top-2 bottom-2 w-1 bg-brand-500 rounded-r-md"></span>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Espaces &amp; Modular Pages</span>
+</button>
+<!-- Messaging & Inquiries (Blue/Cyan icon) -->
+<button class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 flex items-center justify-center transition group relative" title="Messagerie unifiée">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="message-square" class="lucide lucide-message-square w-5 h-5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+<span class="absolute top-1 right-1 w-2 h-2 bg-emerald-400 rounded-full"></span>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Messagerie Directe</span>
+</button>
+<!-- Calendar / Planner (Pink/Purple) -->
+<button class="w-10 h-10 rounded-xl bg-pink-500/10 text-pink-400 hover:bg-pink-500/20 flex items-center justify-center transition group relative" title="Planificateur &amp; Campagnes">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="calendar-clock" class="lucide lucide-calendar-clock w-5 h-5"><path d="M16 14v2.2l1.6 1"></path><path d="M16 2v4"></path><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"></path><path d="M3 10h5"></path><path d="M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Planificateur &amp; Publications</span>
+</button>
+<!-- Community / Enterprise Org (Amber/Orange) -->
+<button class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 flex items-center justify-center transition group relative" title="Structure &amp; Réseau">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="castle" class="lucide lucide-castle w-5 h-5"><path d="M22 20v-9H2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2Z"></path><path d="M18 11V4H6v7"></path><path d="M15 22v-4a3 3 0 0 0-3-3a3 3 0 0 0-3 3v4"></path><path d="M22 11V9"></path><path d="M2 11V9"></path><path d="M6 4V2"></path><path d="M18 4V2"></path><path d="M10 4V2"></path><path d="M14 4V2"></path></svg>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Organisation &amp; Filiales</span>
+</button>
+<!-- Store / Offers (Emerald Green) -->
+<button class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 flex items-center justify-center transition group relative" title="Commerce &amp; Catalogues">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shopping-cart" class="lucide lucide-shopping-cart w-5 h-5"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Catalogues de Vente</span>
+</button>
+<!-- Developer API & Tools (Indigo/Violet) -->
+<button class="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 flex items-center justify-center transition group relative" title="Développeurs &amp; Webhooks">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="code-2" class="lucide lucide-code-2 w-5 h-5"><path d="m18 16 4-4-4-4"></path><path d="m6 8-4 4 4 4"></path><path d="m14.5 4-5 16"></path></svg>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Console API</span>
+</button>
+<!-- Banking & Invoicing (Sky blue) -->
+<button class="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 flex items-center justify-center transition group relative" title="Facturation">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="landmark" class="lucide lucide-landmark w-5 h-5"><path d="M10 18v-7"></path><path d="M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z"></path><path d="M14 18v-7"></path><path d="M18 18v-7"></path><path d="M3 22h18"></path><path d="M6 18v-7"></path></svg>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Comptes Financiers</span>
+</button>
+<!-- Business Suitcase (Purple) -->
+<button class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 flex items-center justify-center transition group relative" title="Business Assets">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="briefcase" class="lucide lucide-briefcase w-5 h-5"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path><rect width="20" height="14" x="2" y="6" rx="2"></rect></svg>
+<span class="absolute left-16 bg-surface-card border border-surface-border text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition z-50">Portefeuille d'Actifs</span>
+</button>
+</nav>
+</div>
+<!-- Bottom User Avatar with Online Dot -->
+<div class="flex flex-col items-center gap-3 pt-3 border-t border-surface-border w-full">
+<div class="relative cursor-pointer group" title="superadmin (En ligne)">
+<div class="w-9 h-9 rounded-full bg-slate-800 border-2 border-brand-500 flex items-center justify-center text-xs font-semibold text-slate-200 overflow-hidden">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="user-check" class="lucide lucide-user-check w-4 h-4 text-brand-400"><path d="m16 11 2 2 4-4"></path><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+</div>
+<!-- Status indicator badge -->
+<span class="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-surface-primary rounded-full"></span>
+</div>
+</div>
+</aside>
+<!-- END: LeftmostAppDock -->
+<!-- BEGIN: SecondarySidebar -->
+<!-- Panneau latéral escamotable hiérarchique type Meta Business Manager -->
+<aside class="w-72 flex-shrink-0 bg-surface-secondary border-r border-surface-border flex flex-col justify-between overflow-hidden" data-purpose="spaces-navigation-sidebar"><!-- Sidebar Header with Space Switcher / Identity -->
+<div class="flex flex-col flex-1 overflow-y-auto">
+  <div class="p-3.5 border-b border-surface-border/80 flex items-center justify-between">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-brand-600 to-indigo-600 border border-brand-500/40 flex items-center justify-center text-white font-bold text-xs shadow-md flex-shrink-0">
+        IO
+      </div>
+      <div class="min-w-0 flex flex-col">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs font-semibold text-slate-100 truncate">IJDeals Official</span>
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        </div>
+        <span class="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+          Mon Space • Espace de gestion
+        </span>
+      </div>
+    </div>
+    <button class="p-1 rounded-md text-slate-400 hover:text-slate-200 hover:bg-surface-card transition flex-shrink-0" title="Changer d'espace ou replier">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down w-3.5 h-3.5 text-slate-400"><path d="m6 9 6 6 6-6"></path></svg>
+    </button>
+  </div>
+
+  <!-- Quick Search inside sub-sidebar -->
+  <div class="px-3.5 pt-3 pb-2">
+    <div class="relative">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
+      <input class="w-full bg-surface-primary/70 border border-surface-border text-xs rounded-lg pl-8 pr-3 py-1.5 placeholder-slate-500 text-slate-200 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition" placeholder="Rechercher dans le Space..." type="text">
+    </div>
+  </div>
+
+  <!-- Modular Hierarchical Sub-Navigation -->
+  <div class="px-3 pb-6 space-y-4 text-xs">
+
+    <!-- Section: GÉNÉRAL -->
+    <div>
+      <p class="px-2 mb-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">Général</p>
+      <div class="space-y-0.5">
+        <!-- Active View -->
+        <a class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-brand-500/15 text-brand-400 border border-brand-500/30 font-medium" href="#">
+          <span class="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layout-grid w-4 h-4"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+            Vue d'ensemble
+          </span>
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-activity w-4 h-4"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></svg>
+          Activité
+        </a>
+        <a class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <span class="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shield-alert w-4 h-4"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
+            Notifications
+          </span>
+          <span class="w-2 h-2 rounded-full bg-brand-500"></span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Section: GESTION -->
+    <div>
+      <p class="px-2 mb-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">Gestion</p>
+      <div class="space-y-0.5">
+        <a class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <span class="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users w-4 h-4"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg>
+            Membres &amp; Équipe
+          </span>
+          <span class="text-slate-300 text-[11px] font-medium">28</span>
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shield-check w-4 h-4"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg>
+          Rôles &amp; Permissions
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user-check w-4 h-4"><path d="m16 11 2 2 4-4"></path><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+          Clients &amp; Contacts
+        </a>
+        <a class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <span class="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shopping-bag w-4 h-4"><path d="M16 10a4 4 0 0 1-8 0"></path><path d="M3.103 6.034h17.794"></path><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"></path></svg>
+            Produits &amp; Offres
+          </span>
+          <span class="bg-surface-pill px-1.5 py-0.5 rounded text-slate-300 text-[10px] font-medium">142</span>
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shopping-cart w-4 h-4"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
+          Commandes &amp; Ventes
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-calendar-clock w-4 h-4"><path d="M16 14v2.2l1.6 1"></path><path d="M16 2v4"></path><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"></path><path d="M3 10h5"></path><path d="M8 2v4"></path><circle cx="16" cy="16" r="6"></circle></svg>
+          Réservations
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-credit-card w-4 h-4"><rect width="20" height="14" x="2" y="5" rx="2"></rect><line x1="2" x2="22" y1="10" y2="10"></line></svg>
+          Finances &amp; Paiements
+        </a>
+      </div>
+    </div>
+
+    <!-- Section: COMMUNICATION & COMMUNAUTÉ -->
+    <div>
+      <p class="px-2 mb-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">Communication &amp; Communauté</p>
+      <div class="space-y-0.5">
+        <a class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <span class="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-square w-4 h-4"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            Messagerie
+          </span>
+          <span class="bg-brand-500/20 text-brand-300 text-[10px] font-bold px-1.5 py-0.2 rounded-full">3</span>
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-panel-top w-4 h-4"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path></svg>
+          Publications
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-castle w-4 h-4"><path d="M22 20v-9H2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2Z"></path><path d="M18 11V4H6v7"></path><path d="M15 22v-4a3 3 0 0 0-3-3a3 3 0 0 0-3 3v4"></path><path d="M22 11V9"></path><path d="M2 11V9"></path><path d="M6 4V2"></path><path d="M18 4V2"></path><path d="M10 4V2"></path><path d="M14 4V2"></path></svg>
+          Communauté
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sparkles w-4 h-4"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path><path d="M20 3v4"></path><path d="M22 5h-4"></path><path d="M4 17v2"></path><path d="M5 18H3"></path></svg>
+          Campagnes &amp; Sponsoring
+        </a>
+      </div>
+    </div>
+
+    <!-- Section: ANALYSE -->
+    <div>
+      <p class="px-2 mb-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">Analyse</p>
+      <div class="space-y-0.5">
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bar-chart-2 w-4 h-4"><line x1="18" x2="18" y1="20" y2="10"></line><line x1="12" x2="12" y1="20" y2="4"></line><line x1="6" x2="6" y1="20" y2="14"></line></svg>
+          Statistiques
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text w-4 h-4"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg>
+          Rapports
+        </a>
+      </div>
+    </div>
+
+    <!-- Section: CONFIGURATION & BACs -->
+    <div>
+      <p class="px-2 mb-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">Configuration &amp; BACs</p>
+      <div class="space-y-0.5">
+        <a class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <span class="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers w-4 h-4 text-brand-400"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg>
+            Applications &amp; Modules
+          </span>
+          <span class="text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-medium px-1.5 py-0.2 rounded-full">4 BACs</span>
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-compass w-4 h-4"><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"></path><circle cx="12" cy="12" r="10"></circle></svg>
+          Personnalisation (Identité, style)
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-globe w-4 h-4"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path></svg>
+          Présence publique
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock w-4 h-4"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+          Paramètres du Space
+        </a>
+        <a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-surface-card/60 transition" href="#">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-check w-4 h-4"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="m9 15 2 2 4-4"></path></svg>
+          Journal d'audit &amp; Sécurité
+        </a>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Sidebar Bottom Action Button -->
+<div class="p-3 border-t border-surface-border bg-surface-secondary flex-shrink-0">
+  <button class="w-full flex items-center justify-center gap-2 py-2 px-3 bg-brand-500 hover:bg-brand-600 text-white font-medium text-xs rounded-lg shadow-md brand-glow transition">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus-circle w-4 h-4"><circle cx="12" cy="12" r="10"></circle><path d="M8 12h8"></path><path d="M12 8v8"></path></svg>
+    <span>Tous mes Espaces</span>
+  </button>
+</div></aside>
+<!-- END: SecondarySidebar -->
+<!-- BEGIN: MainContainer -->
+<!-- Zone de travail principale incluant Topbar + Contenu scrollable -->
+<div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-surface-main">
+<!-- BEGIN: TopBar -->
+<!-- Barre supérieure de navigation avec breadcrumb, recherche globale, sélecteurs langue/thème/environnement -->
+<header class="h-14 bg-surface-secondary/70 backdrop-blur-md border-b border-surface-border flex items-center justify-between px-5 flex-shrink-0 z-20" data-purpose="top-navigation-bar">
+<!-- Left side: Breadcrumb -->
+<div class="flex items-center gap-3 text-xs text-slate-400">
+<button class="text-slate-400 hover:text-white transition">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="menu" class="lucide lucide-menu w-4 h-4"><path d="M4 12h16"></path><path d="M4 18h16"></path><path d="M4 6h16"></path></svg>
+</button>
+<span class="flex items-center gap-1.5">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="home" class="lucide lucide-home w-3.5 h-3.5 text-slate-400"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+<span>Accueil</span>
+</span>
+<span class="text-slate-600">/</span>
+<span>Modules</span>
+<span class="text-slate-600">/</span>
+<span class="font-medium text-slate-100 flex items-center gap-1">
+          MosaiX Spaces &amp; Modular Pages
+        </span>
+</div>
+<!-- Center & Right side controls -->
+<div class="flex items-center gap-3">
+<!-- Global Search Bar with keyboard shortcut -->
+<div class="relative hidden lg:block w-72">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="search" class="lucide lucide-search w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg>
+<input class="w-full bg-surface-primary border border-surface-border text-xs rounded-lg pl-8 pr-12 py-1.5 placeholder-slate-400 text-slate-200 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500" placeholder="Rechercher une application..." type="text">
+<kbd class="absolute right-2.5 top-2 text-[10px] text-slate-400 bg-surface-card border border-surface-border px-1.5 py-0.5 rounded font-mono">⌘K</kbd>
+</div>
+<!-- Language Selector (FR, EN active, AR) -->
+<div class="flex items-center bg-surface-primary border border-surface-border rounded-lg p-0.5 text-xs font-semibold">
+<button class="px-2 py-0.5 text-slate-400 hover:text-white transition">FR</button>
+<button class="px-2 py-0.5 bg-brand-500 text-white rounded">EN</button>
+<button class="px-2 py-0.5 text-slate-400 hover:text-white transition">AR</button>
+</div>
+<!-- Theme Mode Switcher -->
+<div class="flex items-center bg-surface-primary border border-surface-border rounded-lg p-0.5 text-xs text-slate-400">
+<button class="p-1 rounded hover:text-white" title="Mode Clair">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="sun" class="lucide lucide-sun w-3.5 h-3.5"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>
+</button>
+<button class="p-1 rounded bg-brand-500/20 text-brand-400" title="Mode Sombre">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="moon" class="lucide lucide-moon w-3.5 h-3.5"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
+</button>
+<button class="p-1 rounded hover:text-white" title="Système">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="monitor" class="lucide lucide-monitor w-3.5 h-3.5"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg>
+</button>
+</div>
+<!-- Environment Selector Dropdown -->
+<button class="flex items-center gap-1.5 bg-surface-primary border border-surface-border rounded-lg px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-500 transition">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="compass" class="lucide lucide-compass w-3.5 h-3.5 text-brand-400"><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"></path><circle cx="12" cy="12" r="10"></circle></svg>
+<span>Aurora</span>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="chevron-down" class="lucide lucide-chevron-down w-3.5 h-3.5 text-slate-500"><path d="m6 9 6 6 6-6"></path></svg>
+</button>
+<!-- User Profile Pill -->
+<div class="flex items-center gap-2.5 bg-surface-primary border border-surface-border rounded-lg pl-1.5 pr-2.5 py-1">
+<div class="w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-white text-xs">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shield" class="lucide lucide-shield w-3 h-3 text-brand-400"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path></svg>
+</div>
+<div class="flex flex-col text-left">
+<span class="text-xs font-semibold text-slate-200 leading-tight">superadmin</span>
+<span class="text-[10px] text-slate-400 leading-tight">Superadmin</span>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="chevron-down" class="lucide lucide-chevron-down w-3 h-3 text-slate-500 ml-0.5"><path d="m6 9 6 6 6-6"></path></svg>
+</div>
+</div>
+</header>
+<!-- END: TopBar -->
+<!-- BEGIN: DashboardContent -->
+<!-- Contenu scrollable du gestionnaire d'espace -->
+<main class="flex-1 overflow-y-auto p-6 lg:p-8 space-y-6" data-purpose="space-overview-content">
+<!-- BEGIN: HeroSpaceEntityHeader -->
+<!-- En-tête officiel de l'entité / Espace IJDeals Official -->
+<section class="bg-surface-secondary border border-surface-border rounded-2xl relative overflow-hidden shadow-xl" data-purpose="space-identity-card">
+  <!-- Cover Banner Container -->
+  <div class="relative w-full h-44 md:h-52 overflow-hidden rounded-t-2xl group">
+    <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuDDyp_NtBCe39s7oPcs6j3YY2Yt-W72IHbwkYRa6vKKuVDWyN25fEM-fdNGDQ79nw65pQcZHiTkBwQhc-yg7-J4ZdxaF-Bb1DGZpV-SRhOBCvPPufRTOOg_yE5qLNils_XugrVtSXt31AUGUuxxDesOMM46FhL8Rt8sT2FoKtwFtyFYod3vghkMvg6QmnDwGutdcY-QWpflArpjcfBnNEKublzqelS5pEejY2kfwKs" alt="Bannière de couverture IJDeals Official" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
+    <!-- Gradient overlay for readability & smooth blend -->
+    <div class="absolute inset-0 bg-gradient-to-t from-surface-secondary via-surface-secondary/20 to-transparent"></div>
+    <div class="absolute inset-0 bg-gradient-to-r from-surface-secondary/60 via-transparent to-transparent"></div>
+
+    <!-- Cover Badges & Action Buttons -->
+    <div class="absolute top-3 left-4 flex items-center gap-2">
+      <span class="backdrop-blur-md bg-black/40 border border-white/10 text-white text-[11px] font-medium px-2.5 py-1 rounded-lg flex items-center gap-1.5 shadow-md">
+        <i class="w-3.5 h-3.5 text-brand-400" data-lucide="award"></i>
+        Espace Entreprise Certifié
+      </span>
+    </div>
+    <div class="absolute top-3 right-4 flex items-center gap-2">
+      <button class="backdrop-blur-md bg-black/40 text-xs text-white/90 border border-white/10 px-3 py-1.5 rounded-lg flex items-center gap-1.5 hover:bg-black/60 transition shadow-md" title="Changer la bannière de couverture">
+        <i class="w-3.5 h-3.5" data-lucide="camera"></i>
+        <span class="hidden sm:inline">Changer la couverture</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Profile Details & Overlapping Avatar Area -->
+  <div class="px-6 pb-6 pt-0 relative">
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 -mt-14 relative z-10">
+      <!-- Left: Overlapping Avatar and Identity Info -->
+      <div class="flex flex-col sm:flex-row items-start sm:items-end gap-5">
+        <!-- Overlapping Profile Avatar -->
+        <div class="relative flex-shrink-0 group cursor-pointer">
+          <div class="w-24 h-24 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 p-0.5 shadow-2xl ring-4 ring-surface-secondary transition-transform group-hover:scale-102">
+            <div class="w-full h-full rounded-[14px] bg-gradient-to-br from-slate-900 to-indigo-950 flex items-center justify-center text-3xl font-extrabold text-blue-400 tracking-wider shadow-inner">
+              IO
+            </div>
+          </div>
+          <!-- Online status dot -->
+          <span class="absolute top-1 right-1 w-4 h-4 bg-emerald-500 border-2 border-surface-secondary rounded-full flex items-center justify-center" title="En ligne">
+            <span class="w-1.5 h-1.5 bg-white rounded-full"></span>
+          </span>
+          <!-- Quick Edit Avatar button -->
+          <button class="absolute -bottom-1 -right-1 w-7 h-7 rounded-lg bg-surface-card hover:bg-surface-cardhover text-slate-300 hover:text-white border border-surface-border flex items-center justify-center shadow-lg transition" title="Modifier le profil / avatar">
+            <i class="w-3.5 h-3.5" data-lucide="camera"></i>
+          </button>
+        </div>
+
+        <!-- Identity Text & Verification Badges -->
+        <div class="space-y-1.5 pt-2 sm:pt-0">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+              IJDeals Official
+              <span class="w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs shadow" title="Compte Officiel Vérifié">
+                <i class="w-3.5 h-3.5" data-lucide="check"></i>
+              </span>
+            </h1>
+            <span class="neon-pill text-brand-300 text-xs px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1">
+              <i class="w-3.5 h-3.5 text-brand-400" data-lucide="shield-check"></i>
+              Administration plateforme
+            </span>
+            <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[11px] px-2 py-0.5 rounded-full font-medium flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              Espace actif
+            </span>
+          </div>
+
+          <!-- Unique Handle & Categories -->
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span>Identifiant unique :</span>
+            <span class="text-brand-400 font-mono font-medium hover:underline cursor-pointer">@ijdeals-official</span>
+            <button class="text-slate-400 hover:text-slate-200 transition" title="Copier l'identifiant">
+              <i class="w-3 h-3" data-lucide="copy"></i>
+            </button>
+            <span class="text-slate-600">•</span>
+            <span class="bg-surface-pill px-2 py-0.5 rounded text-slate-300 border border-surface-border text-[11px]">Éducation</span>
+            <span class="bg-surface-pill px-2 py-0.5 rounded text-slate-300 border border-surface-border text-[11px]">Organisation</span>
+            <span class="bg-surface-pill px-2 py-0.5 rounded text-slate-300 border border-surface-border text-[11px]">Commerce B2B</span>
+          </div>
+
+          <!-- Key Metrics / Stats Row -->
+          <div class="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-400">
+            <span class="flex items-center gap-1">
+              <i class="w-3.5 h-3.5 text-slate-400" data-lucide="users"></i>
+              <strong class="text-slate-200">28</strong> membres
+            </span>
+            <span class="text-slate-700">•</span>
+            <span class="flex items-center gap-1">
+              <i class="w-3.5 h-3.5 text-slate-400" data-lucide="layers"></i>
+              <strong class="text-slate-200">4</strong> modules connectés
+            </span>
+            <span class="text-slate-700">•</span>
+            <span class="flex items-center gap-1">
+              <i class="w-3.5 h-3.5 text-rose-400" data-lucide="heart"></i>
+              <strong class="text-slate-200">14.8k</strong> abonnés
+            </span>
+            <span class="text-slate-700">•</span>
+            <span class="flex items-center gap-1 text-emerald-400">
+              <i class="w-3.5 h-3.5 text-emerald-400" data-lucide="zap"></i>
+              <strong class="text-slate-200">98%</strong> réponse rapide
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Action Buttons Group (Meta Business Suite Style) -->
+      <div class="flex flex-wrap items-center gap-2 pt-2 lg:pt-0 w-full lg:w-auto">
+        <!-- Primary Action -->
+        <button class="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-lg brand-glow transition">
+          <i class="w-4 h-4" data-lucide="settings"></i>
+          <span>Gérer l'Espace</span>
+        </button>
+        <!-- Booster / Promotion -->
+        <button class="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-md transition">
+          <i class="w-4 h-4" data-lucide="rocket"></i>
+          <span>Promouvoir</span>
+        </button>
+        <!-- Secondary Actions -->
+        <button class="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card hover:bg-surface-cardhover text-slate-200 border border-surface-border text-xs font-medium transition">
+          <i class="w-4 h-4" data-lucide="external-link"></i>
+          <span>Voir la vitrine</span>
+        </button>
+        <button class="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-surface-card hover:bg-surface-cardhover text-slate-200 border border-surface-border text-xs font-medium transition">
+          <i class="w-4 h-4" data-lucide="tag"></i>
+          <span>Mettre en vente</span>
+        </button>
+        <button class="p-2 rounded-xl bg-surface-card hover:bg-surface-cardhover text-slate-400 hover:text-white border border-surface-border transition" title="Partager l'espace">
+          <i class="w-4 h-4" data-lucide="share-2"></i>
+        </button>
+        <button class="p-2 rounded-xl bg-surface-card hover:bg-surface-cardhover text-slate-400 hover:text-white border border-surface-border transition" title="Options supplémentaires">
+          <i class="w-4 h-4" data-lucide="more-horizontal"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- END: HeroSpaceEntityHeader -->
+<!-- BEGIN: SpaceAssetsAndMetrics -->
+<!-- Cartes de métriques & Actifs de l'espace type Meta Business Suite -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+<!-- Metric Card 1: Modular Pages -->
+<div class="bg-surface-secondary/70 border border-surface-border rounded-xl p-4 hover:border-slate-600 transition" data-purpose="metric-pages">
+<div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+<span>Pages Modulaires Actives</span>
+<div class="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="layout" class="lucide lucide-layout w-4 h-4"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path><path d="M9 21V9"></path></svg>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-2xl font-bold text-white">8</span>
+<span class="text-emerald-400 text-xs font-medium flex items-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="arrow-up-right" class="lucide lucide-arrow-up-right w-3 h-3"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg> +2 ce mois
+            </span>
+</div>
+<p class="text-[11px] text-slate-400 mt-1">Vitrine principale, Store, Blog &amp; FAQ</p>
+</div>
+<!-- Metric Card 2: Domains & SSL -->
+<div class="bg-surface-secondary/70 border border-surface-border rounded-xl p-4 hover:border-slate-600 transition" data-purpose="metric-domain">
+<div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+<span>Domaine Principal</span>
+<div class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shield-check" class="lucide lucide-shield-check w-4 h-4"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-base font-semibold text-white truncate">ijdeals.mosai-x.com</span>
+</div>
+<p class="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="check" class="lucide lucide-check w-3 h-3"><path d="M20 6 9 17l-5-5"></path></svg> Certificat SSL valide &amp; DNS synchronisé
+          </p>
+</div>
+<!-- Metric Card 3: Permissions Health -->
+<div class="bg-surface-secondary/70 border border-surface-border rounded-xl p-4 hover:border-slate-600 transition" data-purpose="metric-rbac">
+<div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+<span>Sécurité des Rôles</span>
+<div class="w-7 h-7 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="key" class="lucide lucide-key w-4 h-4"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"></path><path d="m21 2-9.6 9.6"></path><circle cx="7.5" cy="15.5" r="5.5"></circle></svg>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-2xl font-bold text-white">100%</span>
+<span class="text-xs text-purple-400 font-medium">2FA Forcé</span>
+</div>
+<p class="text-[11px] text-slate-400 mt-1">Tous les admins ont validé le double facteur</p>
+</div>
+<!-- Metric Card 4: Catalog Deals -->
+<div class="bg-surface-secondary/70 border border-surface-border rounded-xl p-4 hover:border-slate-600 transition" data-purpose="metric-catalog">
+<div class="flex items-center justify-between text-xs text-slate-400 mb-2">
+<span>Offres &amp; Ventes</span>
+<div class="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shopping-bag" class="lucide lucide-shopping-bag w-4 h-4"><path d="M16 10a4 4 0 0 1-8 0"></path><path d="M3.103 6.034h17.794"></path><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"></path></svg>
+</div>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-2xl font-bold text-white">142</span>
+<span class="text-emerald-400 text-xs font-medium">99.4% dispo</span>
+</div>
+<p class="text-[11px] text-slate-400 mt-1">4 catalogues reliés à la vitrine</p>
+</div>
+</div>
+<!-- END: SpaceAssetsAndMetrics -->
+<!-- BEGIN: MainTwoColumnsLayout -->
+<!-- Grille à deux colonnes : Gestion des membres & droits (large) + Centre de vérification & audit (étroit) -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- Left 2 Cols: À propos de l'espace & Table des Membres/Rôles -->
+<div class="lg:col-span-2 space-y-6">
+<!-- About Space Info Card (Fidèle à l'image https://lh3.googleusercontent.com/aida-public/AB6AXuCr-boQxooZOqyapGBGoD5V_1fGx-mRvAgXbTi2Wm-f-rXJfzHXBaN__wE2n06xL1RMpT5xW2-i0G0C_ZK3zS6SMW86PuPk8O5oGe5v-5kEPbzd7fT-nSZeVnsDgp4ayNFfgMlyT_madnlYvOhc9nB8_1eYn2CZdnkZ3A6GuKxZ-hnUzNWx_4mkDaLkbVudOeRE6E0sE6nXtjq32gdhz3ua5S0C5oPVy_mWhBX_yiYJOllDPKty1vls) -->
+<div class="bg-surface-secondary border border-surface-border rounded-xl p-5" data-purpose="about-space-box">
+<h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">À PROPOS DE L'ESPACE</h2>
+<p class="text-sm text-slate-300 leading-relaxed">
+              Espace Organisation — suivez ses offres et ses activités depuis la vitrine. Permet le partitionnement modulaire, la délégation de gestion de contenu et la diffusion omnicanale sur l'écosystème MosaiX.
+            </p>
+</div>
+<!-- Section: Membres de l'espace & Permissions RBAC -->
+<div class="bg-surface-secondary border border-surface-border rounded-xl overflow-hidden shadow-lg" data-purpose="members-management-section">
+<!-- Table Header Bar -->
+<div class="p-5 border-b border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<div class="flex items-center gap-2">
+<h2 class="text-sm font-bold uppercase tracking-wider text-white">MEMBRES DE L'ESPACE</h2>
+<span class="bg-brand-500/20 text-brand-300 border border-brand-500/30 text-xs px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="user" class="lucide lucide-user w-3 h-3"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg> 1 actif (Vous)
+                  </span>
+</div>
+<p class="text-xs text-slate-400 mt-1">Les personnes qui animent et gèrent les droits pour cet espace.</p>
+</div>
+<!-- Action buttons for members -->
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-card hover:bg-surface-cardhover border border-surface-border text-xs font-medium text-slate-300 transition flex items-center gap-1.5">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="filter" class="lucide lucide-filter w-3.5 h-3.5"><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"></path></svg> Filtrer
+                </button>
+<button class="px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-medium transition flex items-center gap-1.5 shadow brand-glow">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="user-plus" class="lucide lucide-user-plus w-3.5 h-3.5"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" x2="19" y1="8" y2="14"></line><line x1="22" x2="16" y1="11" y2="11"></line></svg> Inviter un membre
+                </button>
+</div>
+</div>
+<!-- Members List (Reprenant le bloc de membre 8163902c de l'image) -->
+<div class="p-4 space-y-3">
+<!-- Primary Owner Member (Image Reference Replica) -->
+<div class="flex items-center justify-between p-3.5 rounded-xl bg-surface-card/70 border border-surface-border hover:border-brand-500/40 transition group">
+<div class="flex items-center gap-3.5">
+<!-- User Avatar Icon -->
+<div class="w-10 h-10 rounded-xl bg-indigo-950/60 border border-brand-500/30 flex items-center justify-center text-brand-400">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="user" class="lucide lucide-user w-5 h-5"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+</div>
+<!-- Details -->
+<div>
+<div class="flex items-center gap-2">
+<span class="text-sm font-semibold text-slate-100 group-hover:text-brand-300 transition">Membre 8163902c</span>
+<span class="bg-indigo-500/20 text-indigo-300 text-[10px] px-2 py-0.2 rounded font-mono">ID: 8163902c</span>
+</div>
+<div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+<span class="text-brand-400 font-medium">Propriétaire</span>
+<span>•</span>
+<span class="text-slate-400">Vous (Session en cours)</span>
+<span>•</span>
+<span class="text-emerald-400 flex items-center gap-1 text-[11px]">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shield-check" class="lucide lucide-shield-check w-3 h-3"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg> Accès total
+                      </span>
+</div>
+</div>
+</div>
+<!-- Right Actions for user -->
+<div class="flex items-center gap-2">
+<span class="hidden sm:inline-block text-[11px] text-slate-400 bg-surface-primary px-2.5 py-1 rounded-md border border-surface-border">Contrôle Total</span>
+<button class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-primary transition" title="Gérer les permissions">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="more-vertical" class="lucide lucide-more-vertical w-4 h-4"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+</button>
+</div>
+</div>
+<!-- Additional Staff Members (Meta Team Management) -->
+<div class="flex items-center justify-between p-3.5 rounded-xl bg-surface-primary/40 border border-surface-border hover:border-slate-600 transition">
+<div class="flex items-center gap-3.5">
+<div class="w-10 h-10 rounded-xl bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-semibold text-xs">
+                    JD
+                  </div>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-sm font-semibold text-slate-200">Julien Dupont</span>
+<span class="bg-slate-800 text-slate-400 text-[10px] px-1.5 py-0.5 rounded">Équipe Marketing</span>
+</div>
+<div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+<span class="text-slate-300">Gestionnaire de Contenu</span>
+<span>•</span>
+<span>Édition des pages &amp; catalogues</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-slate-400 bg-surface-card px-2.5 py-1 rounded-md border border-surface-border">Éditeur</span>
+<button class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-primary transition">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="more-vertical" class="lucide lucide-more-vertical w-4 h-4"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+</button>
+</div>
+</div>
+<!-- Analyst Role -->
+<div class="flex items-center justify-between p-3.5 rounded-xl bg-surface-primary/40 border border-surface-border hover:border-slate-600 transition">
+<div class="flex items-center gap-3.5">
+<div class="w-10 h-10 rounded-xl bg-purple-950/50 border border-purple-500/30 flex items-center justify-center text-purple-400 font-semibold text-xs">
+                    SM
+                  </div>
+<div>
+<div class="flex items-center gap-2">
+<span class="text-sm font-semibold text-slate-200">Sophie Martin</span>
+<span class="bg-slate-800 text-slate-400 text-[10px] px-1.5 py-0.5 rounded">Agence Partenaire</span>
+</div>
+<div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+<span class="text-slate-300">Analyste de Données</span>
+<span>•</span>
+<span>Lecture seule &amp; Rapports de trafic</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-slate-400 bg-surface-card px-2.5 py-1 rounded-md border border-surface-border">Lecture</span>
+<button class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-primary transition">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="more-vertical" class="lucide lucide-more-vertical w-4 h-4"><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+</button>
+</div>
+</div>
+</div>
+<!-- Footer of Members Card -->
+<div class="p-3 bg-surface-primary/60 border-t border-surface-border text-center">
+<a class="text-xs text-brand-400 hover:text-brand-300 font-medium inline-flex items-center gap-1" href="#">
+                Voir les 28 membres &amp; partenaires rattachés
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="arrow-right" class="lucide lucide-arrow-right w-3.5 h-3.5"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
+</a>
+</div>
+</div>
+<!-- Section: Modules Déployés sur cet Espace -->
+<div class="bg-surface-secondary border border-surface-border rounded-xl p-5" data-purpose="deployed-modules">
+<div class="flex items-center justify-between mb-4">
+<div>
+<h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">MODULES MOSAIX CONNECTÉS (4)</h3>
+<p class="text-xs text-slate-400">Applications modulaires greffées sur cet espace d'entreprise</p>
+</div>
+<button class="text-xs text-brand-400 hover:text-brand-300 font-medium flex items-center gap-1">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="plus" class="lucide lucide-plus w-3 h-3"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg> Ajouter un module
+              </button>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+<div class="p-3 rounded-lg bg-surface-card border border-surface-border flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shopping-bag" class="lucide lucide-shopping-bag w-4 h-4"><path d="M16 10a4 4 0 0 1-8 0"></path><path d="M3.103 6.034h17.794"></path><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"></path></svg>
+</div>
+<div>
+<p class="font-semibold text-slate-200">MosaiX E-commerce</p>
+<p class="text-[11px] text-slate-400">Catalogue &amp; Checkout</p>
+</div>
+</div>
+<span class="w-2 h-2 rounded-full bg-emerald-400" title="Actif"></span>
+</div>
+<div class="p-3 rounded-lg bg-surface-card border border-surface-border flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-pink-500/10 text-pink-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="share-2" class="lucide lucide-share-2 w-4 h-4"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"></line><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"></line></svg>
+</div>
+<div>
+<p class="font-semibold text-slate-200">Social Sync Hub</p>
+<p class="text-[11px] text-slate-400">Meta &amp; Instagram bridge</p>
+</div>
+</div>
+<span class="w-2 h-2 rounded-full bg-emerald-400" title="Actif"></span>
+</div>
+<div class="p-3 rounded-lg bg-surface-card border border-surface-border flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="file-check" class="lucide lucide-file-check w-4 h-4"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="m9 15 2 2 4-4"></path></svg>
+</div>
+<div>
+<p class="font-semibold text-slate-200">Formulaires Dynamiques</p>
+<p class="text-[11px] text-slate-400">Capture de leads</p>
+</div>
+</div>
+<span class="w-2 h-2 rounded-full bg-emerald-400" title="Actif"></span>
+</div>
+<div class="p-3 rounded-lg bg-surface-card border border-surface-border flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-brand-500/10 text-brand-400 flex items-center justify-center">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shield" class="lucide lucide-shield w-4 h-4"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path></svg>
+</div>
+<div>
+<p class="font-semibold text-slate-200">Vault &amp; Certificats</p>
+<p class="text-[11px] text-slate-400">Conformité RGPD</p>
+</div>
+</div>
+<span class="w-2 h-2 rounded-full bg-emerald-400" title="Actif"></span>
+</div>
+</div>
+</div>
+</div>
+<!-- Right 1 Col: Security, Business Verification & Audit Log -->
+<div class="space-y-6">
+<!-- Business Verification Card -->
+<div class="bg-surface-secondary border border-surface-border rounded-xl p-5 shadow-lg relative overflow-hidden" data-purpose="verification-widget">
+<div class="flex items-center justify-between mb-4">
+<span class="text-xs font-bold uppercase tracking-wider text-slate-400">STATUT ENTREPRISE</span>
+<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="check-circle" class="lucide lucide-check-circle w-3 h-3"><path d="M21.801 10A10 10 0 1 1 17 3.335"></path><path d="m9 11 3 3L22 4"></path></svg> Vérifié
+              </span>
+</div>
+<div class="space-y-3 text-xs">
+<div class="flex items-start gap-3 p-3 rounded-lg bg-surface-card border border-surface-border">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="shield-alert" class="lucide lucide-shield-alert w-5 h-5 text-brand-400 flex-shrink-0 mt-0.5"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="M12 8v4"></path><path d="M12 16h.01"></path></svg>
+<div>
+<p class="font-medium text-slate-200">Entité Légale Validée</p>
+<p class="text-[11px] text-slate-400 mt-0.5">Numéro d'immatriculation et Kbis validés par le modérateur Aurora.</p>
+</div>
+</div>
+<div class="space-y-2 pt-1 text-xs">
+<div class="flex items-center justify-between text-slate-400">
+<span>Quota Pages</span>
+<span class="text-slate-200 font-medium">8 / 25</span>
+</div>
+<div class="w-full bg-surface-primary h-2 rounded-full overflow-hidden">
+<div class="bg-brand-500 h-full rounded-full" style="width: 32%"></div>
+</div>
+<div class="flex items-center justify-between text-slate-400 pt-2">
+<span>Bande passante CDN</span>
+<span class="text-slate-200 font-medium">64% utilisée</span>
+</div>
+<div class="w-full bg-surface-primary h-2 rounded-full overflow-hidden">
+<div class="bg-indigo-500 h-full rounded-full" style="width: 64%"></div>
+</div>
+</div>
+<button class="w-full mt-2 py-2 px-3 bg-surface-card hover:bg-surface-cardhover border border-surface-border rounded-lg text-slate-300 hover:text-white text-xs font-medium transition text-center">
+                Mettre à niveau le plan
+              </button>
+</div>
+</div>
+<!-- Audit Log Activity Widget (Meta Suite Security Feed) -->
+<div class="bg-surface-secondary border border-surface-border rounded-xl p-5 shadow-lg" data-purpose="audit-feed">
+<div class="flex items-center justify-between mb-4">
+<span class="text-xs font-bold uppercase tracking-wider text-slate-400">JOURNAL DES ACTIONS</span>
+<a class="text-[11px] text-brand-400 hover:underline" href="#">Voir tout</a>
+</div>
+<ol class="relative border-l border-surface-border ml-2 space-y-4 text-xs">
+<!-- Event 1 -->
+<li class="ml-4">
+<div class="absolute -left-1.5 mt-1 w-3 h-3 rounded-full bg-brand-500 border border-surface-secondary"></div>
+<p class="font-medium text-slate-200 leading-snug">Rôle Administrateur mis à jour</p>
+<p class="text-[11px] text-slate-400">Par Membre 8163902c • Il y a 12 min</p>
+</li>
+<!-- Event 2 -->
+<li class="ml-4">
+<div class="absolute -left-1.5 mt-1 w-3 h-3 rounded-full bg-emerald-500 border border-surface-secondary"></div>
+<p class="font-medium text-slate-200 leading-snug">Catalogue "Offres Hiver" publié</p>
+<p class="text-[11px] text-slate-400">Synchronisé avec vitrine • Il y a 2h</p>
+</li>
+<!-- Event 3 -->
+<li class="ml-4">
+<div class="absolute -left-1.5 mt-1 w-3 h-3 rounded-full bg-blue-500 border border-surface-secondary"></div>
+<p class="font-medium text-slate-200 leading-snug">Domaine SSL renouvelé</p>
+<p class="text-[11px] text-slate-400">ijdeals.mosai-x.com • Hier à 23:41</p>
+</li>
+<!-- Event 4 -->
+<li class="ml-4">
+<div class="absolute -left-1.5 mt-1 w-3 h-3 rounded-full bg-amber-500 border border-surface-secondary"></div>
+<p class="font-medium text-slate-200 leading-snug">Clé API Développeur régénérée</p>
+<p class="text-[11px] text-slate-400">Webhooks v2 • Il y a 2 jours</p>
+</li>
+</ol>
+</div>
+<!-- Quick Tip / Help banner -->
+<div class="bg-gradient-to-br from-brand-900/30 to-surface-card border border-brand-500/20 rounded-xl p-4 text-xs">
+<div class="flex items-start gap-2.5">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="info" class="lucide lucide-info w-4 h-4 text-brand-400 flex-shrink-0 mt-0.5"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+<div class="space-y-1">
+<p class="font-semibold text-slate-200">Gérer plusieurs marques ?</p>
+<p class="text-slate-400 text-[11px]">Créez un Espace distinct pour chaque marque filiale ou projet client depuis le bouton 'Tous mes Espaces'.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- END: MainTwoColumnsLayout -->
+</main>
+<!-- END: DashboardContent -->
+</div>
+<!-- END: MainContainer -->
+<!-- Initialise Lucide Icons -->
+<script data-purpose="icon-initialization">
+    lucide.createIcons();
+  </script>
+
+
+</body></html>

@@ -1,5 +1,7 @@
 # Décisions d'architecture — MosaiX / DevFlow2
 
+**ADR-0039 — Experience Engine (2026-11-26/27)** — L'Experience Engine est l'unique moteur de composition (INV-EXP-011). Voir `.project/decisions/ADR-0039-experience-engine.md`.
+
 **ADR-lite — 2026-11-08 — Refactor incrémental, pas de réécriture**
 
 ## Contexte

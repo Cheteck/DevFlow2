@@ -1,8 +1,7 @@
 import { type Migration, type MigrationContext } from "@mosaix/migrations";
 
 /* checksum:begin */
-export const MIGRATION_CHECKSUM =
-  "7c0f92374c9f7519931462486c1bde4ccd4c90468afade7b4956ac8211134afa";
+export const MIGRATION_CHECKSUM = "f204606cd967f7e15d95bd7158a1c76f0004c7691a78955fa27fd8dcb8febe0c";
 /* checksum:end */
 
 /**

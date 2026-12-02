@@ -5,9 +5,9 @@
 import { describe, expect, it } from "vitest";
 import type * as http from "node:http";
 import { URL } from "node:url";
-import { dispatchApiRequest } from "../../src/server/api-dispatcher.js";
+import { dispatchApiRequest } from "../../src/server/api-dispatcher.ts";
 import type { DatabasePort } from "@mosaix/ports-database";
-import type { ApiDispatcherContext } from "../../src/server/api-dispatcher.js";
+import type { ApiDispatcherContext } from "../../src/server/api-dispatcher.ts";
 
 function createMockDb(shouldFail = false): DatabasePort {
   return {
@@ -71,6 +71,10 @@ describe("Health Probes (P0-2 / R05)", () => {
     expect(res.getStatusCode()).toBe(200);
     const data = JSON.parse(res.getBody());
     expect(data.status).toBe("healthy");
+    expect(data.state.process).toBe("alive");
+    expect(data.state.service).toBe("started");
+    expect(data.state.operational).toBe("ready");
+    expect(data.uptimeMs).toBeGreaterThanOrEqual(0);
     expect(data.services.database.status).toBe("up");
     expect(data.services.database.latencyMs).toBeGreaterThanOrEqual(0);
   });
@@ -83,6 +87,9 @@ describe("Health Probes (P0-2 / R05)", () => {
     expect(res.getStatusCode()).toBe(503);
     const data = JSON.parse(res.getBody());
     expect(data.status).toBe("unhealthy");
+    expect(data.state.process).toBe("alive");
+    expect(data.state.service).toBe("started");
+    expect(data.state.operational).toBe("failed");
     expect(data.services.database.status).toBe("down");
   });
 

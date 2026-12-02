@@ -24,6 +24,9 @@ import {
   createPortfolioBACClient,
   createSpacesBACClient,
   createCommerceBACClient,
+  createCommerceOrderClient,
+  createBeamMessagingClient,
+  createBookingClient,
   registerPortfolioPrompts,
   registerPortfolioResources,
   registerPortfolioTools,
@@ -33,6 +36,7 @@ import {
   registerCommercePrompts,
   registerCommerceResources,
   registerCommerceTools,
+  type AppToolClients,
   type PortfolioBACClient,
   type PortfolioModuleLike,
   type SpacesBACClient,
@@ -56,8 +60,8 @@ async function wirePortfolioClient(
   db?: DatabasePort,
 ): Promise<PortfolioBACClient | undefined> {
   const candidates = [
-    "@ijideals/portfolio",
     new URL("../../../apps/portfolio/src/index.ts", import.meta.url).href,
+    "@ijideals/portfolio",
   ];
   for (const specifier of candidates) {
     try {
@@ -143,6 +147,124 @@ async function wireCommerceClient(db?: DatabasePort): Promise<CommerceBACClient 
   return undefined;
 }
 
+/**
+ * Builds the BAC clients adapted by `AppToolProvider` (order, Beam, Booking).
+ *
+ * Each client wraps the BAC's *own* service provider: no business rule is
+ * re-implemented here and no in-memory fake is injected where a real port is
+ * expected. A BAC whose production wiring cannot be built (no Postgres
+ * DatabasePort, missing adapters) simply yields no client — its tools stay
+ * unregistered, which is honest, rather than answering with fabricated data.
+ *
+ * Citadelle is deliberately not wired: its provider requires the identity,
+ * session, token and credential stores, which this transport does not own.
+ * `citadelle_user_read` therefore registers only for hosts that inject a real
+ * user service (tests use a fake), instead of reading a throw-away in-memory
+ * repository that would report every real user as "not found".
+ */
+async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
+  const clients: AppToolClients = {};
+  const { Container } = await import("@mosaix/sdk");
+
+  const build = async (
+    candidates: string[],
+  ): Promise<Record<string, unknown> | undefined> => {
+    for (const specifier of candidates) {
+      try {
+        return (await import(specifier)) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+    }
+    return undefined;
+  };
+
+  // Commerce orders: the BAC wires its real PSP adapter (SatimPaymentPort) and
+  // an ORM order repository — both require a Postgres DatabasePort. Without
+  // one, checkout must fail closed, so the tool is not registered.
+  if (db?.capabilities.dialect === "postgres") {
+    const commerce = await build([
+      new URL("../../../apps/commerce/src/index.ts", import.meta.url).href,
+      "@ijideals/commerce",
+    ]);
+    const Provider = commerce?.["CommerceServiceProvider"];
+    const OrderService = commerce?.["OrderService"];
+    if (typeof Provider === "function" && typeof OrderService === "function") {
+      try {
+        const container = new Container();
+        new (Provider as new (adapters: { databasePort?: DatabasePort }) => {
+          register(c: unknown): void;
+        })({ databasePort: db }).register(container);
+        const service = container.resolve<{
+          createOrder(input: Parameters<Parameters<typeof createCommerceOrderClient>[0]["createOrder"]>[0]): Promise<{
+            order: {
+              id: string;
+              status: string;
+              userId: string;
+              vendableId: string;
+              totalAmount: number;
+              currency: string;
+            };
+            sagaState?: unknown;
+          }>;
+        }>(OrderService as never);
+        clients.commerceOrders = createCommerceOrderClient(service as never);
+      } catch (err) {
+        console.warn(
+          "[mcp-routes] commerce order MCP client unwired:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+  }
+
+  // Beam: Postgres-backed when available, ephemeral otherwise (BAC parity).
+  const beam = await build([
+    new URL("../../../apps/beam/src/index.ts", import.meta.url).href,
+    "@ijideals/beam",
+  ]);
+  const BeamProvider = beam?.["BeamServiceProvider"];
+  const BeamService = beam?.["BeamMessagingService"];
+  if (typeof BeamProvider === "function" && typeof BeamService === "function") {
+    try {
+      const container = new Container();
+      new (BeamProvider as new (adapters: { databasePort?: DatabasePort }) => {
+        register(c: unknown): void;
+      })({ ...(db ? { databasePort: db } : {}) }).register(container);
+      clients.beam = createBeamMessagingClient(container.resolve(BeamService as never) as never);
+    } catch (err) {
+      console.warn(
+        "[mcp-routes] beam MCP client unwired:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+
+  // Booking: ORM repository when a DatabasePort exists, in-memory otherwise.
+  const booking = await build([
+    new URL("../../../apps/booking/src/index.ts", import.meta.url).href,
+    "@ijideals/booking",
+  ]);
+  const BookingProvider = booking?.["BookingServiceProvider"];
+  const BookingService = booking?.["BookingService"];
+  if (typeof BookingProvider === "function" && typeof BookingService === "function") {
+    try {
+      const container = new Container();
+      new (BookingProvider as new (adapters: { databasePort?: DatabasePort }) => {
+        register(c: unknown): void;
+      })({ ...(db ? { databasePort: db } : {}) }).register(container);
+      clients.booking = createBookingClient(container.resolve(BookingService as never) as never);
+    } catch (err) {
+      console.warn(
+        "[mcp-routes] booking MCP client unwired:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+
+  return clients;
+}
+
 async function getGateway(db?: DatabasePort): Promise<MCPGateway> {
   const wantsPersistent = db?.capabilities.dialect === "postgres";
   if (!gatewayPromise || (wantsPersistent && !gatewayPersistent)) {
@@ -151,8 +273,9 @@ async function getGateway(db?: DatabasePort): Promise<MCPGateway> {
       const tools = new MCPToolRegistry();
       const resources = new MCPResourceRegistry();
       const prompts = new MCPPromptRegistry();
+      const appClients = await wireAppClients(db);
       PlatformToolProvider.register(tools, resources);
-      AppToolProvider.register(tools);
+      AppToolProvider.register(tools, appClients);
       IntelligenceToolProvider.register(tools);
       WorkflowToolProvider.register(tools, prompts);
       const client = await wirePortfolioClient(db);

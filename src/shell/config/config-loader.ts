@@ -11,7 +11,7 @@
  */
 
 import type { ShellConfiguration } from "./shell-config.js";
-import { MINIMAL_SHELL_CONFIG } from "./shell-config.js";
+import { MINIMAL_SHELL_CONFIG, resolveBacActions } from "./shell-config.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -50,6 +50,7 @@ export class FileShellConfigLoader implements ShellConfigLoader {
     } catch (err) {
       throw new Error(
         `[ShellConfig] Invalid JSON in ${this.configPath}: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       );
     }
 
@@ -140,22 +141,90 @@ export class FileShellConfigLoader implements ShellConfigLoader {
 
   private normalizeBacContribution(raw: unknown): ShellConfiguration["bacContributions"][number] {
     const b = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    const audience = this.normalizeAudience(b);
+
+    let permissions = this.normalizeStringList(b.permissions);
+    if (b.adminOnly === true && !(permissions ?? []).includes("platform:admin")) {
+      permissions = [...(permissions ?? []), "platform:admin"];
+    }
+    // `adminOnly` n'est qu'un sucre de compatibilité : `platform:admin` est la
+    // source unique. Un `adminOnly: false` explicite ne peut donc pas annuler
+    // une permission `platform:admin` (même sémantique que
+    // `buildBacAccessRule`, pour les configs brutes).
+    const adminOnly =
+      b.adminOnly === true ||
+      (permissions?.includes("platform:admin") ?? false);
+
+    const publicViews =
+      this.normalizeStringList(b.publicViews) ??
+      this.normalizeStringList(b.anonymousViews) ??
+      (audience === "public" ? [""] : undefined);
+    const requiredCapabilities = this.normalizeStringList(b.requiredCapabilities);
+
+    const rawActions = Array.isArray(b.actions)
+      ? b.actions.map((a: unknown) => this.normalizeBacAction(a))
+      : [];
+    const rawGroups = Array.isArray(b.actionGroups)
+      ? b.actionGroups.map((g: unknown) => this.normalizeBacActionGroup(g))
+      : undefined;
+
+    if (rawGroups !== undefined && rawGroups.length > 0) {
+      this.warn(
+        '`actionGroups` est déprécié : déclarez chaque action dans `actions` avec `group` / `groupLabel`.',
+      );
+    }
+    if (b.requiresAuth !== undefined && b.audience === undefined) {
+      this.warn(
+        '`requiresAuth` est déprécié : déclarez `audience` ("public" | "authenticated").',
+      );
+    }
+    if (b.anonymousViews !== undefined && b.publicViews === undefined) {
+      this.warn("`anonymousViews` est déprécié : déclarez `publicViews`.");
+    }
+    if (b.adminOnly === true && !Array.isArray(b.permissions)) {
+      this.warn(
+        '`adminOnly` est déprécié : déclarez `permissions: ["platform:admin"]`.',
+      );
+    }
+
     return {
       id: typeof b.id === "string" ? b.id : "",
       name: typeof b.name === "string" ? b.name : "",
       route: typeof b.route === "string" ? b.route : "/",
       themeId: typeof b.themeId === "string" ? b.themeId : undefined,
       visibleInNavigation: b.visibleInNavigation !== undefined ? Boolean(b.visibleInNavigation) : true,
-      requiresAuth: b.requiresAuth !== undefined ? Boolean(b.requiresAuth) : true,
-      adminOnly: b.adminOnly !== undefined ? Boolean(b.adminOnly) : false,
-      anonymousViews: this.normalizeStringList(b.anonymousViews),
+      audience,
+      // Champs legacy maintenus comme projections de la nouvelle sémantique,
+      // jusqu'à migration complète des consommateurs.
+      requiresAuth: audience === "authenticated",
+      adminOnly,
+      ...(permissions !== undefined ? { permissions } : {}),
+      ...(b.spaceScoped !== undefined ? { spaceScoped: Boolean(b.spaceScoped) } : {}),
+      ...(requiredCapabilities !== undefined ? { requiredCapabilities } : {}),
+      ...(publicViews !== undefined ? { publicViews } : {}),
+      ...(publicViews !== undefined ? { anonymousViews: publicViews } : {}),
       defaultView: typeof b.defaultView === "string" ? b.defaultView : undefined,
       strictViews: this.normalizeStringList(b.strictViews),
-      actions: Array.isArray(b.actions) ? b.actions.map((a: unknown) => this.normalizeBacAction(a)) : [],
-      actionGroups: Array.isArray(b.actionGroups)
-        ? b.actionGroups.map((g: unknown) => this.normalizeBacActionGroup(g))
-        : undefined,
+      // Source unique : les anciens groupes sont fusionnés dans `actions`.
+      actions: resolveBacActions({ actions: rawActions, actionGroups: rawGroups }),
+      actionGroups: undefined,
     };
+  }
+
+  private normalizeAudience(
+    b: Record<string, unknown>,
+  ): "public" | "authenticated" {
+    if (b.audience === "public" || b.audience === "authenticated") {
+      return b.audience;
+    }
+    if (b.requiresAuth !== undefined) {
+      return b.requiresAuth ? "authenticated" : "public";
+    }
+    return "authenticated";
+  }
+
+  private warn(message: string): void {
+    console.warn(`[ShellConfig] ${message}`);
   }
 
   private normalizeBacActionGroup(
@@ -188,6 +257,9 @@ export class FileShellConfigLoader implements ShellConfigLoader {
       permission: typeof a.permission === "string" ? a.permission : undefined,
       badge: typeof a.badge === "string" ? a.badge : undefined,
       badgeClass: typeof a.badgeClass === "string" ? a.badgeClass : undefined,
+      group: typeof a.group === "string" ? a.group : undefined,
+      groupLabel: typeof a.groupLabel === "string" ? a.groupLabel : undefined,
+      groupIcon: typeof a.groupIcon === "string" ? a.groupIcon : undefined,
     };
   }
 

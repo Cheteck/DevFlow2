@@ -1,0 +1,55 @@
+{
+  "type": "application",
+  "id": "@ijideals/shifty",
+  "name": "Shifty — Financial Execution",
+  "version": "1.0.0",
+  "domain": {
+    "name": "shifty"
+  },
+  "runtime": {
+    "entrypoint": "./src/index.ts",
+    "isolation": "isolated"
+  },
+  "database": {
+    "strategy": "per-app"
+  },
+  "capabilities": [
+    { "id": "shifty.payment.intent", "version": "1.0.0" },
+    { "id": "shifty.refund", "version": "1.0.0" },
+    { "id": "shifty.ledger", "version": "1.0.0" },
+    { "id": "shifty.wallet", "version": "1.0.0" }
+  ],
+  "permissions": [
+    "shifty:payment:read:tenant",
+    "shifty:payment:write:tenant",
+    "shifty:refund:write:tenant",
+    "shifty:ledger:read:tenant",
+    "shifty:wallet:read:tenant",
+    "shifty:wallet:write:tenant",
+    "shifty:webhook:execute",
+    "shifty:admin:read"
+  ],
+  "events": [
+    "shifty.payment_intent.created",
+    "shifty.payment_intent.authorized",
+    "shifty.payment_intent.captured",
+    "shifty.payment_intent.failed",
+    "shifty.payment_intent.canceled",
+    "shifty.refund.created",
+    "shifty.refund.succeeded",
+    "shifty.refund.failed",
+    "shifty.ledger.entry_recorded",
+    "shifty.wallet.balance_changed"
+  ],
+  "experience": {
+    "appCard": {
+      "title": "Shifty — Paiements",
+      "icon": "💳",
+      "description": "Exécution des paiements, remboursements, ledger, wallets et escrow multi-PSP, isolée par tenant/Space",
+      "showInNavigation": true
+    },
+    "frontend": {
+      "entrypoint": "./frontend/src/index.ts"
+    }
+  }
+}

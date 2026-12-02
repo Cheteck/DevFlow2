@@ -1,0 +1,1 @@
+SELECT id, name, slug, "enabledCapabilities" FROM spaces.spaces WHERE id = 'space-03ffb519-1e1f-45e5-a8a6-ad3b2e060439';

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MosaiX Unified Dev Server Architecture</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: 'JetBrains Mono', 'Fira Code', 'Monaco', 'Consolas', monospace;
+      min-height: 100vh;
+      padding: 24px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+    header {
+      margin-bottom: 32px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #30363d;
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      color: #f0f6fc;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    h1::before {
+      content: '⚙️';
+      font-size: 1.5rem;
+    }
+    .subtitle {
+      color: #8b949e;
+      font-size: 0.95rem;
+      margin-top: 4px;
+    }
+    .diagram-wrapper {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 24px;
+      overflow: auto;
+      min-height: 800px;
+    }
+    .mermaid {
+      background: transparent !important;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 24px;
+      padding: 16px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      font-size: 0.8rem;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .legend-color {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid #30363d;
+    }
+    .footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid #30363d;
+      color: #8b949e;
+      font-size: 0.8rem;
+      text-align: center;
+    }
+    @media (max-width: 900px) {
+      body { padding: 16px; }
+      .diagram-wrapper { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>MosaiX Unified Dev Server Architecture</h1>
+      <p class="subtitle">Consolidating 5 fragmented servers into a single plugin-based architecture</p>
+    </header>
+
+    <div class="diagram-wrapper">
+      <div class="mermaid">
+%%{init: {'theme': 'base', 'themeVariables': {
+  'primaryColor': '#1a1a2e',
+  'primaryTextColor': '#e6edf3',
+  'primaryBorderColor': '#e94560',
+  'lineColor': '#58a6ff',
+  'secondaryColor': '#16213e',
+  'tertiaryColor': '#0f3460',
+  'background': 'transparent',
+  'mainBkg': '#161b22',
+  'secondBkg': '#1a1a2e',
+  'tertiaryBkg': '#0f3460',
+  'clusterBkg': '#16213e',
+  'clusterBorder': '#30363d',
+  'edgeLabelBackground': '#16213e',
+  'fontFamily': 'JetBrains Mono, Fira Code, Monaco, Consolas, monospace',
+  'fontSize': '12px',
+  'nodeBorder': '#30363d',
+  'titleColor': '#f0f6fc'
+}}}%%
+graph TB
+    subgraph CLI["🖥️ CLI Interface (@mosaix/cli)"]
+        direction TB
+        CMD[mosaix dev / start / doctor]
+        ARGS[Args + Profile Detection]
+        CONFIG_LOAD[Config Loader + Validation]
+    end
+
+    subgraph KERNEL["⚙️ Kernel (@mosaix/core)"]
+        direction TB
+        DI[DI Container\n@mosaix/container]
+        REG[Registries\nMiddleware, Routes, BACs, Auth, Plugins]
+        EB[Event Bus\nTyped, Sync + Async]
+        LOG[Structured Logger\npino, JSON, Correlation IDs]
+        PLUGIN_REG[Plugin Registry\nTopological Load Order]
+    end
+
+    subgraph PLUGINS["🔌 Plugin System"]
+        direction TB
+        P_CONFIG[Config Plugin\n@mosaix/config\nZod validation, profiles]
+        P_HMR[HMR Plugin\n@mosaix/dev-server\nWS server, chokidar watch]
+        P_MCP[MCP Plugin\n@mosaix/mcp\nstdio + HTTP transport]
+        P_TUI[TUI Plugin\n@mosaix/command-center\nink + React, panels]
+        P_DIAG[Diagnostics Plugin\n@mosaix/cli\nPre-flight, conformance]
+        P_AUTH[Auth Plugin\n@mosaix/adapter-auth-local\nProviders + SQLite stores]
+        P_THEME[Theme Plugin\n@mosaix/theme\nCSS vars, 3-level resolution]
+        P_BAC[BAC Runtime\n@mosaix/bac-runtime\nDiscover, Activate, Init, Shutdown]
+    end
+
+    subgraph HTTP["🌐 HTTP Layer (@mosaix/http + @mosaix/api-runtime)"]
+        direction TB
+        PIPE[Middleware Pipeline\nPriority-based, 7 system middlewares]
+        ROUTER[Router\n@mosaix/http, Controller-based]
+        SHELL[Shell Module Contract\n@mosaix/contracts → Project impl]
+        HOST[Host Handler\nProject: src/host.ts\n1209 lines, 9 pipeline stages]
+    end
+
+    subgraph BACS["📦 BACs (@ijideals/*)"]
+        direction LR
+        BAC_COMM[commerce]
+        BAC_SOL[solara]
+        BAC_BOOK[booking]
+        BAC_SPAC[spaces]
+        BAC_BEAM[beam]
+        BAC_PORT[portfolio]
+        BAC_CIT[citadelle]
+        BAC_IMP[imperia]
+        BAC_DEV[developer-portal]
+        BAC_SOLID[solidarity]
+        BAC_SUB[subscription]
+        BAC_INV[inventory]
+        BAC_PAY[payment-processing]
+        BAC_SHIF[shifty]
+    end
+
+    subgraph INFRA["🗄️ Infrastructure"]
+        direction TB
+        DB[(Database\nSQLite dev / Postgres prod)]
+        CACHE[(Cache\nRedis)]
+        FS[File System\nWatch + Static Assets]
+    end
+
+    %% CLI to Kernel
+    CMD --> ARGS
+    ARGS --> CONFIG_LOAD
+    CONFIG_LOAD -->|UnifiedConfig| KERNEL
+
+    %% Kernel internals
+    KERNEL --> PLUGIN_REG
+    PLUGIN_REG -.->|register| P_CONFIG
+    PLUGIN_REG -.->|register| P_HMR
+    PLUGIN_REG -.->|register| P_MCP
+    PLUGIN_REG -.->|register| P_TUI
+    PLUGIN_REG -.->|register| P_DIAG
+    PLUGIN_REG -.->|register| P_AUTH
+    PLUGIN_REG -.->|register| P_THEME
+    PLUGIN_REG -.->|register| P_BAC
+
+    %% Plugin to Kernel data flow
+    P_CONFIG -->|UnifiedConfig| KERNEL
+    P_BAC -->|BAC Manifests| KERNEL
+    P_BAC -->|activate middlewares| PIPE
+    P_BAC -->|register routes| ROUTER
+
+    %% Kernel to HTTP
+    KERNEL -->|build pipeline| PIPE
+    PIPE -->|route| ROUTER
+    ROUTER -->|delegate| SHELL
+    SHELL -->|handleHttp| HOST
+
+    %% Host to Infrastructure & BACs
+    HOST -->|Static Assets| FS
+    HOST -->|Auth / Identity| DB
+    HOST -->|Session / Tokens| CACHE
+    HOST -->|BAC Routes| BACS
+
+    %% Event Bus connections (dashed)
+    P_HMR -.->|HmrEventType events| EB
+    P_TUI -.->|Dashboard updates| EB
+    P_MCP -.->|stdio/HTTP messages| EB
+    P_DIAG -.->|Diagnostics events| EB
+
+    %% BAC extensions
+    BACS -.->|Middlewares| PIPE
+    BACS -.->|Routes| ROUTER
+
+    %% Styling
+    classDef cli fill:#0f3460,stroke:#e94560,stroke-width:2px,color:#f0f6fc;
+    classDef kernel fill:#1a1a2e,stroke:#e94560,stroke-width:2px,color:#f0f6fc;
+    classDef plugins fill:#16213e,stroke:#0f3460,stroke-width:1.5px,color:#e6edf3;
+    classDef http fill:#1a1a2e,stroke:#e94560,stroke-width:1.5px,color:#e6edf3;
+    classDef bacs fill:#16213e,stroke:#0f3460,stroke-width:1px,color:#a5d6ff;
+    classDef infra fill:#0f3460,stroke:#16213e,stroke-width:1.5px,color:#8b949e;
+
+    class CMD,ARGS,CONFIG_LOAD cli;
+    class DI,REG,EB,LOG,PLUGIN_REG kernel;
+    class P_CONFIG,P_HMR,P_MCP,P_TUI,P_DIAG,P_AUTH,P_THEME,P_BAC plugins;
+    class PIPE,ROUTER,SHELL,HOST http;
+    class BAC_COMM,BAC_SOL,BAC_BOOK,BAC_SPAC,BAC_BEAM,BAC_PORT,BAC_CIT,BAC_IMP,BAC_DEV,BAC_SOLID,BAC_SUB,BAC_INV,BAC_PAY,BAC_SHIF bacs;
+    class DB,CACHE,FS infra;
+      </div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><div class="legend-color" style="background:#0f3460;border-color:#e94560"></div><span>CLI Interface</span></div>
+      <div class="legend-item"><div class="legend-color" style="background:#1a1a2e;border-color:#e94560"></div><span>Kernel</span></div>
+      <div class="legend-item"><div class="legend-color" style="background:#16213e;border-color:#0f3460"></div><span>Plugins</span></div>
+      <div class="legend-item"><div class="legend-color" style="background:#1a1a2e;border-color:#e94560"></div><span>HTTP Layer</span></div>
+      <div class="legend-item"><div class="legend-color" style="background:#16213e;border-color:#0f3460"></div><span>BACs</span></div>
+      <div class="legend-item"><div class="legend-color" style="background:#0f3460;border-color:#16213e"></div><span>Infrastructure</span></div>
+      <div class="legend-item"><div class="legend-color" style="background:transparent;border-color:#58a6ff;border-style:dashed"></div><span>Event Bus</span></div>
+      <div class="legend-item"><div class="legend-color" style="background:transparent;border-color:#a5d6ff;border-style:dashed"></div><span>Extension Points</span></div>
+    </div>
+
+    <div class="footer">
+      MosaiX Unified Dev Server Architecture • Generated 2026-11-27 • <a href="UNIFIED_DEV_SERVER_ARCHITECTURE.md" style="color:#58a6ff">View Specification</a>
+    </div>
+  </div>
+
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      securityLevel: 'loose',
+      theme: 'base',
+      flowchart: {
+        useMaxWidth: true,
+        htmlLabels: true,
+        curve: 'basis',
+        nodeSpacing: 40,
+        rankSpacing: 60,
+        diagramPadding: 20,
+      },
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+{
+  "id": "payment-processing",
+  "version": "1.0.0",
+  "displayName": "Payment Processing",
+  "description": "Service de traitement des paiements (réception commande, remboursements) avec idempotence et isolation tenant",
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/api/payments/receipt",
+      "handler": "routes/receipt.post",
+      "metadata": {
+        "summary": "Enregistrer la réception d'un paiement pour une commande",
+        "tags": ["payments", "orders"],
+        "authRequired": true,
+        "rateLimit": { "requests": 100, "windowMs": 60000 }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/refund",
+      "handler": "routes/refund.post",
+      "metadata": {
+        "summary": "Traiter un remboursement pour une commande",
+        "tags": ["payments", "orders"],
+        "authRequired": true,
+        "rateLimit": { "requests": 50, "windowMs": 60000 }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/payments/:orderId",
+      "handler": "routes/payment-status.get",
+      "metadata": {
+        "summary": "Récupérer le statut de paiement d'une commande",
+        "tags": ["payments", "orders"],
+        "authRequired": true
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/payments/webhook",
+      "handler": "routes/webhook.post",
+      "metadata": {
+        "summary": "Webhook de notification PSP (Stripe, SATIM, etc.)",
+        "tags": ["payments", "webhook"],
+        "authRequired": false,
+        "rateLimit": { "requests": 200, "windowMs": 60000 }
+      }
+    }
+  ],
+  "middlewares": [
+    {
+      "phase": "request",
+      "handler": "middlewares/idempotency.middleware",
+      "priority": 100,
+      "match": {
+        "paths": ["/api/payments/receipt", "/api/payments/refund"],
+        "methods": ["POST"]
+      }
+    },
+    {
+      "phase": "request",
+      "handler": "middlewares/tenant-isolation.middleware",
+      "priority": 50
+    }
+  ],
+  "dependencies": ["commerce"],
+  "provides": ["payment-processing", "payment-api"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "pspProvider": { "type": "string", "enum": ["stripe", "satim", "adyen", "mollie"], "default": "stripe" },
+      "webhookSecret": { "type": "string" },
+      "defaultCurrency": { "type": "string", "default": "EUR" },
+      "idempotencyKeyHeader": { "type": "string", "default": "x-idempotency-key" },
+      "tenantHeader": { "type": "string", "default": "x-tenant-id" }
+    },
+    "required": ["webhookSecret"]
+  },
+  "configDefaults": {
+    "pspProvider": "stripe",
+    "defaultCurrency": "EUR",
+    "idempotencyKeyHeader": "x-idempotency-key",
+    "tenantHeader": "x-tenant-id"
+  }
+}

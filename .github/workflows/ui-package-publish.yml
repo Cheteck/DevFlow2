@@ -1,0 +1,59 @@
+name: UI Package (@ijideals/ui) — Publish
+
+on:
+  push:
+    tags:
+      - 'ui-v*'
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: Build, verify and publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Setup Node.js (npm registry)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --filter @ijideals/ui typecheck
+
+      - name: Build
+        run: pnpm --filter @ijideals/ui build
+
+      - name: Verify export map
+        run: pnpm --filter @ijideals/ui verify:exports
+
+      - name: Unit tests
+        run: pnpm --filter @ijideals/ui test:unit
+
+      - name: Guard — tag and manifest versions match
+        if: startsWith(github.ref, 'refs/tags/ui-v')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#ui-v}"
+          PACKAGE_VERSION="$(node -p "require('./packages/ui/package.json').version")"
+          test "$TAG_VERSION" = "$PACKAGE_VERSION" || {
+            echo "Tag ui-v$TAG_VERSION != package version $PACKAGE_VERSION"; exit 1;
+          }
+
+      - name: Publish
+        run: pnpm --filter @ijideals/ui publish --access public --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

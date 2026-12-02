@@ -1,0 +1,36 @@
+{
+  "name": "@ijideals/geon",
+  "version": "0.1.0",
+  "description": "IJIDeals Geon — Cross-cutting Geographic BAC (places, addresses, coordinates, proximity)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "dev": "tsc --build --watch",
+    "build": "tsc --build",
+    "clean": "rimraf dist",
+    "test": "vitest run"
+  },
+  "files": [
+    "dist"
+  ],
+  "eslintBoundaries": {
+    "type": "app"
+  },
+  "dependencies": {
+    "@mosaix/commands": "workspace:*",
+    "@mosaix/container": "workspace:*",
+    "@mosaix/contracts": "workspace:*",
+    "@mosaix/http": "workspace:*",
+    "@mosaix/migrations": "workspace:*",
+    "@mosaix/orm": "workspace:*",
+    "@mosaix/ports-database": "workspace:*",
+    "@mosaix/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

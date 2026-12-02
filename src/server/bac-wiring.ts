@@ -21,6 +21,11 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { container } from "@mosaix/container";
 import type { CatalogSyncSource } from "../../apps/developer-portal/src/composition-root.js";
+import {
+  registerExperienceContributions,
+  registerExperienceSurfaces,
+} from "./experience-contributions.js";
+import { registerSurfaceContextPort } from "./surface-context.js";
 
 interface BacDescriptorWiring {
   /** Clean BAC id, without `@ijideals/` prefix. */
@@ -65,13 +70,13 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
       id: "solara",
       load: async () =>
         (await import("../../apps/solara/src/composition-root.js"))
-          .createSolaraDescriptor(),
+          .createSolaraWiredDescriptor(db),
     },
     {
       id: "beam",
       load: async () =>
         (await import("../../apps/beam/src/composition-root.js"))
-          .createBeamDescriptor(),
+          .createBeamWiredDescriptor(db),
     },
     {
       id: "portfolio",
@@ -98,6 +103,12 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
           .createSubscriptionDescriptor(),
     },
     {
+      id: "shifty",
+      load: async () =>
+        (await import("../../apps/shifty/src/composition-root.js"))
+          .createShiftyDescriptor(),
+    },
+    {
       id: "developer-portal",
       load: async () =>
         (await import("../../apps/developer-portal/src/composition-root.js"))
@@ -114,6 +125,11 @@ async function wireOne(wiring: BacDescriptorWiring, orchestrator: any): Promise<
 }
 
 export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
+  // Autorité de composition unique (ADR-0041) : pages d'administration et
+  // slots UI passent désormais par le registre d'expérience.
+  registerExperienceContributions();
+  registerExperienceSurfaces();
+  registerSurfaceContextPort(db);
   const orchestrator = container.resolve("bacOrchestrator");
   await Promise.all(descriptorWirings(db).map((wiring) => wireOne(wiring, orchestrator)));
   await syncDeveloperPortalCatalog(db, orchestrator);

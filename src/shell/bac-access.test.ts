@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import {
   resolveBacAccess,
   parseBacView,
+  parseBacAccessKey,
   normalizeBacId,
   visibleBacIds,
   buildNavProfile,
@@ -67,14 +68,6 @@ const ADMIN: SsrAuthContext = {
   kind: "authenticated",
   profile: { ...(MEMBER as { profile: UserProfile }).profile, role: "admin", roleLabel: "Administrateur" },
 };
-const DEMO_MEMBER: SsrAuthContext = {
-  kind: "demo",
-  profile: { ...(MEMBER as { profile: UserProfile }).profile, id: "user-1", name: "Alex M." },
-};
-const DEMO_ADMIN: SsrAuthContext = {
-  kind: "demo",
-  profile: { ...(ADMIN as { profile: UserProfile }).profile, id: "user-3", name: "Admin Imperia" },
-};
 
 const KNOWN_BACS = [
   "commerce",
@@ -103,6 +96,69 @@ describe("parseBacView", () => {
     expect(parseBacView(new URLSearchParams("view=Offers"))).toEqual({ view: "offers", ambiguous: false });
     expect(parseBacView(new URLSearchParams("view="))).toEqual({ view: "", ambiguous: false });
     expect(parseBacView(new URLSearchParams("view=offers&view=orders"))).toEqual({ view: "", ambiguous: true });
+  });
+});
+
+describe("parseBacAccessKey — guard et rendu partagent la même clé", () => {
+  it("honore ?page= et ?view= de façon identique", () => {
+    expect(parseBacAccessKey(new URLSearchParams("page=Forgot-Password"))).toEqual({
+      key: "forgot-password",
+      ambiguous: false,
+    });
+    expect(parseBacAccessKey(new URLSearchParams("view=offers"))).toEqual({
+      key: "offers",
+      ambiguous: false,
+    });
+    expect(parseBacAccessKey(new URLSearchParams(""))).toEqual({
+      key: "",
+      ambiguous: false,
+    });
+  });
+
+  it("refuse les paramètres répétés ou contradictoires", () => {
+    expect(
+      parseBacAccessKey(new URLSearchParams("page=a&page=b")).ambiguous,
+    ).toBe(true);
+    expect(
+      parseBacAccessKey(new URLSearchParams("view=a&view=b")).ambiguous,
+    ).toBe(true);
+    expect(
+      parseBacAccessKey(new URLSearchParams("view=a&page=b")).ambiguous,
+    ).toBe(true);
+    // `?view=x&page=x` est cohérent : pas ambigu.
+    expect(
+      parseBacAccessKey(new URLSearchParams("view=x&page=x")),
+    ).toEqual({ key: "x", ambiguous: false });
+  });
+});
+
+describe("resolveBacAccess — pages publiques via ?page= (Citadelle)", () => {
+  beforeEach(() => {
+    resetBacAccessRegistry();
+    registerBacAccessRule({
+      bacId: "citadelle",
+      anonymousViews: [],
+      publicViews: ["forgot-password", "verify", "challenge"],
+    });
+  });
+
+  it("autorise une page auth publique anonyme (même clé que le rendu)", () => {
+    const key = parseBacAccessKey(
+      new URLSearchParams("page=forgot-password"),
+    ).key;
+    expect(resolveBacAccess(ANON, "citadelle", key)).toEqual({
+      kind: "allowed",
+    });
+    expect(
+      resolveBacAccess(ANON, "citadelle", "verify"),
+    ).toEqual({ kind: "allowed" });
+  });
+
+  it("bloque la vue par défaut authentifiée et les pages non publiques", () => {
+    expect(resolveBacAccess(ANON, "citadelle", "")).toEqual({ kind: "login" });
+    expect(resolveBacAccess(ANON, "citadelle", "account")).toEqual({
+      kind: "login",
+    });
   });
 });
 
@@ -185,13 +241,7 @@ describe("resolveBacAccess — authenticated", () => {
   });
 });
 
-describe("resolveBacAccess — demo personas", () => {
-  it("behaves like sessions, with role-based imperia", () => {
-    expect(resolveBacAccess(DEMO_MEMBER, "solara")).toEqual({ kind: "allowed" });
-    expect(resolveBacAccess(DEMO_MEMBER, "imperia")).toEqual({ kind: "forbidden" });
-    expect(resolveBacAccess(DEMO_ADMIN, "imperia")).toEqual({ kind: "allowed" });
-  });
-
+describe("resolveBacAccess — identity alias", () => {
   it("resolves the identity alias like citadelle", () => {
     expect(resolveBacAccess(ANON, "identity")).toEqual({ kind: "login" });
     expect(resolveBacAccess(MEMBER, "identity")).toEqual({ kind: "allowed" });

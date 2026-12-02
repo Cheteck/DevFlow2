@@ -4,6 +4,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2022", "DOM"],
+    "jsx": "react-jsx",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -41,11 +42,22 @@
       "@mosaix/bac-runtime/*": ["./packages/bac-runtime/src/*"],
       "@mosaix/api-runtime": ["./packages/api-runtime/src/index.ts"],
       "@mosaix/api-runtime/*": ["./packages/api-runtime/src/*"],
+      "@mosaix/experience-engine": ["./packages/experience-engine/src/index.ts"],
+      "@mosaix/experience-engine/*": ["./packages/experience-engine/src/*"],
+      "@mosaix/ui-runtime": ["./packages/ui-runtime/src/index.ts"],
+      "@mosaix/ui-runtime/*": ["./packages/ui-runtime/src/*"],
       "@mosaix/navigation": ["./packages/navigation/src/index.ts"],
       "@mosaix/navigation/*": ["./packages/navigation/src/*"],
       "@mosaix/shell-renderer": ["./packages/shell-renderer/src/index.ts"],
       "@mosaix/shell-renderer/*": ["./packages/shell-renderer/src/*"],
-      "@mosaix/workbench/*": ["./src/workbench/*"]
+      "@mosaix/server": ["./packages/server/src/index.ts"],
+      "@mosaix/server/*": ["./packages/server/src/*"],
+      "@mosaix/plugin-engine": ["./packages/plugin-engine/src/index.ts"],
+      "@mosaix/plugin-engine/*": ["./packages/plugin-engine/src/*"],
+      "@mosaix/filesystem": ["./packages/filesystem/src/index.ts"],
+      "@mosaix/filesystem/*": ["./packages/filesystem/src/*"],
+      "@mosaix/image-processing": ["./packages/image-processing/src/index.ts"],
+      "@mosaix/image-processing/*": ["./packages/image-processing/src/*"]
     }
   },
   "include": [

@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MosaiX Architecture — Framework & Platform Boundaries</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1600px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #fbbf24; border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; }
+    .diagram-container { background: rgba(15, 23, 42, 0.5); border-radius: 1rem; border: 1px solid #1e293b; padding: 1.5rem; overflow-x: auto; }
+    svg { width: 100%; min-width: 1400px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-top: 2rem; }
+    .card { background: rgba(15, 23, 42, 0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.rose { background: #fb7185; }
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.orange { background: #fb923c; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.7rem; }
+    .card li { margin-bottom: 0.3rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+    .tag { display: inline-block; padding: 0.1rem 0.4rem; border-radius: 3px; font-size: 0.6rem; font-weight: 600; margin-left: 0.3rem; }
+    .tag.framework { background: rgba(139, 92, 246, 0.3); color: #a78bfa; }
+    .tag.platform { background: rgba(251, 191, 36, 0.3); color: #fbbf24; }
+    .tag.bac { background: rgba(34, 211, 238, 0.3); color: #22d3ee; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>MosaiX Architecture — Framework & Platform Boundaries</h1>
+      </div>
+      <p class="subtitle">5 Planes • 8 Bounded Application Contexts (BACs) • 23 Hexagonal Ports • 29 Concrete Adapters</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1550 1100">
+        <!-- Definitions -->
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+          </marker>
+          <marker id="arrowhead-dashed" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fb7185" />
+          </marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+
+        <!-- Background Grid -->
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <!-- =================================================================
+             PLANE 1: RUNTIME KERNEL (Framework Core)
+             ================================================================= -->
+        <rect x="20" y="20" width="500" height="1060" rx="12" fill="rgba(139, 92, 246, 0.05)" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="10,5"/>
+        <text x="40" y="45" fill="#8b5cf6" font-size="12" font-weight="700">PLANE 1: RUNTIME KERNEL <span class="tag" style="font-size:8px; vertical-align:middle;">FRAMEWORK</span></text>
+        <text x="40" y="62" fill="#64748b" font-size="9">@mosaix/core • @mosaix/container • @mosaix/http</text>
+
+        <!-- Core components -->
+        <rect x="40" y="80" width="460" height="80" rx="8" fill="rgba(139, 92, 246, 0.15)" stroke="#8b5cf6" stroke-width="1.5"/>
+        <text x="270" y="105" fill="white" font-size="11" font-weight="600" text-anchor="middle">KernelContext (DI Container)</text>
+        <text x="270" y="123" fill="#94a3b8" font-size="8" text-anchor="middle">Services: logger, metrics, tracer, events, permissions, auth, capabilities</text>
+        <text x="270" y="138" fill="#94a3b8" font-size="8" text-anchor="middle">EventStore • EventSchemaRegistry • AuthorizationEngine • CapabilityRegistry</text>
+
+        <rect x="40" y="180" width="220" height="70" rx="8" fill="rgba(6, 78, 59, 0.3)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="150" y="205" fill="white" font-size="10" font-weight="600" text-anchor="middle">HTTP Kernel</text>
+        <text x="150" y="222" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/http</text>
+        <text x="150" y="237" fill="#64748b" font-size="7" text-anchor="middle">ServerKernel • Request/Response</text>
+
+        <rect x="280" y="180" width="220" height="70" rx="8" fill="rgba(6, 78, 59, 0.3)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="390" y="205" fill="white" font-size="10" font-weight="600" text-anchor="middle">Middleware Pipeline</text>
+        <text x="390" y="222" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/api-runtime</text>
+        <text x="390" y="237" fill="#64748b" font-size="7" text-anchor="middle">CORS • Security • BodyParser • FailFast • Timeout</text>
+
+        <rect x="40" y="270" width="460" height="70" rx="8" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="270" y="295" fill="white" font-size="10" font-weight="600" text-anchor="middle">BacRuntime</text>
+        <text x="270" y="312" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/bac-runtime — Discovery, Load, Activate, Initialize, Shutdown</text>
+
+        <rect x="40" y="360" width="460" height="70" rx="8" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="270" y="385" fill="white" font-size="10" font-weight="600" text-anchor="middle">Plugin Engine</text>
+        <text x="270" y="402" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/plugin-engine — Lifecycle: validate→resolve→sandbox→activate</text>
+
+        <rect x="40" y="450" width="460" height="70" rx="8" fill="rgba(76, 29, 149, 0.3)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="270" y="475" fill="white" font-size="10" font-weight="600" text-anchor="middle">Config Loader</text>
+        <text x="270" y="492" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/server/config-loader — Platform, Shell, BACs, Plugins, Dev, Env</text>
+
+        <!-- =================================================================
+             PLANE 2: HEXAGONAL PORTS & ADAPTERS (Framework Contracts)
+             ================================================================= -->
+        <rect x="540" y="20" width="480" height="520" rx="12" fill="rgba(168, 85, 247, 0.05)" stroke="#a855f7" stroke-width="2" stroke-dasharray="10,5"/>
+        <text x="560" y="45" fill="#a855f7" font-size="12" font-weight="700">PLANE 2: HEXAGONAL PORTS & ADAPTERS <span class="tag" style="font-size:8px; vertical-align:middle;">FRAMEWORK</span></text>
+        <text x="560" y="62" fill="#64748b" font-size="9">23 Ports (packages/ports/*) — 29 Adapters (packages/adapters/*)</text>
+
+        <!-- Ports Column -->
+        <rect x="560" y="80" width="210" height="440" rx="8" fill="rgba(139, 92, 246, 0.1)" stroke="#8b5cf6" stroke-width="1.5"/>
+        <text x="665" y="105" fill="white" font-size="10" font-weight="600" text-anchor="middle">PORTS (Interfaces)</text>
+        <text x="665" y="123" fill="#94a3b8" font-size="7" text-anchor="middle">DatabasePort • SessionStore • TokenStore</text>
+        <text x="665" y="136" fill="#94a3b8" font-size="7" text-anchor="middle">CredentialStore • IdentityStore • CryptoPort</text>
+        <text x="665" y="149" fill="#94a3b8" font-size="7" text-anchor="middle">ClockPort • LoggingPort • SecretsPort</text>
+        <text x="665" y="162" fill="#94a3b8" font-size="7" text-anchor="middle">EventStore • MessageBus • PubSub</text>
+        <text x="665" y="175" fill="#94a3b8" font-size="7" text-anchor="middle">FeatureFlags • SearchPort • StoragePort</text>
+        <text x="665" y="188" fill="#94a3b8" font-size="7" text-anchor="middle">EmailPort • SmsPort • WhatsAppPort</text>
+        <text x="665" y="201" fill="#94a3b8" font-size="7" text-anchor="middle">IdPort • ConfigPort • TracingPort</text>
+        <text x="665" y="214" fill="#94a3b8" font-size="7" text-anchor="middle">IntelligencePort • HttpPort • CachePort</text>
+
+        <!-- Adapters Column -->
+        <rect x="790" y="80" width="210" height="440" rx="8" fill="rgba(251, 191, 36, 0.1)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="895" y="105" fill="white" font-size="10" font-weight="600" text-anchor="middle">ADAPTERS (Implémentations)</text>
+        <text x="895" y="123" fill="#94a3b8" font-size="7" text-anchor="middle">database-postgres • database-sqlite</text>
+        <text x="895" y="136" fill="#94a3b8" font-size="7" text-anchor="middle">session-store-postgres • session-store-redis</text>
+        <text x="895" y="149" fill="#94a3b8" font-size="7" text-anchor="middle">token-store-postgres • token-store-sqlite</text>
+        <text x="895" y="162" fill="#94a3b8" font-size="7" text-anchor="middle">credential-store-postgres • credential-store-sqlite</text>
+        <text x="895" y="175" fill="#94a3b8" font-size="7" text-anchor="middle">identity-store-postgres • identity-store-sqlite</text>
+        <text x="895" y="188" fill="#94a3b8" font-size="7" text-anchor="middle">crypto-node • crypto-web</text>
+        <text x="895" y="201" fill="#94a3b8" font-size="7" text-anchor="middle">logger-pino • logger-winston</text>
+        <text x="895" y="214" fill="#94a3b8" font-size="7" text-anchor="middle">email-ses • email-smtp</text>
+        <text x="895" y="227" fill="#94a3b8" font-size="7" text-anchor="middle">messagebus-mosaix • kafka • rabbitmq</text>
+        <text x="895" y="240" fill="#94a3b8" font-size="7" text-anchor="middle">featureflags-memory • featureflags-postgres</text>
+        <text x="895" y="253" fill="#94a3b8" font-size="7" text-anchor="middle">search-elasticsearch • search-memory</text>
+        <text x="895" y="266" fill="#94a3b8" font-size="7" text-anchor="middle">storage-local • storage-s3</text>
+        <text x="895" y="279" fill="#94a3b8" font-size="7" text-anchor="middle">otp-database • otp-delivery • otp-rate-limiter</text>
+        <text x="895" y="292" fill="#94a3b8" font-size="7" text-anchor="middle">secrets-env • config-env • clock-system</text>
+        <text x="895" y="305" fill="#94a3b8" font-size="7" text-anchor="middle">id-uuid • id-ulid • http-fetch</text>
+        <text x="895" y="318" fill="#94a3b8" font-size="7" text-anchor="middle">auth-local • auth-oidc • auth-webauthn</text>
+        <text x="895" y="331" fill="#94a3b8" font-size="7" text-anchor="middle">intelligence-typesafe • metrics-otel</text>
+
+        <!-- =================================================================
+             PLANE 3: CONTROL & EXTENSION (Framework)
+             ================================================================= -->
+        <rect x="540" y="560" width="480" height="520" rx="12" fill="rgba(168, 85, 247, 0.05)" stroke="#a855f7" stroke-width="2" stroke-dasharray="10,5"/>
+        <text x="560" y="585" fill="#a855f7" font-size="12" font-weight="700">PLANE 3: CONTROL & EXTENSION <span class="tag" style="font-size:8px; vertical-align:middle;">FRAMEWORK</span></text>
+        <text x="560" y="602" fill="#64748b" font-size="9">Orchestration • Telemetry • Security • Migrations • Conformance</text>
+
+        <rect x="560" y="620" width="210" height="220" rx="8" fill="rgba(139, 92, 246, 0.1)" stroke="#8b5cf6" stroke-width="1.5"/>
+        <text x="665" y="645" fill="white" font-size="10" font-weight="600" text-anchor="middle">CONTROL PLANE</text>
+        <text x="665" y="663" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/control-plane</text>
+        <text x="665" y="676" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/orchestration — Workflow Engine</text>
+        <text x="665" y="689" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/telemetry — Metrics, Tracing, Logs</text>
+        <text x="665" y="702" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/security — Policy, Guard, Audit</text>
+        <text x="665" y="715" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/conformance — Validation CLI</text>
+
+        <rect x="790" y="620" width="210" height="220" rx="8" fill="rgba(139, 92, 246, 0.1)" stroke="#8b5cf6" stroke-width="1.5"/>
+        <text x="895" y="645" fill="white" font-size="10" font-weight="600" text-anchor="middle">EXTENSION PLANE</text>
+        <text x="895" y="663" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/plugin-engine — Sandbox, Capabilities</text>
+        <text x="895" y="676" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/migrations — Schema versioning</text>
+        <text x="895" y="689" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/schemas — Zod/JSON Schema registry</text>
+        <text x="895" y="702" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/scaffolding — Code generation</text>
+        <text x="895" y="715" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/cli — Developer tooling</text>
+
+        <rect x="560" y="860" width="440" height="100" rx="8" fill="rgba(251, 146, 60, 0.15)" stroke="#fb923c" stroke-width="1.5"/>
+        <text x="780" y="885" fill="white" font-size="10" font-weight="600" text-anchor="middle">SUPPORT & INFRASTRUCTURE</text>
+        <text x="780" y="902" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/support — InMemoryGuard, Test utilities</text>
+        <text x="780" y="915" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/foundation — Primitives, Types, Errors</text>
+        <text x="780" y="928" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/types — Shared TypeScript types</text>
+        <text x="780" y="941" fill="#94a3b8" font-size="7" text-anchor="middle">@mosaix/dev-server • @mosaix/dev-session — Dev UX</text>
+
+        <!-- =================================================================
+             PLANE 4: APPLICATIONS (Platform — 8 BACs)
+             ================================================================= -->
+        <rect x="1040" y="20" width="490" height="1060" rx="12" fill="rgba(251, 191, 36, 0.05)" stroke="#fbbf24" stroke-width="2" stroke-dasharray="10,5"/>
+        <text x="1060" y="45" fill="#fbbf24" font-size="12" font-weight="700">PLANE 4: APPLICATIONS <span class="tag" style="font-size:8px; vertical-align:middle;">PLATFORM</span></text>
+        <text x="1060" y="62" fill="#64748b" font-size="9">8 Bounded Application Contexts @ijideals/*</text>
+
+        <!-- BAC: Citadelle (Identity) -->
+        <rect x="1060" y="80" width="450" height="110" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="105" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/citadelle <span class="tag bac">BAC</span></text>
+        <text x="1285" y="123" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: identity — Auth, MFA (TOTP/Recovery), Sessions, Social Accounts</text>
+        <text x="1285" y="138" fill="#94a3b8" font-size="8" text-anchor="middle">Ports: IdentityStore, SessionStore, TokenStore, CredentialStore, Crypto, Clock, Secrets</text>
+        <text x="1285" y="153" fill="#94a3b8" font-size="8" text-anchor="middle">Capabilities: user.create, user.lookup, mfa.enroll, mfa.verify, mfa.disable, mfa.recovery</text>
+
+        <!-- BAC: Imperia -->
+        <rect x="1060" y="210" width="450" height="110" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="235" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/imperia <span class="tag bac">BAC</span></text>
+        <text x="1285" y="253" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: admin/ops — Audit Log, Tenant Management, Feature Flags, Config</text>
+        <text x="1285" y="268" fill="#94a3b8" font-size="8" text-anchor="middle">Ports: Database, Logging, EventStore, FeatureFlags, Config</text>
+
+        <!-- BAC: Commerce -->
+        <rect x="1060" y="340" width="450" height="110" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="365" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/commerce <span class="tag bac">BAC</span></text>
+        <text x="1285" y="383" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: sales — Orders, Offers, Auctions, Promotions, Payments (Satim)</text>
+        <text x="1285" y="398" fill="#94a3b8" font-size="8" text-anchor="middle">Ports: Database, EventStore, PaymentPort (Satim), Crypto, Secrets</text>
+
+        <!-- BAC: Spaces -->
+        <rect x="1060" y="470" width="450" height="110" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="495" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/spaces <span class="tag bac">BAC</span></text>
+        <text x="1285" y="513" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: collaboration — Workspaces, Rooms, Real-time Sync, Presence</text>
+        <text x="1285" y="528" fill="#94a3b8" font-size="8" text-anchor="middle">Ports: Database, PubSub, MessageBus, EventStore, Search</text>
+
+        <!-- BAC: Portfolio -->
+        <rect x="1060" y="600" width="450" height="110" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="625" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/portfolio <span class="tag bac">BAC</span></text>
+        <text x="1285" y="643" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: assets — Projects, Artifacts, Versioning, Publishing</text>
+        <text x="1285" y="658" fill="#94a3b8" font-size="8" text-anchor="middle">Ports: Database, Storage, Search, EventStore, Intelligence</text>
+
+        <!-- BAC: Beam -->
+        <rect x="1060" y="730" width="450" height="110" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="755" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/beam <span class="tag bac">BAC</span></text>
+        <text x="1285" y="773" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: communications — Notifications, Email, SMS, WhatsApp, Templates</text>
+        <text x="1285" y="788" fill="#94a3b8" font-size="8" text-anchor="middle">Ports: EmailPort, SmsPort, WhatsAppPort, MessageBus, TemplateEngine</text>
+
+        <!-- BAC: Solara -->
+        <rect x="1060" y="860" width="450" height="110" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="885" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/solara <span class="tag bac">BAC</span></text>
+        <text x="1285" y="903" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: content — Pages, Components, Layouts, Theming, SSR</text>
+        <text x="1285" y="918" fill="#94a3b8" font-size="8" text-anchor="middle">Ports: Database, Storage, Search, ExperienceEngine, ThemeEngine</text>
+
+        <!-- BAC: Solidarity -->
+        <rect x="1060" y="990" width="450" height="70" rx="8" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1285" y="1015" fill="white" font-size="11" font-weight="600" text-anchor="middle">@ijideals/solidarity <span class="tag bac">BAC</span></text>
+        <text x="1285" y="1032" fill="#94a3b8" font-size="8" text-anchor="middle">Domain: social — Communities, Memberships, Roles, Invitations</text>
+
+        <!-- =================================================================
+             PLANE 5: UI RUNTIME & EXPERIENCE (Framework + Platform Bridge)
+             ================================================================= -->
+        <rect x="20" y="20" width="500" height="1060" rx="12" fill="rgba(34, 211, 238, 0.05)" stroke="#22d3ee" stroke-width="2" stroke-dasharray="10,5" style="opacity:0.3;"/>
+        <!-- Overlay note for Plane 5 -->
+        <rect x="40" y="550" width="460" height="180" rx="8" fill="rgba(34, 211, 238, 0.1)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="270" y="575" fill="white" font-size="10" font-weight="600" text-anchor="middle">PLANE 5: UI RUNTIME & EXPERIENCE <span class="tag" style="font-size:8px; vertical-align:middle;">FRAMEWORK</span></text>
+        <text x="270" y="593" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/ui-runtime • @mosaix/experience-engine</text>
+        <text x="270" y="610" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/contracts — ShellModule, CompositionContext</text>
+        <text x="270" y="627" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/theme — Token system, Profiles, ResolvedTheme</text>
+        <text x="270" y="644" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/navigation — Router, SlotRegistry, Contributions</text>
+        <text x="270" y="661" fill="#94a3b8" font-size="8" text-anchor="middle">@mosaix/ui — Components, Widgets, Layouts</text>
+        <text x="270" y="678" fill="#94a3b8" font-size="8" text-anchor="middle">Shell (src/shell) — handleRequest, ExperienceResolver Bridge</text>
+
+        <rect x="40" y="750" width="460" height="100" rx="8" fill="rgba(251, 146, 60, 0.15)" stroke="#fb923c" stroke-width="1.5"/>
+        <text x="270" y="775" fill="white" font-size="10" font-weight="600" text-anchor="middle">FRONTEND APPS (Platform)</text>
+        <text x="270" y="792" fill="#94a3b8" font-size="8" text-anchor="middle">apps/*/frontend — React + Vite, SSR via Shell</text>
+        <text x="270" y="809" fill="#94a3b8" font-size="8" text-anchor="middle">ExperienceResolver → ResolvedExperience (theme + composition + capabilities)</text>
+
+        <rect x="40" y="870" width="460" height="100" rx="8" fill="rgba(251, 146, 60, 0.15)" stroke="#fb923c" stroke-width="1.5"/>
+        <text x="270" y="895" fill="white" font-size="10" font-weight="600" text-anchor="middle">SHELL CONTRACT (Framework → Platform)</text>
+        <text x="270" y="912" fill="#94a3b8" font-size="8" text-anchor="middle">ShellModule { initialize, handleRequest, shutdown }</text>
+        <text x="270" y="929" fill="#94a3b8" font-size="8" text-anchor="middle">ShellRequestContext { composition, experience, request, response }</text>
+        <text x="270" y="946" fill="#94a3b8" font-size="8" text-anchor="middle">ShellResponse { status, headers, body }</text>
+
+        <!-- =================================================================
+             CONTRACTS PACKAGE (Shared Types)
+             ================================================================= -->
+        <rect x="540" y="100" width="210" height="100" rx="8" fill="rgba(168, 85, 247, 0.2)" stroke="#a855f7" stroke-width="2"/>
+        <text x="645" y="125" fill="white" font-size="10" font-weight="600" text-anchor="middle">@mosaix/contracts</text>
+        <text x="645" y="143" fill="#94a3b8" font-size="8" text-anchor="middle">Shared Types & Interfaces</text>
+        <text x="645" y="158" fill="#94a3b8" font-size="7" text-anchor="middle">ShellModule, CompositionContext</text>
+        <text x="645" y="171" fill="#94a3b8" font-size="7" text-anchor="middle">ExperienceResolverLike</text>
+        <text x="645" y="184" fill="#94a3b8" font-size="7" text-anchor="middle">SurfaceContract, ContributionContract</text>
+        <text x="645" y="197" fill="#94a3b8" font-size="7" text-anchor="middle">LayoutContract, NavigationContract</text>
+
+        <!-- =================================================================
+             SDK (Unified API)
+             ================================================================= -->
+        <rect x="540" y="220" width="210" height="100" rx="8" fill="rgba(34, 211, 238, 0.2)" stroke="#22d3ee" stroke-width="2"/>
+        <text x="645" y="245" fill="white" font-size="10" font-weight="600" text-anchor="middle">@mosaix/sdk</text>
+        <text x="645" y="263" fill="#94a3b8" font-size="8" text-anchor="middle">Unified API for BACs</text>
+        <text x="645" y="276" fill="#94a3b8" font-size="7" text-anchor="middle">Container, Router, RuntimeKernel</text>
+        <text x="645" y="289" fill="#94a3b8" font-size="7" text-anchor="middle">createBoundedAppBootstrap</text>
+        <text x="645" y="302" fill="#94a3b8" font-size="7" text-anchor="middle">MosaixApp, TenantIdentity</text>
+
+        <!-- =================================================================
+             ARROWS - CONNECTIONS
+             ================================================================= -->
+
+        <!-- Kernel → API Runtime -->
+        <line x1="390" y1="250" x2="390" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+        <!-- Kernel → BacRuntime -->
+        <line x1="270" y1="250" x2="270" y2="270" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+        <!-- BacRuntime → Ports/Adapters -->
+        <line x1="500" y1="300" x2="560" y2="300" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="530" y="294" fill="#fbbf24" font-size="7">adapters</text>
+
+        <!-- Config → BacRuntime -->
+        <line x1="270" y1="450" x2="270" y2="450" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="270" y1="520" x2="380" y2="520" x2="380" y2="580" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+        <!-- Plugin Engine → BacRuntime -->
+        <line x1="270" y1="450" x2="270" y2="360" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+        <!-- Ports ↔ Adapters -->
+        <line x1="770" y1="180" x2="790" y2="180" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="770" y1="250" x2="790" y2="250" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+        <!-- Contracts → SDK -->
+        <line x1="645" y1="200" x2="645" y2="220" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+        <!-- SDK → BACs (Citadelle) -->
+        <line x1="750" y1="260" x2="1060" y2="135" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="905" y="190" fill="#22d3ee" font-size="7">@mosaix/sdk</text>
+
+        <!-- Contracts → BACs -->
+        <line x1="750" y1="150" x2="1060" y2="135" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead)" stroke-dasharray="5,5"/>
+
+        <!-- Kernel → Shell -->
+        <line x1="40" y1="550" x2="40" y2="550" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="40" y1="550" x2="40" y2="550" x2="1300" y2="550" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrowhead)"/>
+
+        <!-- Shell → BACs (experience resolution) -->
+        <line x1="500" y1="620" x2="1060" y2="945" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrowhead)"/>
+        <text x="780" y="780" fill="#fb923c" font-size="7">Experience Resolution</text>
+
+        <!-- BACs → Ports/Adapters (dependency) -->
+        <line x1="1100" y1="190" x2="1100" y2="220" x2="790" y2="220" stroke="#22d3ee" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead)"/>
+        <line x1="1100" y1="320" x2="1100" y2="350" x2="790" y2="350" stroke="#22d3ee" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead)"/>
+        <line x1="1100" y1="450" x2="1100" y2="480" x2="790" y2="480" stroke="#22d3ee" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead)"/>
+
+        <!-- Kernel → Control Plane -->
+        <line x1="270" y1="180" x2="270" y2="200" x2="560" y2="650" stroke="#8b5cf6" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead)"/>
+
+        <!-- =================================================================
+             BOUNDARY LEGENDS
+             ================================================================= -->
+
+        <!-- Framework Boundary (Left side) -->
+        <rect x="10" y="10" width="1030" height="1080" rx="16" fill="transparent" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="15,10"/>
+        <text x="20" y="25" fill="#8b5cf6" font-size="9" font-weight="700">━━━ PROPRIETARY FRAMEWORK BOUNDARY ( @mosaix/* ) ━━━</text>
+
+        <!-- Platform Boundary (Right side) -->
+        <rect x="1030" y="10" width="510" height="1080" rx="16" fill="transparent" stroke="#fbbf24" stroke-width="2" stroke-dasharray="15,10"/>
+        <text x="1040" y="25" fill="#fbbf24" font-size="9" font-weight="700">━━━ PROPRIETARY PLATFORM BOUNDARY ( @ijideals/* apps ) ━━━</text>
+
+        <!-- Contracts Boundary (Shared) -->
+        <rect x="530" y="90" width="230" height="240" rx="10" fill="transparent" stroke="#22d3ee" stroke-width="2" stroke-dasharray="8,4"/>
+        <text x="540" y="105" fill="#22d3ee" font-size="8" font-weight="600">SHARED CONTRACTS</text>
+        <text x="540" y="118" fill="#64748b" font-size="7">@mosaix/contracts</text>
+        <text x="540" y="128" fill="#64748b" font-size="7">@mosaix/sdk</text>
+
+        <!-- =================================================================
+             LEGEND
+             ================================================================= -->
+        <text x="1080" y="45" fill="white" font-size="10" font-weight="600">Legend</text>
+        
+        <rect x="1080" y="55" width="16" height="10" rx="2" fill="rgba(139, 92, 246, 0.15)" stroke="#8b5cf6" stroke-width="1.5"/>
+        <text x="1102" y="63" fill="#94a3b8" font-size="8">Framework Core (Plane 1,3)</text>
+        
+        <rect x="1080" y="73" width="16" height="10" rx="2" fill="rgba(168, 85, 247, 0.15)" stroke="#a855f7" stroke-width="1.5"/>
+        <text x="1102" y="81" fill="#94a3b8" font-size="8">Ports/Adapters (Plane 2)</text>
+        
+        <rect x="1080" y="91" width="16" height="10" rx="2" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="1102" y="99" fill="#94a3b8" font-size="8">BACs / Platform (Plane 4)</text>
+        
+        <rect x="1080" y="109" width="16" height="10" rx="2" fill="rgba(251, 146, 60, 0.15)" stroke="#fb923c" stroke-width="1.5"/>
+        <text x="1102" y="117" fill="#94a3b8" font-size="8">UI Runtime / Experience (Plane 5)</text>
+        
+        <rect x="1080" y="127" width="16" height="10" rx="2" fill="rgba(251, 191, 36, 0.1)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="1102" y="135" fill="#94a3b8" font-size="8">Adapters (Concrete Impl.)</text>
+        
+        <rect x="1080" y="145" width="16" height="10" rx="2" fill="rgba(168, 85, 247, 0.2)" stroke="#a855f7" stroke-width="2"/>
+        <text x="1102" y="153" fill="#94a3b8" font-size="8">Shared Contracts / SDK</text>
+
+        <line x1="1080" y1="165" x2="1096" y2="165" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="1102" y="168" fill="#94a3b8" font-size="8">Framework → Framework</text>
+        
+        <line x1="1080" y1="180" x2="1096" y2="180" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="1102" y="183" fill="#94a3b8" font-size="8">Framework → Platform (adapters)</text>
+        
+        <line x1="1080" y1="195" x2="1096" y2="195" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead)" stroke-dasharray="5,5"/>
+        <text x="1102" y="198" fill="#94a3b8" font-size="8">Contracts (shared types)</text>
+        
+        <line x1="1080" y1="210" x2="1096" y2="210" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="5,5" marker-end="url(#arrowhead)"/>
+        <text x="1102" y="213" fill="#94a3b8" font-size="8">Experience Bridge</text>
+        
+        <line x1="1080" y1="225" x2="1096" y2="225" stroke="#22d3ee" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrowhead)"/>
+        <text x="1102" y="228" fill="#94a3b8" font-size="8">BAC → Port (dependency)</text>
+
+        <rect x="1080" y="240" width="200" height="16" rx="4" fill="transparent" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="15,10"/>
+        <text x="1085" y="252" fill="#8b5cf6" font-size="7">Framework Boundary</text>
+        
+        <rect x="1080" y="260" width="200" height="16" rx="4" fill="transparent" stroke="#fbbf24" stroke-width="2" stroke-dasharray="15,10"/>
+        <text x="1085" y="272" fill="#fbbf24" font-size="7">Platform Boundary</text>
+
+        <rect x="1080" y="280" width="200" height="16" rx="4" fill="transparent" stroke="#22d3ee" stroke-width="2" stroke-dasharray="8,4"/>
+        <text x="1085" y="292" fill="#22d3ee" font-size="7">Shared Contracts</text>
+
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot amber"></div>
+          <h3>Framework Boundary (Proprietary)</h3>
+        </div>
+        <ul>
+          <li>• <strong>@mosaix/core</strong> — KernelContext, DI, Events, Auth, Permissions, Capabilities</li>
+          <li>• <strong>@mosaix/container</strong> — IoC Container, Service Resolution, Scopes</li>
+          <li>• <strong>@mosaix/http</strong> — ServerKernel, Request/Response, Middleware Pipeline</li>
+          <li>• <strong>@mosaix/api-runtime</strong> — Route Registry, Middleware Phases, Error Handling</li>
+          <li>• <strong>@mosaix/bac-runtime</strong> — BAC Lifecycle: discover, load, activate, init, shutdown</li>
+          <li>• <strong>@mosaix/plugin-engine</strong> — Sandbox, Capability Resolution, Activation</li>
+          <li>• <strong>@mosaix/server</strong> — Config Loader, Shell Loader, Plugin Loader, StartMosaix</li>
+          <li>• <strong>@mosaix/control-plane</strong> — Orchestration, Telemetry, Security, Migrations, Conformance</li>
+          <li>• <strong>@mosaix/contracts</strong> — ShellModule, CompositionContext, ExperienceResolverLike</li>
+          <li>• <strong>@mosaix/sdk</strong> — Unified API for BAC development</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>Hexagonal Ports & Adapters (23 Ports / 29 Adapters)</h3>
+        </div>
+        <ul>
+          <li>• <strong>Core Ports:</strong> Database, SessionStore, TokenStore, CredentialStore, IdentityStore</li>
+          <li>• <strong>Crypto/Infra:</strong> CryptoPort, ClockPort, LoggingPort, SecretsPort, ConfigPort</li>
+          <li>• <strong>Messaging:</strong> EventStore, MessageBus, PubSub, FeatureFlags, SearchPort</li>
+          <li>• <strong>External:</strong> EmailPort, SmsPort, WhatsAppPort, HttpPort, CachePort</li>
+          <li>• <strong>Id/Intelligence:</strong> IdPort, IntelligencePort, TracingPort, StoragePort</li>
+          <li>• <strong>Auth Adapters:</strong> auth-local, auth-oidc, auth-webauthn</li>
+          <li>• <strong>DB Adapters:</strong> postgres, sqlite (database, session, token, credential, identity)</li>
+          <li>• <strong>Infra Adapters:</strong> crypto-node, logger-pino/winston, metrics-otel, tracing-otel</li>
+          <li>• <strong>Messaging Adapters:</strong> kafka, rabbitmq, messagebus-mosaix</li>
+          <li>• <strong>Boundary:</strong> Ports = Framework, Adapters = Platform choice (config-driven)</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>Platform Boundary (Proprietary) — 8 BACs @ijideals/*</h3>
+        </div>
+        <ul>
+          <li>• <strong>citadelle</strong> — Identity, Auth, MFA (TOTP/Recovery), Sessions, Social Login</li>
+          <li>• <strong>imperia</strong> — Admin/Ops, Audit Log, Tenants, Feature Flags, Config Management</li>
+          <li>• <strong>commerce</strong> — Orders, Offers, Auctions, Promotions, Satim Payments</li>
+          <li>• <strong>spaces</strong> — Collaboration, Workspaces, Rooms, Real-time Sync, Presence</li>
+          <li>• <strong>portfolio</strong> — Assets, Projects, Artifacts, Versioning, Publishing</li>
+          <li>• <strong>beam</strong> — Communications, Notifications, Email/SMS/WhatsApp, Templates</li>
+          <li>• <strong>solara</strong> — Content, Pages, Components, Layouts, Theming, SSR</li>
+          <li>• <strong>solidarity</strong> — Social, Communities, Memberships, Roles, Invitations</li>
+          <li>• Each BAC: Canonical entry point (src/index.ts), Manifest, ServiceProvider, Composition</li>
+          <li>• BACs consume Ports, configure Adapters via @mosaix/sdk bootstrap</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot rose"></div>
+          <h3>UI Runtime & Experience (Plane 5)</h3>
+        </div>
+        <ul>
+          <li>• <strong>@mosaix/ui-runtime</strong> — Frontend kernel, Component Registry, SSR Hydration</li>
+          <li>• <strong>@mosaix/experience-engine</strong> — Profile Registry, Resolution, Conflict Detection</li>
+          <li>• <strong>@mosaix/theme</strong> — Design Tokens, Profiles (enterprise/minimal), Compiled Theme</li>
+          <li>• <strong>@mosaix/navigation</strong> — Router, SlotRegistry, Contribution Placement</li>
+          <li>• <strong>@mosaix/ui</strong> — Components, Widgets, Layouts, Surface Contracts</li>
+          <li>• <strong>Shell (src/shell)</strong> — handleRequest, ExperienceResolver Bridge, Theme Bridge</li>
+          <li>• <strong>ShellModule Contract:</strong> initialize, handleRequest(ShellRequestContext)→ShellResponse</li>
+          <li>• <strong>ExperienceResolverLike:</strong> resolve(context)→ResolvedExperience (canonical)</li>
+          <li>• Frontend Apps (apps/*/frontend) — React+Vite, SSR via Shell, Theme injection</li>
+          <li>• Bridge: ShellExperienceBridge → ExperienceEngine → Canonical ResolvedExperience</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>Framework ↔ Platform Boundaries (Key Contracts)</h3>
+        </div>
+        <ul>
+          <li>• <strong>Port/Adapter Boundary:</strong> BACs declare Port dependencies; Platform chooses Adapters via config</li>
+          <li>• <strong>ShellModule Boundary:</strong> Framework provides Shell contract; Project implements ShellModule</li>
+          <li>• <strong>Experience Boundary:</strong> Framework provides ExperienceEngine; Shell bridges via ExperienceResolverLike</li>
+          <li>• <strong>BAC Lifecycle Boundary:</strong> Framework (bac-runtime) orchestrates; BACs implement ServiceProvider+boot</li>
+          <li>• <strong>Plugin Boundary:</strong> Framework (plugin-engine) manages lifecycle; Plugins declare capabilities</li>
+          <li>• <strong>Config Boundary:</strong> Framework loads config; Platform provides mosaix.config.json per environment</li>
+          <li>• <strong>Contracts Package:</strong> Single source of truth for shared types (@mosaix/contracts)</li>
+          <li>• <strong>SDK Boundary:</strong> @mosaix/sdk = Framework API surface for BAC development</li>
+          <li>• <strong>No Direct Imports:</strong> BACs import @mosaix/*, never src/ or other BACs directly</li>
+          <li>• <strong>Tenant Isolation:</strong> KernelContext.tenantId propagates through all planes</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot orange"></div>
+          <h3>Module Responsibilities Summary</h3>
+        </div>
+        <ul>
+          <li>• <strong>Runtime Kernel (Plane 1):</strong> HTTP, DI, Events, AuthZ, Config, Plugin/ BAC lifecycle orchestration</li>
+          <li>• <strong>Ports/Adapters (Plane 2):</strong> 23 abstract ports (framework) ↔ 29 concrete adapters (platform choice)</li>
+          <li>• <strong>Control/Extension (Plane 3):</strong> Orchestration, Telemetry, Security, Migrations, Conformance, CLI</li>
+          <li>• <strong>Applications/BACs (Plane 4):</strong> 8 business domains, each with Manifest, Capabilities, Events, Composition</li>
+          <li>• <strong>UI/Experience (Plane 5):</strong> Shell→Frontend bridge, Theme system, Slot registry, SSR, Contributions</li>
+          <li>• <strong>Shared Contracts:</strong> @mosaix/contracts (types), @mosaix/sdk (API), @mosaix/types (primitives)</li>
+          <li>• <strong>Support/Infra:</strong> @mosaix/support (test utils), @mosaix/foundation, @mosaix/dev-*</li>
+          <li>• <strong>Project Shell (src/shell):</strong> Platform-specific ShellModule implementation, Experience bridge</li>
+          <li>• <strong>Build Output:</strong> .mosaix/build/ (ADR-0011), dist/ for publishable packages</li>
+          <li>• <strong>Package Manager:</strong> pnpm workspace — packages/*, apps/*, plugins/*</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="footer">
+      MosaiX v0.1.0 • Architecture Map Generated 2026-11-29 • Framework: @mosaix/* • Platform: @ijideals/* • 5 Planes • 8 BACs • 23 Ports • 29 Adapters
+    </p>
+  </div>
+</body>
+</html>
