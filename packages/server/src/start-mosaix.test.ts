@@ -61,7 +61,6 @@ function deps(shell: ShellModule): KernelRequestDeps {
     shell,
     apiRuntime: new MiddlewarePipeline(),
     composition: { tenant: { id: "local" } },
-    config: {},
     bacInitContext: { config: {}, container: {} } as never,
   };
 }

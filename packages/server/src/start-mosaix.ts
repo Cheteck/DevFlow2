@@ -8,7 +8,6 @@ import { createServerKernel, type ServerKernel, createFailFastMiddleware, create
 import { MiddlewarePipeline, apiRouteRegistry } from "@mosaix/api-runtime";
 import { BacRuntime, type BacLoadResult, type BacRuntimeInitContext } from "@mosaix/bac-runtime";
 import type { ShellModule, CompositionContext, ExperienceResolverLike } from "@mosaix/contracts";
-import type { MiddlewareResponse } from "@mosaix/contracts/bac";
 import { loadAllConfig } from "./config-loader.js";
 import { discoverAndLoadBacs, activateBacs, initializeBacs, shutdownBacs } from "./bac-discovery.js";
 import { loadShellModule } from "./shell-loader.js";
@@ -262,7 +261,6 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
       ...(options.experienceResolver
         ? { experienceResolver: options.experienceResolver }
         : {}),
-      config: config as unknown as Record<string, unknown>,
       bacInitContext: initContext,
     }),
   );

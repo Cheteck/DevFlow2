@@ -29,7 +29,6 @@ export interface KernelRequestDeps {
   readonly apiRuntime: MiddlewarePipeline;
   readonly composition: CompositionContext;
   readonly experienceResolver?: ExperienceResolverLike;
-  readonly config: Record<string, unknown>;
   readonly bacInitContext: {
     readonly config?: unknown;
     readonly container?: unknown;

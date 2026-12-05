@@ -56,7 +56,6 @@ export function createServer(options: CreateServerOptions): MosaixServer {
       shell: options.shell,
       apiRuntime,
       composition: options.composition ?? { tenant: { id: "local" } },
-      config: {},
       bacInitContext: {
         config: (options.apiContext ?? {}) as Record<string, unknown>,
         container: {},
