@@ -44,7 +44,7 @@ jobs:
         run: pnpm audit --audit-level=moderate || true
 
       - name: Format Check
-        run: tsx scripts/check-format.ts
+        run: node scripts/check-format.js
 
       - name: Run Additional Validations
         run: |

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-05 — Réparation des gates mortes (`pnpm check`)
+
+### Fixed
+- `check:architecture` et `check:contracts` pointaient vers des fichiers
+  `scripts/*.ts` inexistants ; ils délèguent désormais aux commandes CLI
+  existantes (`pnpm mosaix check:architecture` / `check:contracts`).
+- `check:themes`, `check:env`, `check:integrity` pointaient vers des `.ts`
+  absents alors que seuls les `.js` existent : cibles corrigées (`tsx
+  scripts/<nom>.js`).
+- Le step de format de `pnpm check` et le job CI `Format Check` exécutaient
+  `scripts/check-format.ts` inexistant ; ils exécutent `scripts/check-format.js`.
+
+### Note
+- Aucun contrôle n'est supprimé : chaque gate retrouve une implémentation réelle
+  (CLI ou `.js`). `check:architecture` reste `boundariesValid` via
+  `AppConformanceValidator`.
+
 ## 2026-12-05 — ADR-0043 G4 : mutations fail-closed et idempotence du BAC
 
 ### Changed
