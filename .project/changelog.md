@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-05 — ADR-0043 G1 : sujets de grant et principal plateforme
+
+### Added
+- **Sujets de grant canoniques** (`@mosaix/types`) : `app:<id>`, `user:<id>`,
+  `role:<id>` (`GrantSubject`), `parseGrantSubject`, `normalizeGrantSubject`
+  (les identifiants nus deviennent `app:<id>`), `GrantPrincipal`,
+  `resolveGrantPrincipal` et `grantSubjectMatches`.
+- **Tests G1** : `packages/core/src/grant-subject.test.ts` (app/user/role,
+  deny prioritaire, isolation tenant, `callerApp` non-preuve) et
+  `packages/mcp/src/platform-principal.test.ts` (permission plateforme
+  explicite, projection des claims vérifiés).
+- `MCPPrincipal.appId` / `roles`, remplis depuis les claims JWT
+  (`app_id`, `client_id`, `azp`, `roles`, `actor_type`) ; helper
+  `toGrantPrincipal`.
+- Permissions explicites déclarées sur `PLATFORM_CAPABILITIES`.
+
+### Changed
+- `PermissionRegistry.grant` / `deny` stockent un sujet normalisé ;
+  `check` accepte un `string` (compatibilité, traité comme `app:`) ou un
+  `GrantPrincipal` (`app`, `userId`, `roles`).
+- `RuntimeKernel.executeCapability` accepte un `GrantPrincipal` optionnel :
+  fourni, il autorise les grants `app:` / `user:` / `role:` et `callerApp`
+  n'est plus qu'un label.
+- `PermissionContract.PermissionScope` passe aux scopes canoniques
+  `platform | tenant | space | self` ; ré-export de `GrantSubject`.
+- Un rôle `admin` ne produit plus implicitement `mcp:admin` : il doit être
+  couvert par un grant `role:admin` ou un scope explicite.
+
 ## 2026-12-05 — ADR-0043 : modèle d'exécution capability/permission (G0)
 
 ### Added

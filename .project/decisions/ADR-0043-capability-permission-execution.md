@@ -151,7 +151,8 @@ Les 16 règles ci-dessous sont implémentées. La référence normative est le c
 - Migration de tous les manifests vers 4 segments (faite en G0.3).
 - Les manifests internes (`apps/*/src/index.ts`, `apps/geon/src/manifest.ts`) doivent rester alignés sur `mosaix.json`.
 - `self` reste fail-closed tant que `TenantIdentity` ne porte pas de sujet ; l'ouverture exigera un contrat explicite.
-- `PermissionRegistry.check` exige encore un match de tenant pour les grants `platform` ; l'évolution vers un principal plateforme pleinement indépendant appartient à G1+.
+- Les sujets de grant (`app:` / `user:` / `role:`) sont explicites depuis G1. Un principal authentifié peut être fourni à `executeCapability` ; `callerApp` n'est plus qu'un label dans ce cas.
+- `PermissionRegistry.check` conserve la vérification de tenant ; l'indépendance du principal plateforme est portée par les claims vérifiés (`app_id`, `roles`) et non par `callerApp`.
 
 ---
 
@@ -164,7 +165,7 @@ Les 16 règles ci-dessous sont implémentées. La référence normative est le c
 | G0.3 | Migration des manifests (14 `mosaix.json`, 100 changements) | Fait |
 | G0.5 | Câblage kernel : `capabilities[].permissions[]`, `permissionMode`, fallback legacy | Fait |
 | G0.6 | Autorisation effective : vérification du scope d'exécution (fail-closed) | Fait |
-| G1 | Contrats transverses (principal plateforme indépendant, sujets de grant) | À venir |
+| G1 | Contrats transverses (principal plateforme indépendant, sujets de grant) | Fait |
 | G2/G3 | Alignement HTTP + MCP sur le modèle | À venir |
 | G4 | Mutations et idempotence (transaction du BAC) | À venir |
 
