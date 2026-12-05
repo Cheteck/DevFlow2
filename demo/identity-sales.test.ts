@@ -15,6 +15,9 @@ import { RuntimeKernel } from "@mosaix/core";
 import { Container } from "@mosaix/container";
 import { Router } from "@mosaix/http";
 import type { ApplicationManifest } from "@mosaix/contracts";
+import type { TenantIdentity } from "@mosaix/types";
+
+const TENANT: TenantIdentity = { organizationId: "tenant_1" };
 
 describe("Cross-app Integration — Identity & Sales", () => {
   let kernel: RuntimeKernel;
@@ -52,20 +55,20 @@ describe("Cross-app Integration — Identity & Sales", () => {
     };
 
     // Register both apps with the kernel
-    MosaixApp.register({ manifest: identityManifest, tenant: "tenant_1" }, kernel);
-    MosaixApp.register({ manifest: salesManifest, tenant: "tenant_1" }, kernel);
+    MosaixApp.register({ manifest: identityManifest, tenant: TENANT }, kernel);
+    MosaixApp.register({ manifest: salesManifest, tenant: TENANT }, kernel);
 
     // Bootstrap the applications
     const bootResult = await createBoundedAppBootstrap({
       manifest: identityManifest,
-      tenant: "tenant_1",
+      tenant: TENANT,
       kernel,
       provider: {
-        register: async (cont: Container) => {
+        register: async (_cont: Container) => {
           // Identity service provider registration
         },
-        boot: async (cont: Container, router: Router) => {
-          return new MosaixApp({ manifest: identityManifest, tenant: "tenant_1" }, kernel);
+        boot: async (_cont: Container, _router: Router) => {
+          return new MosaixApp({ manifest: identityManifest, tenant: TENANT }, kernel);
         },
       },
     });
@@ -109,7 +112,7 @@ describe("Cross-app Integration — Identity & Sales", () => {
     // Grant permission to the identity app
     kernel.permissions.grant(
       "identity:getUserProfile:execute:tenant",
-      "tenant_1",
+      TENANT,
       "identity"
     );
 

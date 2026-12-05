@@ -26,10 +26,10 @@ export const MANIFEST = {
   runtime: { entrypoint: "./src/index.ts", isolation: "isolated" },
   database: { strategy: "per-app" },
   capabilities: [
-    { id: "shifty.payment.intent", version: "1.0.0" },
-    { id: "shifty.refund", version: "1.0.0" },
-    { id: "shifty.ledger", version: "1.0.0" },
-    { id: "shifty.wallet", version: "1.0.0" },
+    { id: "shifty.payment.intent", version: "1.0.0", permissions: ["shifty:payment:write:tenant"] },
+    { id: "shifty.refund", version: "1.0.0", permissions: ["shifty:refund:write:tenant"] },
+    { id: "shifty.ledger", version: "1.0.0", permissions: ["shifty:ledger:read:tenant"] },
+    { id: "shifty.wallet", version: "1.0.0", permissions: ["shifty:wallet:read:tenant"] },
   ],
   permissions: [
     "shifty:payment:read:tenant",

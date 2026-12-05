@@ -1,5 +1,126 @@
 # Changelog
 
+## 2026-12-05 — ADR-0043 : modèle d'exécution capability/permission (G0)
+
+### Added
+- **ADR-0043** (`.project/decisions/ADR-0043-capability-permission-execution.md`) :
+  grammaire `domain:resource:action:scope`, scopes canoniques
+  (`platform | tenant | space | self`), `capabilities[].permissions[]` comme
+  source de vérité runtime, `permissionMode` (`all` par défaut, `any` justifié),
+  modèle de sujet de grant (`app:` / `user:` / `role:`), wildcards sous opt-in,
+  conformance statique/runtime et baseline monotone.
+- **Harnais de conformance** (`@mosaix/conformance`) : 16 règles
+  (C-01 à C-14, avec C-02a/b et C-08a/b), baseline
+  `packages/conformance/capability-contract.baseline.json`, script
+  `scripts/check-capability-contract.ts` et gate `pnpm check:capability-contract`.
+- **Tests G0.5/G0.6** : `packages/core/src/capability-permission-declared.test.ts`
+  et `packages/core/src/execution-scope.test.ts` (permissions déclarées,
+  `permissionMode`, scope fail-closed).
+
+### Changed
+- **Manifests** : 14 `mosaix.json` migrés vers la grammaire à 4 segments
+  (`:global` → `:platform`, `organization` → `tenant`, `store` → `space`) ;
+  `capabilities[].permissions[]` renseigné pour 55 capabilities.
+- **Kernel** (`packages/core/src/kernel.ts`) : `register()` lit les permissions
+  déclarées (fallback legacy déterministe, rejet des déclarations invalides) ;
+  `executeCapability()` vérifie le scope d'exécution avant le registre de
+  permissions.
+- **MCP** : providers alignés sur les chaînes canoniques et les scopes
+  (`platform`, `tenant`, `space`).
+- **Schémas** : `CapabilityEntrySchema` valide la grammaire à 4 segments.
+
+### Fixed
+- Suppression de 160 artefacts `.js` / `.d.ts` obsolètes sous `apps/*/src`
+  (ils masquaient les sources `.ts` dans Vitest).
+- `AppConformanceValidator` ignore les répertoires sans `package.json`
+  (`apps/otp`, `apps/experience-manager`), qui ne sont pas des packages du
+  workspace.
+- Timeout du test `slop.test.ts` porté à 30 s (scan de fichiers lent en suite
+  complète).
+
+## 2026-12-03 — Registre des utilisateurs Citadelle : table figée sur « Chargement… »
+
+### Fixed
+- **Table `/imperia?tab=apps&page=citadelle.users` bloquée** : le script inline
+  généré par `renderUsersRegistry()` ne s'initialisait jamais et le tableau
+  restait sur « Chargement des utilisateurs… » malgré une API `/api/admin/users`
+  fonctionnelle (HTTP 200, données présentes en base).
+- **Cause racine** : dans `apps/citadelle/src/presentation/citadelle-view.ts`, le
+  script du registre est produit par un template literal. Deux chaînes JS
+  utilisaient des apostrophes échappées (`'Échec de l\'opération'`,
+  `'Modifier l\'utilisateur'`). Dans un template literal, `\'` devient `'` au
+  rendu : le HTML servi contenait `'Échec de l'opération'`, cassant le parsing JS
+  (`Uncaught SyntaxError: missing ) after argument list`), donc l'IIFE ne
+  s'exécutait pas et `fetchUsers()` n'était jamais appelé.
+- **Correction** : ces deux chaînes utilisent désormais des guillemets doubles
+  (`"Échec de l'opération"`, `"Modifier l'utilisateur"`), valides dans un
+  template literal comme dans le `<script>` émis.
+- **Test de régression** : `citadelle-view.test.ts` vérifie que le script émis
+  parse sans erreur et ne contient plus les variantes à apostrophe non échappée.
+- **Page `/imperia?tab=apps&page=citadelle.security`** : même symptôme (« Chargement
+  de la configuration sécurité… » permanent) mais cause différente — le placeholder
+  n'avait aucun script de chargement. Nouveau `renderSecurityConsole()` câblé sur
+  les vrais endpoints : `GET /api/auth/mfa/status` (capacité MFA du nœud, annoncée
+  honnêtement « non disponible »), `GET /api/auth/sessions` (sessions actives,
+  identifiant masqué), `POST /api/auth/sessions/revoke-others` (bouton de
+  révocation) et posture agrégée via `GET /api/admin/users` (total identités, MFA
+  activé). Suit les conventions du registre users (`data-action` + délégation,
+  garde d'init `window.__citadelle_security_initialized`, `escapeHtml`, pas
+  d'apostrophe échappée).
+- **Modals « Modifier » / « Supprimer » invisibles** : les `<dialog>` portaient un
+  `style="display:none;"` inline qui écrasait la règle `.modal-dialog[open] {
+  display: flex; }`. `showModal()` ouvrait bien la boîte (attribut `open` posé,
+  formulaire prérempli) mais à 0×0 — clic sans effet visible. Styles inline
+  retirés ; un `<dialog>` fermé reste masqué nativement. Test de régression ajouté
+  (`does not inline display:none on the user dialogs`).
+- **Fond des modals / cartes transparent** : la classe signature `.glass-card`
+  — utilisée dans tous les BAC (cartes, console sécurité, registre users, modals)
+  — n'était **définie nulle part** dans le projet. Les éléments qui comptaient
+  sur elle n'avaient donc aucun fond (le formulaire du modal « Modifier » laissait
+  voir la page au travers). Définition unique et token-based ajoutée dans
+  `src/shell/theme/glass-styles.ts` (`GLASS_CARD_CSS`), injectée par
+  `getSharedStyles()` : fond `color-mix(var(--color-surface-container) 78%,
+  transparent)` + `backdrop-filter`. Aucun RGBA codé en dur (suit le thème et le
+  mode clair/sombre). Test de régression : `glass-styles.test.ts`.
+  Les classes `bg-*` posées explicitement par certains composants gardent la
+  priorité (Tailwind est injecté après le `<style>` partagé).
+- **Design — conteneurs imbriqués (`main`)** : le Shell enveloppait le contenu
+  BAC dans `main > .glass-card > .bac-content-section`, soit un card-in-card
+  au-dessus des cartes déjà rendues par chaque BAC. Ces deux niveaux sont
+  supprimés : `main` contient directement `${renderedContent}`.
+- **Design — console Imperia** : pour une page de gouvernance sélectionnée,
+  l'en-tête (titre/description/permission) était lui-même dans un `.glass-card`
+  englobant le contenu, qui rend déjà sa propre carte (registre users, console
+  sécurité…). L'en-tête devient une simple section avec bordure basse, le
+  contenu est injecté directement : plus d'empilement card-dans-card.
+- **Lanceur d'applications** : ajout de `md:hidden` sur `#apps-launcher`. Il
+  n'est visible qu'en mobile (< 768 px) ; à partir de `md`, le rail primaire
+  (`hidden md:flex`) expose déjà les mêmes BAC, le bouton faisait doublon dans
+  l'en-tête. Test ajouté dans `apps-launcher.test.ts`.
+- **Fil d'Ariane de l'en-tête** : suppression du segment de catégorie technique
+  (« Modules », « Découverte », « Application Principale ») entre « Accueil » et
+  le BAC. Le fil d'Ariane est désormais strictement à deux niveaux :
+  `Accueil / {BAC}`. Le libellé affiché est celui de la navigation primaire
+  (nom projet, ex. « Gouvernance », « Boutique », « Réseau Social ») et non plus
+  le nom technique du manifeste (ex. « MosaiX Imperia Control Plane &
+  Governance »), avec repli sur `matchedApp.name`. `src/shell/pages/bac-page.ts`
+  (en-tête réel des pages BAC) et `src/shell/navigation/desktop-header.ts`
+  (en-tête générique) sont alignés. La catégorie reste utilisée là où elle a du
+  sens (sous-titre des tuiles du rail primaire). Tests de régression ajoutés
+  dans `bac-page-navigation.test.ts`.
+
+### Notes
+- Le repository (`PostgresUserRepository`) lit bien `public.identities` ;
+  l'API renvoyait `total: 3` correspondant aux lignes réellement présentes dans
+  la base connectée. Le bug était purement côté rendu client, pas côté données.
+- Piège générique documenté dans
+  `.project/knowledge/ssr-inline-script-pitfalls.md`.
+- Audit des autres BAC (booking, portfolio, spaces) : aucun n'avait le bug des
+  apostrophes (0 `\'` dans `apps/`). En revanche, leurs consoles d'admin rendent
+  des placeholders « Chargement… » (`stats-*`, `*-grid`) **sans script de
+  chargement** : elles restent figées tant qu'un loader ne les câble pas. À
+  traiter séparément (même symptôme, cause « pas de script », pas « script cassé »).
+
 ## 2026-12-01 — Serveur MCP : contrats d'outils typés, exécution sécurisée, missions
 
 ### Changed
