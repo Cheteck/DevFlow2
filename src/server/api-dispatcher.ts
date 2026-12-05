@@ -22,6 +22,7 @@ import type { MiddlewareResponse } from "@mosaix/contracts/bac";
 import {
   apiRouteRegistry as frameworkApiRouteRegistry,
   systemRouteRegistry as frameworkSystemRouteRegistry,
+  type ApiRouteHandler as FrameworkApiRouteHandler,
 } from "@mosaix/api-runtime";
 import { sendProblemResponse } from "../shell/http-errors.js";
 
@@ -113,39 +114,39 @@ export type ApiRouteHandler = (
   context: ApiDispatcherContext,
 ) => Promise<boolean> | boolean;
 
-export class ApiRouteRegistry {
-  private handlers: ApiRouteHandler[] = [];
-
+// ADR-0040 U4 — une seule autorité d'enregistrement : le registre du framework.
+// Ces façades ne stockent rien ; elles projettent le contrat projet
+// (`http.ServerResponse` + `ApiDispatcherContext`) sur le registre partagé de
+// `@mosaix/api-runtime`. Il n'existe plus de second registre concurrent ni de
+// pont de recopie à maintenir en synchronisation.
+export const apiRouteRegistry = {
   register(handler: ApiRouteHandler): void {
-    this.handlers.push(handler);
-  }
-
+    frameworkApiRouteRegistry.register(
+      handler as unknown as FrameworkApiRouteHandler,
+    );
+  },
   getHandlers(): ApiRouteHandler[] {
-    return [...this.handlers];
-  }
-}
-
-export const apiRouteRegistry = new ApiRouteRegistry();
+    return frameworkApiRouteRegistry.getHandlers() as unknown as ApiRouteHandler[];
+  },
+};
 
 // System route registry (OCP): endpoints handled before the /api/ gate.
 export type SystemRouteMatch = (pathname: string) => boolean;
 
-export class SystemRouteRegistry {
-  private handlers: Array<{
-    match: SystemRouteMatch;
-    handler: ApiRouteHandler;
-  }> = [];
-
+export const systemRouteRegistry = {
   register(match: SystemRouteMatch, handler: ApiRouteHandler): void {
-    this.handlers.push({ match, handler });
-  }
-
+    frameworkSystemRouteRegistry.register(
+      match,
+      handler as unknown as FrameworkApiRouteHandler,
+    );
+  },
   getHandlers(): Array<{ match: SystemRouteMatch; handler: ApiRouteHandler }> {
-    return [...this.handlers];
-  }
-}
-
-export const systemRouteRegistry = new SystemRouteRegistry();
+    return frameworkSystemRouteRegistry.getHandlers() as unknown as Array<{
+      match: SystemRouteMatch;
+      handler: ApiRouteHandler;
+    }>;
+  },
+};
 
 // 1. Maintenance API (FEAT-01)
 apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
@@ -511,28 +512,9 @@ systemRouteRegistry.register(
     ),
 );
 
-// Pont unique vers le registre du framework : les handlers du projet sont
-// désormais consommables par le kernel sans second registre concurrent.
-for (const handler of apiRouteRegistry.getHandlers()) {
-  frameworkApiRouteRegistry.register((req, res, parsedUrl, context) =>
-    handler(
-      req,
-      res as unknown as http.ServerResponse,
-      parsedUrl,
-      context as ApiDispatcherContext,
-    ),
-  );
-}
-for (const { match, handler } of systemRouteRegistry.getHandlers()) {
-  frameworkSystemRouteRegistry.register(match, (req, res, parsedUrl, context) =>
-    handler(
-      req,
-      res as unknown as http.ServerResponse,
-      parsedUrl,
-      context as ApiDispatcherContext,
-    ),
-  );
-}
+// ADR-0040 U4 — plus de pont de recopie : les enregistrements ci-dessus
+// écrivent directement dans le registre unique du framework (façades sans
+// stockage), donc `dispatchApiRequest` lit exactement la même liste.
 
 export async function dispatchApiRequest(
   req: http.IncomingMessage,
