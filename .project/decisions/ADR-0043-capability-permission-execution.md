@@ -167,7 +167,7 @@ Les 16 règles ci-dessous sont implémentées. La référence normative est le c
 | G0.6 | Autorisation effective : vérification du scope d'exécution (fail-closed) | Fait |
 | G1 | Contrats transverses (principal plateforme indépendant, sujets de grant) | Fait |
 | G2 | Alignement MCP : vocabulaire de scope unique, autorisation via `PermissionChecker` (`PermissionRegistry`) quand câblé | Fait |
-| G3 | Alignement HTTP : déléguer les routes au Runtime | Bloqué — prérequis ADR-0040 (pipeline d'exécution serveur unique) |
+| G3 | Alignement HTTP : déléguer les routes au Runtime | Débloqué — prérequis ADR-0040 G2 satisfait (Phase 2 U1–U4), délégation à implémenter |
 | G4 | Mutations et idempotence (transaction du BAC) | Fait |
 
 **G2 (MCP)** — `MCPToolScope` est l'alias exact de `PermissionScope` ; `MCPGatewayOptions.permissionChecker`
@@ -175,9 +175,11 @@ accepte le `PermissionRegistry`. Quand il est fourni, les scopes du jeton ne son
 `app:` / `user:` / `role:` décident, via `toGrantPrincipal`. Sans checker, le chemin legacy signé
 reste actif le temps du câblage.
 
-**G3 (HTTP)** — bloqué volontairement : `src/server` ne possède ni `RuntimeKernel` ni
-`PermissionRegistry` (ADR-0040, gate G2 non franchie). Déléguer les routes HTTP au Runtime avant
-l'unification du pipeline créerait une troisième autorité. Aucun `Guard` parallèle n'est ajouté.
+**G3 (HTTP)** — débloqué le 2026-12-05 : le prérequis ADR-0040 est satisfait (Phase 2 U1–U4 :
+`createServer`/`startMosaix` partagent `handleKernelRequest`, contrat `handleHttp` booléen respecté,
+registre de routes unique dans `@mosaix/api-runtime`, registre concurrent supprimé). La délégation
+effective des routes HTTP au `RuntimeKernel.executeCapability()` reste à implémenter ; elle ne doit
+pas créer de `Guard` parallèle ni de seconde autorité d'autorisation.
 
 **G4 (Mutations)** — deux règles appliquées au transport MCP, sans moteur d'idempotence dans le
 kernel :

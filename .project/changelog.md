@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-05 — ADR-0040 Phase 2 : unification HTTP (U1–U4)
+
+### Changed
+- `@mosaix/server` : `createServer` délègue à `handleKernelRequest`, le même
+  routeur que `startMosaix`. Plus de faux `ServerResponse`/`ApiContext`, plus de
+  `new AbortSignal()` invalide ; `/healthz`, le request-id et le 404 ont une
+  seule autorité.
+- `@mosaix/http` : `createTimeoutController()` expose un `dispose()` idempotent ;
+  le kernel libère le timer sur `finish`/`close` et après le `Promise.race`.
+  `createTimeoutSignal()` reste un wrapper compatible.
+- `ShellModule.handleHttp` respecte son contrat booléen : `true` = réponse
+  engagée, `false` = le pipeline du moteur continue. Le Shell projet implémente
+  `handleHttp` et garde `handleRequest` comme fallback sans accès HTTP brut.
+- `src/server/api-dispatcher.ts` : plus de registre local ni de pont de
+  recopie ; `apiRouteRegistry`/`systemRouteRegistry` sont des façades sans
+  stockage sur le registre de `@mosaix/api-runtime`. Les 17 handlers y sont
+  enregistrés une seule fois, dans le même ordre.
+
+### Added
+- `packages/server/src/kernel-request.ts` : routage HTTP focalisé et testable.
+- `packages/server/src/start-mosaix.test.ts` : 4 tests de contrat (pipeline
+  atteignable, réponse Shell non réécrite, `/healthz` moteur, 404 RFC 7807).
+- `packages/http/src/server-kernel.test.ts` : timeout libéré, pas de timer
+  résiduel, compatibilité de `createTimeoutSignal`.
+
+### Gate
+- ADR-0040 G2 satisfait (U1–U3 verts) ; G3 accord donné et U4 exécuté sans
+  `git rm` (`src/host.ts` était déjà absent). `tsc --noEmit` exit 0.
+
 ## 2026-12-05 — Réparation des gates mortes (`pnpm check`)
 
 ### Fixed
