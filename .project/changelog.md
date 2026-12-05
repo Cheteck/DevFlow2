@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-05 — ADR-0043 G4 : mutations fail-closed et idempotence du BAC
+
+### Changed
+- `checkSpaceAlignment` refuse désormais toute **mutation** de scope `space` sans Space résolu
+  (`SPACE_CONTEXT_REQUIRED`), au lieu de laisser passer un contexte non vérifié. Les lectures
+  gardent l'opt-in `enforceSpaceContext` et le marquage `spaceUnverified`.
+- `tool-contract.ts` documente la règle : une mutation de scope `space` exige un Space résolu.
+- `commerce_order_create` transmet la clé `_meta.idempotencyKey` à la transaction du BAC
+  (`OrderService.createOrder`), un argument explicite restant prioritaire.
+
+### Added
+- `packages/mcp/src/mutation-alignment.test.ts` : refus d'une mutation space sans Space, exécution
+  avec Space résolu, propagation de la clé d'idempotence, priorité de l'argument explicite.
+
+### Non-goal
+- Aucun moteur d'idempotence dans le `RuntimeKernel` : la déduplication et l'atomicité restent la
+  propriété du BAC (décision D7).
+
 ## 2026-12-05 — ADR-0043 G2 : alignement MCP sur l'autorité canonique
 
 ### Added

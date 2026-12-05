@@ -168,7 +168,7 @@ Les 16 règles ci-dessous sont implémentées. La référence normative est le c
 | G1 | Contrats transverses (principal plateforme indépendant, sujets de grant) | Fait |
 | G2 | Alignement MCP : vocabulaire de scope unique, autorisation via `PermissionChecker` (`PermissionRegistry`) quand câblé | Fait |
 | G3 | Alignement HTTP : déléguer les routes au Runtime | Bloqué — prérequis ADR-0040 (pipeline d'exécution serveur unique) |
-| G4 | Mutations et idempotence (transaction du BAC) | À venir |
+| G4 | Mutations et idempotence (transaction du BAC) | Fait |
 
 **G2 (MCP)** — `MCPToolScope` est l'alias exact de `PermissionScope` ; `MCPGatewayOptions.permissionChecker`
 accepte le `PermissionRegistry`. Quand il est fourni, les scopes du jeton ne sont plus l'autorité :
@@ -178,6 +178,16 @@ reste actif le temps du câblage.
 **G3 (HTTP)** — bloqué volontairement : `src/server` ne possède ni `RuntimeKernel` ni
 `PermissionRegistry` (ADR-0040, gate G2 non franchie). Déléguer les routes HTTP au Runtime avant
 l'unification du pipeline créerait une troisième autorité. Aucun `Guard` parallèle n'est ajouté.
+
+**G4 (Mutations)** — deux règles appliquées au transport MCP, sans moteur d'idempotence dans le
+kernel :
+
+- **Space fail-closed** : une mutation de scope `space` (ex. `commerce.order.create`,
+  `booking.slot.create`) ne s'exécute jamais sans Space résolu. `checkSpaceAlignment` refuse avec
+  `SPACE_CONTEXT_REQUIRED` ; les lectures conservent l'opt-in `enforceSpaceContext`.
+- **Idempotence appartenant au BAC** : la clé de transport (`_meta.idempotencyKey`) est transmise à
+  la transaction du BAC ; un argument explicite reste prioritaire. Le `RuntimeKernel` ne stocke
+  aucune clé — la déduplication et la transaction restent la propriété du BAC.
 
 Pilotes retenus :
 
