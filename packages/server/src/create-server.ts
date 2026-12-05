@@ -3,16 +3,18 @@
  *
  * Ne connaît que ShellModule (contrat public). Le Shell est fourni par le
  * projet ; le moteur ne l'importe jamais directement.
+ *
+ * ADR-0040 U1 — `createServer` ne réimplémente plus le routage : il délègue au
+ * même `handleKernelRequest` que `startMosaix`. Une seule autorité pour
+ * `/healthz`, le request-id, le timeout, les en-têtes de sécurité et la
+ * résolution des routes API ; plus de faux `ServerResponse` ni de faux
+ * `ApiContext`.
  */
 
 import { MiddlewarePipeline } from "@mosaix/api-runtime";
-import type {
-  CompositionContext,
-  ShellModule,
-  ShellRequestContext,
-  ShellResponse,
-} from "@mosaix/contracts";
+import type { CompositionContext, ShellModule } from "@mosaix/contracts";
 import { createServerKernel, type ServerKernel } from "@mosaix/http";
+import { handleKernelRequest } from "./kernel-request.js";
 
 export interface ServerLogger {
   info(message: string, meta?: Record<string, unknown>): void;
@@ -49,56 +51,18 @@ export function createServer(options: CreateServerOptions): MosaixServer {
       : undefined,
   );
 
-  kernel.onRequest(async (req, res, requestId, signal) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-
-    if (url.pathname === "/healthz") {
-      writeResponse(res, { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify({ status: "ok" }) });
-      return;
-    }
-
-    // Délégation HTTP brute : le Shell du projet possède le pipeline complet.
-    if (options.shell.handleHttp) {
-      const handled = await options.shell.handleHttp(req, res, requestId);
-      if (handled) return;
-    }
-
-    const context: ShellRequestContext = {
-      requestId,
-      pathname: url.pathname,
-      url,
-      signal,
+  kernel.onRequest((req, res, requestId, signal) =>
+    handleKernelRequest(req, res, requestId, signal, {
+      shell: options.shell,
+      apiRuntime,
       composition: options.composition ?? { tenant: { id: "local" } },
-    };
-
-    const shellResponse = await options.shell.handleRequest(context);
-    if (shellResponse) {
-      writeResponse(res, shellResponse);
-      return;
-    }
-
-    if (url.pathname.startsWith("/api/")) {
-      const apiContext = createApiContext(req, res, url, options.apiContext ?? {});
-      await apiRuntime.execute(apiContext, createResponse(res), async () => {
-        const fallbackResponse = { 
-          status: 404, 
-          headers: { "Content-Type": "application/problem+json; charset=utf-8" }, 
-          body: JSON.stringify({
-            type: "https://mosaix.dev/problems/endpoint-not-found",
-            title: "Endpoint Not Found",
-            status: 404,
-            detail: `La ressource d'API ${url.pathname} n'est pas définie.`,
-            instance: url.pathname,
-          })
-        };
-        writeResponse(res, fallbackResponse);
-        return fallbackResponse;
-      });
-      return;
-    }
-
-    writeResponse(res, { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "Not Found" });
-  });
+      config: {},
+      bacInitContext: {
+        config: (options.apiContext ?? {}) as Record<string, unknown>,
+        container: {},
+      },
+    }),
+  );
 
   let started = false;
   return {
@@ -117,48 +81,5 @@ export function createServer(options: CreateServerOptions): MosaixServer {
     getKernel(): ServerKernel {
       return kernel;
     },
-  };
-}
-
-function writeResponse(
-  res: import("node:http").ServerResponse,
-  response: ShellResponse,
-): void {
-  if (response.headers) {
-    for (const [name, value] of Object.entries(response.headers)) {
-      res.setHeader(name, value);
-    }
-  }
-  res.writeHead(response.status);
-  res.end(response.body);
-}
-
-function createApiContext(req: any, res: any, url: URL, apiContext: unknown) {
-  return {
-    requestId: crypto.randomUUID(),
-    method: req.method,
-    pathname: url.pathname,
-    url,
-    headers: req.headers,
-    query: Object.fromEntries(url.searchParams),
-    params: {},
-    body: undefined,
-    user: undefined,
-    tenant: { id: "local" },
-    config: apiContext as Record<string, unknown>,
-    services: {},
-    state: {},
-    signal: new AbortSignal(),
-  };
-}
-
-function createResponse(res: any) {
-  return {
-    status: 200,
-    headers: {} as Record<string, string>,
-    body: undefined,
-    setHeader(name: string, value: string) { this.headers[name] = value; },
-    writeHead(status: number) { this.status = status; },
-    end(body?: any) { this.body = body; },
   };
 }
