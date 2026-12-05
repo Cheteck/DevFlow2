@@ -166,8 +166,18 @@ Les 16 règles ci-dessous sont implémentées. La référence normative est le c
 | G0.5 | Câblage kernel : `capabilities[].permissions[]`, `permissionMode`, fallback legacy | Fait |
 | G0.6 | Autorisation effective : vérification du scope d'exécution (fail-closed) | Fait |
 | G1 | Contrats transverses (principal plateforme indépendant, sujets de grant) | Fait |
-| G2/G3 | Alignement HTTP + MCP sur le modèle | À venir |
+| G2 | Alignement MCP : vocabulaire de scope unique, autorisation via `PermissionChecker` (`PermissionRegistry`) quand câblé | Fait |
+| G3 | Alignement HTTP : déléguer les routes au Runtime | Bloqué — prérequis ADR-0040 (pipeline d'exécution serveur unique) |
 | G4 | Mutations et idempotence (transaction du BAC) | À venir |
+
+**G2 (MCP)** — `MCPToolScope` est l'alias exact de `PermissionScope` ; `MCPGatewayOptions.permissionChecker`
+accepte le `PermissionRegistry`. Quand il est fourni, les scopes du jeton ne sont plus l'autorité :
+`app:` / `user:` / `role:` décident, via `toGrantPrincipal`. Sans checker, le chemin legacy signé
+reste actif le temps du câblage.
+
+**G3 (HTTP)** — bloqué volontairement : `src/server` ne possède ni `RuntimeKernel` ni
+`PermissionRegistry` (ADR-0040, gate G2 non franchie). Déléguer les routes HTTP au Runtime avant
+l'unification du pipeline créerait une troisième autorité. Aucun `Guard` parallèle n'est ajouté.
 
 Pilotes retenus :
 

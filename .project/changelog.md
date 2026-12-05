@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-05 — ADR-0043 G2 : alignement MCP sur l'autorité canonique
+
+### Added
+- `PermissionChecker` dans `@mosaix/types` : contrat unique consommé par les
+  transports, implémenté structurellement par `PermissionRegistry`.
+- `MCPGatewayOptions.permissionChecker` : quand un registre est câblé, les
+  outils et ressources MCP autorisent via les grants `app:` / `user:` / `role:`
+  (`toGrantPrincipal`) au lieu de faire confiance à la liste de scopes du jeton.
+- `MCPGateway.authorizePermission()` : point d'entrée d'autorisation
+  transport-neutre, utilisé par `tools/call` et `resources/read`.
+- `packages/mcp/src/registry-authorization.test.ts` : grant app sans scope,
+  refus d'un scope sans grant, grant de rôle, chemin legacy conservé.
+
+### Changed
+- `MCPToolScope` devient l'alias exact de `PermissionScope`
+  (`platform | tenant | space | self`) : plus de second vocabulaire de scope.
+- `MCPPermissionGate` accepte le contexte résolu (`tenantId`, `spaceId`) et
+  audite la décision issue du registre.
+
+### Blocked
+- **G3 (HTTP)** reste bloqué par ADR-0040 : `src/server` n'a ni `RuntimeKernel`
+  ni `PermissionRegistry`. Déléguer les routes avant l'unification du pipeline
+  créerait une troisième autorité ; aucun `Guard` parallèle n'est ajouté.
+
 ## 2026-12-05 — ADR-0043 G1 : sujets de grant et principal plateforme
 
 ### Added
