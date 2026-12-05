@@ -7,7 +7,7 @@
 import { createServerKernel, type ServerKernel, createFailFastMiddleware, createTimeoutMiddleware } from "@mosaix/http";
 import { MiddlewarePipeline, apiRouteRegistry } from "@mosaix/api-runtime";
 import { BacRuntime, type BacLoadResult, type BacRuntimeInitContext } from "@mosaix/bac-runtime";
-import type { ShellModule, ShellRequestContext, ShellResponse, CompositionContext, ExperienceResolverLike } from "@mosaix/contracts";
+import type { ShellModule, CompositionContext, ExperienceResolverLike } from "@mosaix/contracts";
 import type { MiddlewareResponse } from "@mosaix/contracts/bac";
 import { loadAllConfig } from "./config-loader.js";
 import { discoverAndLoadBacs, activateBacs, initializeBacs, shutdownBacs } from "./bac-discovery.js";
@@ -15,6 +15,7 @@ import { loadShellModule } from "./shell-loader.js";
 import { loadJsonFileFromBase } from "./utils.js";
 import { loadPlugins } from "./plugin-loader.js";
 import { createPluginKernelAdapter } from "./plugin-kernel-adapter.js";
+import { handleKernelRequest } from "./kernel-request.js";
 import type { PluginConfigEntry, DevConfig } from "./config-loader.js";
 import { KernelContext, InMemoryMetrics, InMemoryTracer, DomainEventBus, EventStore, EventSchemaRegistry, PermissionRegistry, AuthorizationEngine, CapabilityRegistry, ConsoleLogger, type LogLevel } from "@mosaix/core";
 import { Container } from "@mosaix/container";
@@ -250,108 +251,21 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 
   // 8. BRANCHE PIPELINE
   let started = false;
-  
-  kernel.onRequest(async (req, res, requestId, signal) => {
-    const url = new URL(req.url ?? "/", `http://${req.headers.host || "localhost"}`);
-    const pathname = url.pathname;
 
-    // Health check
-    if (pathname === "/healthz") {
-      writeResponse(res, { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify({ status: "ok" }) });
-      return;
-    }
-
-    // Shell request context (contrat haut niveau, avec accès HTTP brut optionnel)
-    const shellContext: ShellRequestContext = {
-      requestId,
-      pathname,
-      url,
-      signal,
-      composition: (config as any).composition ?? { tenant: { id: "local" } },
-      experience: options.experienceResolver,
-      request: req,
-      response: res,
-    };
-
-    // Unique chemin Shell : handleRequest écrit directement sur la réponse quand
-    // le projet possède son pipeline HTTP complet.
-    const shellResponse = await shell.handleRequest(shellContext);
-    // `writableEnded` reste faux tant qu'un stream (asset statique) n'a pas
-    // fini d'être pompé : `headersSent` est la seule preuve fiable que la
-    // réponse est déjà engagée par le Shell.
-    if (res.writableEnded || res.headersSent) return;
-    if (shellResponse) {
-      writeResponse(res, shellResponse);
-      return;
-    }
-
-    // API routes via route registry with middleware pipeline
-    if (pathname.startsWith("/api/")) {
-      const apiContext = createApiContext(req, res, url, shellContext, initContext);
-      
-      // Find matching route handler by trying each one
-      let matchedHandler: any = null;
-      for (const handler of apiRouteRegistry.getHandlers()) {
-        // Create a test response to see if handler matches
-        const testRes = createMiddlewareResponse(res);
-        const handled = await handler(req, testRes, url, apiContext);
-        if (handled) {
-          matchedHandler = handler;
-          break;
-        }
-      }
-      
-      if (matchedHandler) {
-        // Execute through middleware pipeline - use SAME wrapper for middleware and handler
-        const sharedResponse = createMiddlewareResponse(res);
-        const mwResponse = await apiRuntime.execute(apiContext, sharedResponse, async () => {
-          const handled = await matchedHandler(req, sharedResponse, url, apiContext);
-          if (handled) {
-            return sharedResponse;
-          }
-          
-          // Fallback: unhandled API route
-          const fallbackResponse = { 
-            status: 404, 
-            headers: { "Content-Type": "application/problem+json; charset=utf-8" }, 
-            body: JSON.stringify({
-              type: "https://mosaix.dev/problems/endpoint-not-found",
-              title: "Endpoint Not Found",
-              status: 404,
-              detail: `La ressource d'API ${pathname} n'est pas définie.`,
-              instance: pathname,
-            })
-          };
-          return fallbackResponse;
-        });
-        
-        // Write middleware response to actual HTTP response
-        res.writeHead(mwResponse.status, mwResponse.headers);
-        if (mwResponse.body !== undefined) res.end(mwResponse.body);
-        else res.end();
-        return;
-      }
-      
-      // No route matched
-      const fallbackResponse = { 
-        status: 404, 
-        headers: { "Content-Type": "application/problem+json; charset=utf-8" }, 
-        body: JSON.stringify({
-          type: "https://mosaix.dev/problems/endpoint-not-found",
-          title: "Endpoint Not Found",
-          status: 404,
-          detail: `La ressource d'API ${pathname} n'est pas définie.`,
-          instance: pathname,
-        })
-      };
-      res.writeHead(fallbackResponse.status, fallbackResponse.headers);
-      res.end(fallbackResponse.body);
-      return;
-    }
-
-    // Not found
-    writeResponse(res, { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "Not Found" });
-  });
+  kernel.onRequest((req, res, requestId, signal) =>
+    handleKernelRequest(req, res, requestId, signal, {
+      shell,
+      apiRuntime,
+      composition: ((config as any).composition ?? {
+        tenant: { id: "local" },
+      }) as CompositionContext,
+      ...(options.experienceResolver
+        ? { experienceResolver: options.experienceResolver }
+        : {}),
+      config: config as unknown as Record<string, unknown>,
+      bacInitContext: initContext,
+    }),
+  );
 
   // 9. START KERNEL
   await shell.initialize?.();
@@ -398,65 +312,6 @@ function createScopedLogger(logger: LoggingPort, scope: string) {
     debug: (m: string, meta?: Record<string, unknown>) => logger.debug(`[${scope}] ${m}`, meta),
     child: (bindings: Record<string, unknown>) => createScopedLogger(logger, `${scope}:${JSON.stringify(bindings)}`),
   };
-}
-
-function createApiContext(req: any, res: any, url: URL, shellContext: ShellRequestContext, initContext: BacRuntimeInitContext) {
-  return {
-    requestId: shellContext.requestId,
-    method: req.method,
-    pathname: url.pathname,
-    url,
-    headers: req.headers,
-    query: Object.fromEntries(url.searchParams),
-    params: {},
-    body: undefined,
-    user: undefined,
-    tenant: shellContext.composition.tenant,
-    config: initContext.config as Record<string, unknown>,
-    services: initContext.container as unknown as Record<string, unknown>,
-    state: {},
-    signal: shellContext.signal,
-  };
-}
-
-function createMiddlewareResponse(res: any) {
-  // Create a response object that collects response data without writing immediately.
-  // The caller is responsible for writing to the real ServerResponse.
-  const mwResponse = {
-    status: 200,
-    headers: {} as Record<string, string>,
-    body: undefined as string | Uint8Array | ReadableStream | null | undefined,
-    
-    setHeader(name: string, value: string) { 
-      mwResponse.headers[name] = value; 
-    },
-    writeHead(status: number, headers?: Record<string, string>) { 
-      mwResponse.status = status; 
-      if (headers) Object.assign(mwResponse.headers, headers);
-      // Note: mwResponse.headers already contains headers set via setHeader
-    },
-    end(body?: any) { 
-      mwResponse.body = body; 
-    },
-    getHeader(name: string) { return mwResponse.headers[name]; },
-    hasHeader(name: string) { return name in mwResponse.headers; },
-    removeHeader(name: string) { delete mwResponse.headers[name]; },
-  };
-  
-  return mwResponse;
-}
-
-function writeResponse(res: any, response: ShellResponse) {
-  // Une réponse déjà engagée (stream d'asset statique, handler natif) ne peut
-  // plus recevoir d'en-têtes : écrire ici lèverait ERR_HTTP_HEADERS_SENT.
-  if (res.headersSent || res.writableEnded) return;
-  if (response.headers) {
-    for (const [name, value] of Object.entries(response.headers)) {
-      res.setHeader(name, value);
-    }
-  }
-  res.writeHead(response.status);
-  res.end(response.body);
 }
 
 // Middlewares système par défaut
