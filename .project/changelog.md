@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-06 — ADR-0043 G3 : tenant d'autorisation à source unique (fail-closed)
+
+### Fixed
+- `src/server/capability-http-wiring.ts` : `resolveTenant` ne réintroduit plus le fallback
+  `"default"`. Le tenant vient exclusivement de `resolveTenantId()` (`MOSAIX_TENANT_ID`, défini une
+  seule fois dans `src/shell/tenant-context.ts`). Un tenant absent devient une identité vide que
+  `verifyExecutionScope` refuse, au lieu d'hériter des grants `default`.
+- Résolveurs extraits et exportés (`resolveCapabilityTenant`, `resolveCapabilityPrincipal`) pour
+  être testés sans mocks.
+
+### Tests
+- `src/server/capability-http-wiring.test.ts` (+4) : tenant transmis tel quel, tenant absent ou vide
+  → identité vide (jamais `"default"`), identité vide refusée par `PermissionRegistry` même pour un
+  admin, principal formé uniquement pour une session authentifiée portant un id.
+
 ## 2026-12-06 — ADR-0043 G3 : activation production (baseline admin-only)
 
 ### Added

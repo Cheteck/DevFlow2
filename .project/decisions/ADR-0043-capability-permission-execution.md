@@ -203,6 +203,10 @@ le 2026-12-06 :
   tenant `default`, et refuse membre, modérateur, anonyme et tout autre tenant. Les exécuteurs
   `read`/`search` n'ont pas encore de filtre de statut : l'accès admin aux brouillons est assumé
   pour cette baseline temporaire.
+  **Tenant à source unique** : le tenant d'autorisation provient exclusivement du contexte hôte
+  (`resolveTenantId()`, configuré par `MOSAIX_TENANT_ID`). Le câblage ne réintroduit aucun fallback
+  `"default"` ; un tenant absent devient une identité vide que `verifyExecutionScope` refuse
+  (fail-closed), au lieu d'hériter silencieusement des grants `default`.
 - **Gouvernance (ADR-0034)** : le fichier est la couture de transition, pas une validation
   implicite d'ADR-0034. Quand Imperia devient source de vérité des attributions, il alimente les
   grants par un mécanisme explicite ; `PermissionRegistry` reste l'unique autorité d'application

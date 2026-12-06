@@ -77,6 +77,36 @@ export async function createPortfolioCapabilityKernel(
 }
 
 /**
+ * Tenant of the authorization decision, taken from the host context only.
+ *
+ * The `"default"` fallback lives in exactly one place (`resolveTenantId()` in
+ * `src/shell/tenant-context.ts`, configured by `MOSAIX_TENANT_ID`). Repeating it
+ * here would silently map a missing tenant onto the `default` grants — an
+ * authorization path must never coerce. An absent tenant becomes an empty
+ * `organizationId`, which `verifyExecutionScope` rejects (fail-closed).
+ */
+export function resolveCapabilityTenant(
+  context: ApiDispatcherContext,
+): { organizationId: string } {
+  return { organizationId: context.tenantId ?? "" };
+}
+
+/**
+ * Principal proven by the shell session. An anonymous request yields none, so
+ * the kernel only sees `callerApp` — a label the pilot grants never match.
+ */
+export function resolveCapabilityPrincipal(
+  context: ApiDispatcherContext,
+): { userId: string; roles: string[] } | undefined {
+  if (context.isAuthenticated === false) return undefined;
+  if (!context.currentUser?.id) return undefined;
+  return {
+    userId: context.currentUser.id,
+    roles: [context.currentUser.role],
+  };
+}
+
+/**
  * Creates the handler, with principal/tenant resolved from the dispatcher
  * context. An anonymous request yields no principal: the kernel then falls
  * back to `callerApp`, which the pilot grants never match — fail-closed.
@@ -91,17 +121,8 @@ export async function createPortfolioCapabilityHandler(
   return createCapabilityHttpHandler<ApiDispatcherContext>({
     executeCapability: kernel.executeCapability.bind(kernel),
     routes: PORTFOLIO_CAPABILITY_ROUTES,
-    resolveTenant: (context) => ({
-      organizationId: context.tenantId ?? "default",
-    }),
-    resolvePrincipal: (context) => {
-      if (context.isAuthenticated === false) return undefined;
-      if (!context.currentUser?.id) return undefined;
-      return {
-        userId: context.currentUser.id,
-        roles: [context.currentUser.role],
-      };
-    },
+    resolveTenant: resolveCapabilityTenant,
+    resolvePrincipal: resolveCapabilityPrincipal,
   });
 }
 

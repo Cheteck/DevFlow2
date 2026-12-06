@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PermissionRegistry } from "@mosaix/core";
 import {
   PORTFOLIO_CAPABILITY_ROUTES,
+  resolveCapabilityPrincipal,
+  resolveCapabilityTenant,
   wirePortfolioCapabilityHttpSurface,
 } from "./capability-http-wiring.js";
 
@@ -115,5 +118,60 @@ describe("capability HTTP wiring (ADR-0043 G3)", () => {
 
     expect(mount).toHaveBeenCalledTimes(1);
     expect(typeof mount.mock.calls[0]?.[0]).toBe("function");
+  });
+});
+
+describe("capability identity resolution (single-source, fail-closed tenant)", () => {
+  const admin = {
+    isAuthenticated: true,
+    currentUser: { id: "u-admin", role: "admin" },
+  };
+
+  it("uses the host tenant verbatim, without a second 'default' fallback", () => {
+    expect(resolveCapabilityTenant({ tenantId: "acme" } as never)).toEqual({
+      organizationId: "acme",
+    });
+  });
+
+  it("turns a missing tenant into an empty identity, never 'default'", () => {
+    // The only `"default"` fallback lives in `resolveTenantId()`.
+    expect(resolveCapabilityTenant({} as never)).toEqual({ organizationId: "" });
+    expect(resolveCapabilityTenant({ tenantId: "" } as never)).toEqual({
+      organizationId: "",
+    });
+  });
+
+  it("denies the empty identity even for an admin holding the default grants", () => {
+    const registry = new PermissionRegistry();
+    registry.grant(
+      "portfolio:vendable:read:platform",
+      { organizationId: "default" },
+      "role:admin",
+    );
+
+    expect(
+      registry.check(
+        "portfolio:vendable:read:platform",
+        { organizationId: "default" },
+        { roles: ["admin"] },
+      ),
+    ).toBe(true);
+    // A request without a tenant must not inherit the `default` grants.
+    expect(
+      registry.check(
+        "portfolio:vendable:read:platform",
+        { organizationId: "" },
+        { roles: ["admin"] },
+      ),
+    ).toBe(false);
+  });
+
+  it("forms a principal only for an authenticated session carrying an id", () => {
+    expect(resolveCapabilityPrincipal({ isAuthenticated: false } as never)).toBeUndefined();
+    expect(resolveCapabilityPrincipal({ isAuthenticated: true } as never)).toBeUndefined();
+    expect(resolveCapabilityPrincipal(admin as never)).toEqual({
+      userId: "u-admin",
+      roles: ["admin"],
+    });
   });
 });
