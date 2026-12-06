@@ -207,6 +207,12 @@ le 2026-12-06 :
   implicite d'ADR-0034. Quand Imperia devient source de vérité des attributions, il alimente les
   grants par un mécanisme explicite ; `PermissionRegistry` reste l'unique autorité d'application
   et le fichier est retiré sans changer le Runtime.
+- **Preuve du circuit réel** (kernel + BAC Portfolio + exécuteurs in-memory + handler HTTP, grants
+  du fichier commité) : `admin` obtient la délégation (`read` id inconnu → 204, `search` → 200 `[]`) ;
+  `member`, anonyme et un tenant différent reçoivent 403 `DENIED` avec la permission en cause ;
+  un chemin non déclaré renvoie `handled=false`. Les cinq conditions préalables de la décision
+  (admin seul, refus membre/modérateur/anonyme, refus autre tenant, permissions déclarées par les
+  capabilities, aucun contournement du kernel) sont donc vérifiées.
 
 **G4 (Mutations)** — deux règles appliquées au transport MCP, sans moteur d'idempotence dans le
 kernel :
