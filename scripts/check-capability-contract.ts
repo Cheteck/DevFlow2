@@ -229,7 +229,57 @@ function readBaseline(): Baseline {
   return JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) as Baseline;
 }
 
+/**
+ * Prints the MCP tool permission inventory as markdown.
+ *
+ * This is decision support for ADR-0043 G2 (grant coverage), not a gate: it is
+ * emitted on demand with `--inventory` and mirrors
+ * `.project/knowledge/capability-grants-inventory.md`.
+ */
+function printToolInventory(tools: readonly ToolSnapshot[]): void {
+  const rows = [...tools].sort((a, b) => a.name.localeCompare(b.name));
+  const byPermission = new Map<string, string[]>();
+  for (const row of rows) {
+    for (const permission of row.permissions) {
+      const names = byPermission.get(permission) ?? [];
+      names.push(row.name);
+      byPermission.set(permission, names);
+    }
+  }
+
+  console.log(`<!-- tools=${rows.length} permissions=${byPermission.size} -->`);
+  console.log("\n### Tools\n");
+  console.log("| Tool | Capability | Permission(s) | Scope | Owner |");
+  console.log("|---|---|---|---|---|");
+  for (const row of rows) {
+    const permissions = row.permissions.length
+      ? row.permissions.map((permission) => `\`${permission}\``).join("<br>")
+      : "—";
+    console.log(
+      `| \`${row.name}\` | ${row.capability ? `\`${row.capability}\`` : "—"} | ${permissions} | ${row.scope ?? "?"} | ${row.ownerApp || "—"} |`,
+    );
+  }
+
+  console.log("\n### Permissions\n");
+  console.log("| Permission | Scope | Tool(s) |");
+  console.log("|---|---|---|");
+  for (const [permission, names] of [...byPermission.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    console.log(
+      `| \`${permission}\` | ${permission.split(":")[3] ?? "?"} | ${names.map((name) => `\`${name}\``).join(", ")} |`,
+    );
+  }
+
+  const withoutPermission = rows.filter((row) => row.permissions.length === 0);
+  console.log(`\n### Tools without declared permission (${withoutPermission.length})\n`);
+  for (const row of withoutPermission) console.log(`- \`${row.name}\``);
+}
+
 function main(): void {
+  if (process.argv.includes("--inventory")) {
+    printToolInventory(loadTools());
+    process.exit(0);
+  }
+
   const updateBaseline = process.argv.includes("--update-baseline");
   const snapshot: ContractSnapshot = {
     apps: loadApps(),

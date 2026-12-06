@@ -6,6 +6,7 @@
 > `PermissionRegistry` (MosaiX Runtime).
 
 - **Généré le** : 2026-12-06
+- **Régénérer** : `pnpm check:capability-contract -- --inventory` (même source que le gate CI)
 - **Source** : `scripts/check-capability-contract.ts` (`loadTools()`), sur les 32 outils enregistrés
   par `PlatformToolProvider`, `AppToolProvider`, `IntelligenceToolProvider`, `WorkflowToolProvider`,
   `registerPortfolioTools`, `registerSpacesTools`, `registerCommerceTools`.
