@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-06 — ADR-0043 G2 : inventaire des permissions MCP (entrée de décision)
+
+### Added
+- `.project/knowledge/capability-grants-inventory.md` : les 32 outils MCP, leurs 18 permissions
+  distinctes, scopes et propriétaires, générés depuis les registres réels. Aucun grant décidé :
+  document d'entrée pour la gouvernance (ADR-0034), avec modèle de décision vide.
+- Constats consignés : `portfolio_listing_quality_score` (scope `tenant` + permission `:platform`,
+  non vu par C-11 car capability « externe »), permissions qui ouvrent 3 à 4 outils, permissions
+  `space` exigeant un contexte Space.
+
+### Note
+- G2 en production reste **volontairement non câblé** : l'activer aujourd'hui refuserait les 30
+  outils hors des deux grants du pilote G3. L'ADR-0043 documente la condition d'activation.
+
 ## 2026-12-06 — ADR-0043 G3 : tenant d'autorisation à source unique (fail-closed)
 
 ### Fixed

@@ -175,6 +175,19 @@ accepte le `PermissionRegistry`. Quand il est fourni, les scopes du jeton ne son
 `app:` / `user:` / `role:` décident, via `toGrantPrincipal`. Sans checker, le chemin legacy signé
 reste actif le temps du câblage.
 
+- **Activation non faite, volontairement** : le gateway de production (`src/server/routes/mcp-routes.ts`)
+  n'est pas câblé. Le registre n'autoriserait aujourd'hui que les deux grants du pilote G3 et
+  refuserait les 30 autres outils (32 au total), qui dépendent encore des scopes signés. Ce n'est
+  pas un reste d'implémentation mais un **manque de données de gouvernance**.
+- **Entrée de décision** : `.project/knowledge/capability-grants-inventory.md` recense les 32 outils,
+  leurs 18 permissions, leurs scopes et leurs propriétaires, avec un modèle de décision vide. Deux
+  points y sont signalés : `portfolio_listing_quality_score` déclare un scope `tenant` avec une
+  permission `:platform` (règle C-11 aveugle car la capability est « externe »), et plusieurs
+  permissions ouvrent 3 à 4 outils à la fois.
+- **Condition d'activation** : couverture complète des permissions décidée par la gouvernance
+  (Imperia), puis passage du checker. Tant que ce n'est pas fait, le chemin legacy signé reste la
+  référence et aucune autorité parallèle n'est introduite.
+
 **G3 (HTTP)** — débloqué le 2026-12-05 par le prérequis ADR-0040 (Phase 2 U1–U4 :
 `createServer`/`startMosaix` partagent `handleKernelRequest`, contrat `handleHttp` booléen respecté,
 registre de routes unique dans `@mosaix/api-runtime`, registre concurrent supprimé), puis implémenté
@@ -247,6 +260,7 @@ Capabilities fantômes régularisées : `spaces.space.read` (déclarée dans `ap
 - Scope d'exécution : `packages/core/src/execution-scope.ts`
 - Registre de permissions : `packages/core/src/permission.ts`
 - Grants déclaratifs HTTP : `packages/server/src/capability-grants.ts`, `config/capability-grants.json`
+- Inventaire des permissions MCP (entrée de décision G2) : `.project/knowledge/capability-grants-inventory.md`
 - Montage production du pilote A : `src/server/capability-http-wiring.ts`
 - Conformance statique : `packages/conformance/src/suites/capability-contract/rules.ts`, `source-scan.ts`, `baseline.ts`
 - Conformance runtime : `tests/conformance/capability-contract.runtime.test.ts`
