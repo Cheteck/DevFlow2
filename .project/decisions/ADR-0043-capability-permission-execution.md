@@ -219,7 +219,9 @@ le 2026-12-06 :
   **Tenant à source unique** : le tenant d'autorisation provient exclusivement du contexte hôte
   (`resolveTenantId()`, configuré par `MOSAIX_TENANT_ID`). Le câblage ne réintroduit aucun fallback
   `"default"` ; un tenant absent devient une identité vide que `verifyExecutionScope` refuse
-  (fail-closed), au lieu d'hériter silencieusement des grants `default`.
+  (fail-closed), au lieu d'hériter silencieusement des grants `default`. Conséquence opérationnelle :
+  si `MOSAIX_TENANT_ID` vaut autre chose que `default`, le fichier de grants doit porter ce même
+  `tenantId`, sinon la surface refuse tout le monde (fail-closed, jamais d'ouverture implicite).
   **Parité de dialecte** : le kernel du pilote sélectionne ses repositories par dialecte
   (`PostgresVendableRepository` + `PostgresProposalRepository` sur PostgreSQL, adapters ORM sur
   SQLite), exactement comme le BAC (`createVendableRepositoryFor`). Les adapters ORM replient les
