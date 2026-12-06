@@ -137,7 +137,16 @@ export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
 
   // ADR-0043 G3 — capability HTTP surface. Opt-in by governance data:
   // without `config/capability-grants.json` nothing is mounted (404 unchanged).
-  await wirePortfolioCapabilityHttpSurface(db);
+  // A wiring failure must never prevent the Shell from booting: log loudly and
+  // keep the surface unmounted (fail-closed).
+  try {
+    await wirePortfolioCapabilityHttpSurface(db);
+  } catch (error) {
+    console.error(
+      "[capability-http] surface wiring failed; routes stay unmounted:",
+      error,
+    );
+  }
 }
 
 const SEMVER_RE =
