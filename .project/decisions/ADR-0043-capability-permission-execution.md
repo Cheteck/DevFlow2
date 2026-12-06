@@ -167,7 +167,7 @@ Les 16 règles ci-dessous sont implémentées. La référence normative est le c
 | G0.6 | Autorisation effective : vérification du scope d'exécution (fail-closed) | Fait |
 | G1 | Contrats transverses (principal plateforme indépendant, sujets de grant) | Fait |
 | G2 | Alignement MCP : vocabulaire de scope unique, autorisation via `PermissionChecker` (`PermissionRegistry`) quand câblé | Fait |
-| G3 | Alignement HTTP : déléguer les routes au Runtime | Débloqué — prérequis ADR-0040 G2 satisfait (Phase 2 U1–U4), délégation à implémenter |
+| G3 | Alignement HTTP : déléguer les routes au Runtime | Fait (mécanisme) — `CapabilitySurfaceAdapter` + binding HTTP prouvés ; câblage production opt-in, comme G2 |
 | G4 | Mutations et idempotence (transaction du BAC) | Fait |
 
 **G2 (MCP)** — `MCPToolScope` est l'alias exact de `PermissionScope` ; `MCPGatewayOptions.permissionChecker`
@@ -175,11 +175,29 @@ accepte le `PermissionRegistry`. Quand il est fourni, les scopes du jeton ne son
 `app:` / `user:` / `role:` décident, via `toGrantPrincipal`. Sans checker, le chemin legacy signé
 reste actif le temps du câblage.
 
-**G3 (HTTP)** — débloqué le 2026-12-05 : le prérequis ADR-0040 est satisfait (Phase 2 U1–U4 :
+**G3 (HTTP)** — débloqué le 2026-12-05 par le prérequis ADR-0040 (Phase 2 U1–U4 :
 `createServer`/`startMosaix` partagent `handleKernelRequest`, contrat `handleHttp` booléen respecté,
-registre de routes unique dans `@mosaix/api-runtime`, registre concurrent supprimé). La délégation
-effective des routes HTTP au `RuntimeKernel.executeCapability()` reste à implémenter ; elle ne doit
-pas créer de `Guard` parallèle ni de seconde autorité d'autorisation.
+registre de routes unique dans `@mosaix/api-runtime`, registre concurrent supprimé), puis implémenté
+le 2026-12-06 :
+
+- **`CapabilitySurfaceAdapter`** (`packages/core/src/capability-surface.ts`) : seul pont d'une surface
+  vers `RuntimeKernel.executeCapability()`. Il reçoit un délégué (`kernel.executeCapability.bind(kernel)`),
+  transmet principal / tenant / capability / entrée, et normalise le résultat (`AuthorizationError` →
+  403 `DENIED`, capability inconnue → 404 `NOT_FOUND`, contrat d'entrée → 400 `INVALID_INPUT`, reste →
+  500 `EXECUTION_FAILED`). **Aucune autorisation locale** : pas de `Guard`, pas de table de permissions ;
+  `SurfacePrincipal` est l'alias de `GrantPrincipal` (pas de modèle d'identité parallèle).
+- **Binding HTTP** (`packages/server/src/capability-http-surface.ts`, `createCapabilityHttpHandler`) :
+  associe méthode + chemin à une capability, construit l'entrée, résout principal/tenant, écrit la
+  réponse (JSON ou RFC 7807). Handler `(req, res, parsedUrl, ctx) => boolean`, compatible registre
+  `@mosaix/api-runtime`.
+- **Preuves** : `packages/core/src/capability-surface.test.ts` et
+  `packages/server/src/capability-http-surface.test.ts` exécutent un `RuntimeKernel` réel —
+  délégation effective, refus fail-closed sans grant (executor non appelé), rôles/`callerApp` non
+  probants, scope `space` fail-closed, 404, route non concordante → `false`.
+- **Câblage production opt-in** : comme `MCPGatewayOptions.permissionChecker` (G2), le binding
+  s'active quand la composition fournit un `executeCapability`. `src/server` n'a encore ni
+  `RuntimeKernel` ni source de grants ; déléguer les routes *produites* exigera cette source
+  (gouvernance ADR-0034) — aucune autorité parallèle n'est introduite en attendant.
 
 **G4 (Mutations)** — deux règles appliquées au transport MCP, sans moteur d'idempotence dans le
 kernel :

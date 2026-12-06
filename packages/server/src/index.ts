@@ -1,6 +1,15 @@
 /** @mosaix/server — API publique du moteur HTTP MosaiX. */
 export { createServer } from "./create-server.js";
 export { startMosaix } from "./start-mosaix.js";
+export { createCapabilityHttpHandler } from "./capability-http-surface.js";
+export type {
+  CapabilityHttpHandler,
+  CapabilityHttpMethod,
+  CapabilityHttpResponseLike,
+  CapabilityHttpRoute,
+  CapabilityHttpRouteInput,
+  CapabilityHttpSurfaceOptions,
+} from "./capability-http-surface.js";
 export type {
   CreateServerOptions,
   MosaixServer,

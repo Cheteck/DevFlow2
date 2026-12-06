@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-06 — ADR-0043 G3 : délégation HTTP au Runtime (mécanisme)
+
+### Added
+- `packages/core/src/capability-surface.ts` : `CapabilitySurfaceAdapter`, seul pont entre une
+  surface et `RuntimeKernel.executeCapability()`. Il transmet principal / tenant / capability /
+  entrée et normalise les erreurs (403 `DENIED`, 404 `NOT_FOUND`, 400 `INVALID_INPUT`,
+  500 `EXECUTION_FAILED`). Aucune autorisation locale, aucun `Guard`.
+- `packages/server/src/capability-http-surface.ts` : `createCapabilityHttpHandler`, binding
+  HTTP (méthode + chemin → capability) avec réponse JSON ou RFC 7807.
+- Tests : `packages/core/src/capability-surface.test.ts` (5) et
+  `packages/server/src/capability-http-surface.test.ts` (5) sur un `RuntimeKernel` réel —
+  délégation, fail-closed sans grant, rôles/`callerApp` non probants, scope `space` fail-closed.
+
+### Note
+- Câblage production **opt-in** : le binding s'active quand la composition fournit un
+  `executeCapability`, comme `MCPGatewayOptions.permissionChecker` (G2). `src/server` n'a encore
+  ni `RuntimeKernel` ni source de grants ; aucune autorité parallèle n'est ajoutée.
+
 ## 2026-12-05 — ADR-0040 Phase 2 : unification HTTP (U1–U4)
 
 ### Changed
