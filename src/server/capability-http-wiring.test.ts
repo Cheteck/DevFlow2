@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PermissionRegistry } from "@mosaix/core";
-import { createPortfolioApp } from "@ijideals/portfolio";
+import { createPortfolioApp } from "../../apps/portfolio/src/index.js";
 import {
   createPortfolioCapabilityKernel,
   PORTFOLIO_CAPABILITY_ROUTES,
@@ -32,7 +32,7 @@ vi.mock("@mosaix/server", () => ({
   applyCapabilityGrants: vi.fn(),
 }));
 
-vi.mock("@ijideals/portfolio", () => ({
+vi.mock("../../apps/portfolio/src/index.js", () => ({
   createPortfolioApp: vi.fn(async () => ({})),
   OrmVendableRepository: vi.fn(function () {
     return { kind: "orm-vendable" };

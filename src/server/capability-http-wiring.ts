@@ -66,13 +66,16 @@ export async function createPortfolioCapabilityKernel(
   grants: readonly CapabilityGrant[],
 ): Promise<RuntimeKernel> {
   const { RuntimeKernel } = await import("@mosaix/core");
+  // Source path, like every BAC wiring in `bac-wiring.ts`: the package's `dist`
+  // build does not include the frontend entry, so importing the package name
+  // would fail at runtime. The Shell composes BAC sources.
   const {
     createPortfolioApp,
     OrmVendableRepository,
     OrmProposalRepository,
     PostgresVendableRepository,
     PostgresProposalRepository,
-  } = await import("@ijideals/portfolio");
+  } = await import("../../apps/portfolio/src/index.js");
   const { applyCapabilityGrants } = await import("@mosaix/server");
 
   const kernel = new RuntimeKernel();

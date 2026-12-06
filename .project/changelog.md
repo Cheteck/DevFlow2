@@ -3,6 +3,10 @@
 ## 2026-12-06 — ADR-0043 G3 : parité de dialecte et chemins réservés
 
 ### Fixed
+- `src/server/capability-http-wiring.ts` : le BAC est chargé via `../../apps/portfolio/src/index.js`,
+  comme dans `bac-wiring.ts`. L'import du nom de package (`@ijideals/portfolio`) résolvait vers un
+  `dist` sans entrée frontend (`dist/frontend/src/index.js` absent) et échouait à l'exécution : la
+  surface restait démontée malgré un fichier de grants présent.
 - `src/server/capability-http-wiring.ts` : le kernel du pilote sélectionne ses repositories par
   dialecte (`PostgresVendableRepository`/`PostgresProposalRepository` sur PostgreSQL, adapters ORM
   sur SQLite), au lieu de passer `databasePort` et de laisser le BAC construire des adapters ORM.
