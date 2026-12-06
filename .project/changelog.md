@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-06 — ADR-0043 G3 : observabilité du kernel pilote + vérification des migrations
+
+### Fixed
+- `src/server/capability-http-wiring.ts` : le kernel du pilote reçoit explicitement ses métriques et
+  traces en mémoire. Sans options, `ObservabilityModule` lève `ProductionInvariantViolation` sous
+  `NODE_ENV=production` ; `wireBacDescriptors` capturait l'erreur et laissait la surface démontée.
+  Le pilote était donc silencieusement inactif en production. La télémétrie n'est pas de l'état
+  persistant : l'invariant de stockage ne s'y applique pas (politique identique au contexte plugin de
+  `startMosaix`).
+
+### Verified
+- Migrations : `pnpm mosaix migrate:status` sur `mosaix_dev` → 40 migrations enregistrées, 40
+  appliquées, 0 en attente. Portfolio : v1.001–v1.008 et v1.011 appliquées.
+- v1.009 (`no_tenant_id`) et v1.010 (`drop_proposals`) existent en fichiers mais ne sont importées
+  par aucun provider : elles sont hors registre, donc jamais exécutées ni « en attente ».
+  `portfolio.vendables.tenant_id` et `portfolio.proposals` existent toujours ; la décision
+  destructive reste ouverte (cf. `.project/reports/portfolio-vendables-analysis-2026-12-01.md` §4.6).
+- Le warning `In-memory fallback adapter "Metrics"/"Tracer"` venait de ce kernel pilote, pas d'un
+  schéma manquant. Smoke `tsx` : `mounted: true` en dev et sous `NODE_ENV=production`, sans warning.
+
 ## 2026-12-06 — ADR-0043 G3 : parité de dialecte et chemins réservés
 
 ### Fixed

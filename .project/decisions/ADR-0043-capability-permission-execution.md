@@ -230,6 +230,13 @@ le 2026-12-06 :
   **Composition par source** : le BAC est chargé via `apps/portfolio/src/index.js`, comme tous les
   BAC de `bac-wiring.ts`. Le `dist` du package n'inclut pas l'entrée frontend (`dist/frontend`) ;
   importer le nom de package aurait échoué à l'exécution et laissé la surface démontée.
+  **Observabilité** : le kernel du pilote est un second kernel, sans provider d'observabilité
+  plateforme. Il reçoit explicitement des métriques et des traces en mémoire, même politique que le
+  contexte plugin de `startMosaix`. Sans options, `ObservabilityModule` lève
+  `ProductionInvariantViolation` sous `NODE_ENV=production` : le `catch` de `wireBacDescriptors`
+  transformait alors cette erreur en « surface démontée », rendant le pilote invisible en production.
+  Les métriques et traces sont de la télémétrie, pas de l'état persistant ; l'invariant « pas
+  d'in-memory en production » porte sur le stockage, pas sur la télémétrie.
 - **Gouvernance (ADR-0034)** : le fichier est la couture de transition, pas une validation
   implicite d'ADR-0034. Quand Imperia devient source de vérité des attributions, il alimente les
   grants par un mécanisme explicite ; `PermissionRegistry` reste l'unique autorité d'application

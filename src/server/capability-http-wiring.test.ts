@@ -175,6 +175,27 @@ describe("capability kernel adapters (dialect parity with the BAC)", () => {
   });
 });
 
+describe("capability kernel observability", () => {
+  it("constructs under NODE_ENV=production without tripping the in-memory guard", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      // Without explicit observability, ObservabilityModule raises
+      // ProductionInvariantViolation; the shell catches it and leaves the
+      // governance pilot unmounted, silently disabling it in production.
+      await expect(
+        createPortfolioCapabilityKernel(
+          { capabilities: { dialect: "sqlite" } } as never,
+          [],
+        ),
+      ).resolves.toBeDefined();
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
+  });
+});
+
 describe("capability identity resolution (single-source, fail-closed tenant)", () => {
   const admin = {
     isAuthenticated: true,

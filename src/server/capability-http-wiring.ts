@@ -65,7 +65,7 @@ export async function createPortfolioCapabilityKernel(
   db: DatabasePort,
   grants: readonly CapabilityGrant[],
 ): Promise<RuntimeKernel> {
-  const { RuntimeKernel } = await import("@mosaix/core");
+  const { InMemoryMetrics, InMemoryTracer, RuntimeKernel } = await import("@mosaix/core");
   // Source path, like every BAC wiring in `bac-wiring.ts`: the package's `dist`
   // build does not include the frontend entry, so importing the package name
   // would fail at runtime. The Shell composes BAC sources.
@@ -78,7 +78,23 @@ export async function createPortfolioCapabilityKernel(
   } = await import("../../apps/portfolio/src/index.js");
   const { applyCapabilityGrants } = await import("@mosaix/server");
 
-  const kernel = new RuntimeKernel();
+  // The pilot is a second, capability-only kernel. The platform has no
+  // observability provider yet — the plugin context in `startMosaix` also
+  // installs in-memory metrics/tracer explicitly. Supplying them here is
+  // mandatory: without options, `ObservabilityModule` raises
+  // `ProductionInvariantViolation` under NODE_ENV=production, which
+  // `wireBacDescriptors` catches and turns into "routes stay unmounted". The
+  // governance pilot would then be silently disabled in production.
+  // Metrics/traces are telemetry, not persisted business state, so the
+  // in-memory guard's storage invariant does not apply to them.
+  const kernel = new RuntimeKernel({}, {
+    observability: {
+      // eslint-disable-next-line no-restricted-syntax -- télémétrie volatile by-design, pas un stockage métier (ADR-0043 G3)
+      metrics: new InMemoryMetrics(),
+      // eslint-disable-next-line no-restricted-syntax -- télémétrie volatile by-design, pas un stockage métier (ADR-0043 G3)
+      tracer: new InMemoryTracer(),
+    },
+  });
   // The BAC provider defaults to the ORM adapters, which are only safe on
   // SQLite: their raw statements keep camelCase identifiers unquoted, which
   // PostgreSQL folds to lowercase (`shortdescription does not exist`). Mirror
