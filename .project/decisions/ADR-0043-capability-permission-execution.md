@@ -220,6 +220,11 @@ le 2026-12-06 :
   (`resolveTenantId()`, configuré par `MOSAIX_TENANT_ID`). Le câblage ne réintroduit aucun fallback
   `"default"` ; un tenant absent devient une identité vide que `verifyExecutionScope` refuse
   (fail-closed), au lieu d'hériter silencieusement des grants `default`.
+  **Parité de dialecte** : le kernel du pilote sélectionne ses repositories par dialecte
+  (`PostgresVendableRepository` + `PostgresProposalRepository` sur PostgreSQL, adapters ORM sur
+  SQLite), exactement comme le BAC (`createVendableRepositoryFor`). Les adapters ORM replient les
+  identifiants camelCase sur PostgreSQL : sans ce choix, les routes pilotes liraient des colonnes
+  inexistantes en production.
 - **Gouvernance (ADR-0034)** : le fichier est la couture de transition, pas une validation
   implicite d'ADR-0034. Quand Imperia devient source de vérité des attributions, il alimente les
   grants par un mécanisme explicite ; `PermissionRegistry` reste l'unique autorité d'application

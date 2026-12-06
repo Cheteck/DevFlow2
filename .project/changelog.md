@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-06 — ADR-0043 G3 : parité de dialecte et chemins réservés
+
+### Fixed
+- `src/server/capability-http-wiring.ts` : le kernel du pilote sélectionne ses repositories par
+  dialecte (`PostgresVendableRepository`/`PostgresProposalRepository` sur PostgreSQL, adapters ORM
+  sur SQLite), au lieu de passer `databasePort` et de laisser le BAC construire des adapters ORM.
+  Les adapters ORM replient les identifiants camelCase sur PostgreSQL (`shortdescription does not
+  exist`) : sans ce choix, les routes pilotes auraient échoué en production PostgreSQL.
+- `apps/portfolio` : `PostgresProposalRepository` exporté publiquement, en symétrie de
+  `PostgresVendableRepository`, pour les transports qui reçoivent un `DatabasePort` PostgreSQL.
+- Route `GET /api/portfolio/vendables/:id` : les sous-chemins réservés `search`, `export`, `import`
+  ne sont plus interprétés comme des identifiants.
+
+### Tests
+- `src/server/capability-http-wiring.test.ts` (+3) : sélection des repositories PostgreSQL vs
+  SQLite, sous-chemins réservés non capturés par la route de lecture.
+
 ## 2026-12-06 — ADR-0043 G2 : inventaire des permissions MCP (entrée de décision)
 
 ### Added

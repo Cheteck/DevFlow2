@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PermissionRegistry } from "@mosaix/core";
+import { createPortfolioApp } from "@ijideals/portfolio";
 import {
+  createPortfolioCapabilityKernel,
   PORTFOLIO_CAPABILITY_ROUTES,
   resolveCapabilityPrincipal,
   resolveCapabilityTenant,
@@ -32,6 +34,18 @@ vi.mock("@mosaix/server", () => ({
 
 vi.mock("@ijideals/portfolio", () => ({
   createPortfolioApp: vi.fn(async () => ({})),
+  OrmVendableRepository: vi.fn(function () {
+    return { kind: "orm-vendable" };
+  }),
+  PostgresVendableRepository: vi.fn(function () {
+    return { kind: "pg-vendable" };
+  }),
+  OrmProposalRepository: vi.fn(function () {
+    return { kind: "orm-proposal" };
+  }),
+  PostgresProposalRepository: vi.fn(function () {
+    return { kind: "pg-proposal" };
+  }),
 }));
 
 const fakeDb = { capabilities: { dialect: "sqlite" } };
@@ -68,6 +82,15 @@ describe("capability HTTP wiring (ADR-0043 G3)", () => {
       if (typeof candidate.path !== "object") return false;
       return candidate.path.test("/api/portfolio/vendables/");
     })).toBe(false);
+  });
+
+  it("does not treat reserved collection sub-paths as an id", () => {
+    for (const reserved of ["search", "export", "import"]) {
+      expect(
+        route("GET", `/api/portfolio/vendables/${reserved}`),
+        `GET ${reserved} must not be read-by-id`,
+      ).toBeUndefined();
+    }
   });
 
   it("maps the pilot search route and forwards explicit criteria", () => {
@@ -118,6 +141,37 @@ describe("capability HTTP wiring (ADR-0043 G3)", () => {
 
     expect(mount).toHaveBeenCalledTimes(1);
     expect(typeof mount.mock.calls[0]?.[0]).toBe("function");
+  });
+});
+
+describe("capability kernel adapters (dialect parity with the BAC)", () => {
+  function adaptersPassedToPortfolioApp() {
+    const call = vi.mocked(createPortfolioApp).mock.calls.at(-1);
+    return call?.[2];
+  }
+
+  it("selects the PostgreSQL repositories when the port is PostgreSQL", async () => {
+    await createPortfolioCapabilityKernel(
+      { capabilities: { dialect: "postgres" } } as never,
+      [],
+    );
+
+    const adapters = adaptersPassedToPortfolioApp();
+    // The BAC's ORM adapters fold camelCase identifiers on PostgreSQL; the
+    // pilot must read the same rows as the rest of the platform.
+    expect(adapters?.vendableRepository?.()).toEqual({ kind: "pg-vendable" });
+    expect(adapters?.proposalRepository?.()).toEqual({ kind: "pg-proposal" });
+  });
+
+  it("keeps the ORM repositories on SQLite", async () => {
+    await createPortfolioCapabilityKernel(
+      { capabilities: { dialect: "sqlite" } } as never,
+      [],
+    );
+
+    const adapters = adaptersPassedToPortfolioApp();
+    expect(adapters?.vendableRepository?.()).toEqual({ kind: "orm-vendable" });
+    expect(adapters?.proposalRepository?.()).toEqual({ kind: "orm-proposal" });
   });
 });
 

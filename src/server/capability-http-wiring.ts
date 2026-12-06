@@ -35,7 +35,8 @@ export const CAPABILITY_GRANTS_FILE = "config/capability-grants.json";
 export const PORTFOLIO_CAPABILITY_ROUTES: readonly CapabilityHttpRoute[] = [
   {
     method: "GET",
-    path: /^\/api\/portfolio\/vendables\/([^/]+)$/u,
+    // Reserved collection sub-paths (`search`, `export`, `import`) are not ids.
+    path: /^\/api\/portfolio\/vendables\/(?!(?:search|export|import)$)([^/]+)$/u,
     capabilityId: "portfolio.vendable.read",
     callerApp: "mosaix.shell",
     buildInput: ({ params }) => ({ id: params["0"] ?? params.id ?? "" }),
@@ -65,13 +66,31 @@ export async function createPortfolioCapabilityKernel(
   grants: readonly CapabilityGrant[],
 ): Promise<RuntimeKernel> {
   const { RuntimeKernel } = await import("@mosaix/core");
-  const { createPortfolioApp } = await import("@ijideals/portfolio");
+  const {
+    createPortfolioApp,
+    OrmVendableRepository,
+    OrmProposalRepository,
+    PostgresVendableRepository,
+    PostgresProposalRepository,
+  } = await import("@ijideals/portfolio");
   const { applyCapabilityGrants } = await import("@mosaix/server");
 
   const kernel = new RuntimeKernel();
+  // The BAC provider defaults to the ORM adapters, which are only safe on
+  // SQLite: their raw statements keep camelCase identifiers unquoted, which
+  // PostgreSQL folds to lowercase (`shortdescription does not exist`). Mirror
+  // the BAC's own selector (`createVendableRepositoryFor`) so the pilot reads
+  // the same rows as the rest of the platform.
+  const isPostgres = db.capabilities.dialect === "postgres";
+
   // Registration tenant is neutral: the kernel authorizes against the
   // per-request tenant supplied by the HTTP surface, never this one.
-  await createPortfolioApp(kernel, { organizationId: "default" }, { databasePort: db });
+  await createPortfolioApp(kernel, { organizationId: "default" }, {
+    vendableRepository: () =>
+      isPostgres ? new PostgresVendableRepository(db) : new OrmVendableRepository(db),
+    proposalRepository: () =>
+      isPostgres ? new PostgresProposalRepository(db) : new OrmProposalRepository(db),
+  });
   applyCapabilityGrants(kernel.permissions, grants);
   return kernel;
 }
