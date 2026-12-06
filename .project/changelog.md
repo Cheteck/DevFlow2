@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-12-06 — ADR-0043 G3 : activation production (baseline admin-only)
+
+### Added
+- `packages/server/src/capability-grants.ts` : chargement de grants **déclaratifs**
+  (`{ permission, tenantId, subject }`). Fichier absent = zéro grant (fail-closed), JSON invalide =
+  erreur bruyante, grammaire validée par `PermissionRegistry.grant` (autorité unique).
+- `src/server/capability-http-wiring.ts` : composition du pilote A — `RuntimeKernel` réel,
+  enregistrement du BAC Portfolio via son contrat public, application des grants, montage de
+  `GET /api/portfolio/vendables/:id` et `POST /api/portfolio/vendables/search` sur l'unique
+  `apiRouteRegistry`. Aucun `Guard` local, aucune seconde table de permissions.
+- `config/capability-grants.json` : baseline **option 1 (admin uniquement)** — `role:admin` sur
+  `portfolio:vendable:read:platform` et `portfolio:vendable:search:platform`, tenant `default`.
+  `config/capability-grants.example.json` documente le format.
+- Tests : `packages/server/src/capability-grants.test.ts` (5) et
+  `src/server/capability-http-wiring.test.ts` (6) — admin autorisé, membre/modérateur/anonyme
+  refusés, autre tenant refusé, capacités et permissions déclarées dans le manifest, montage
+  conditionné à l'existence du fichier.
+
+### Note
+- Décision de gouvernance tracée (ADR-0034 encore *Proposed*) : la baseline est **temporaire**,
+  remplaçable par Imperia sans changer le Runtime. Supprimer le fichier de grants désactive
+  immédiatement la surface (404 inchangé).
+
+## 2026-12-06 — `@mosaix/http` : `getMimeType` ré-exporté (test cassé)
+
+### Fixed
+- `packages/http/src/static-file-handler.ts` ré-exporte `getMimeType` depuis
+  `@mosaix/static-assets` : le test `static-file-handler.test.ts` importait ce symbole mais le
+  handler ne l'exposait pas (`(0, getMimeType) is not a function`). Une seule implémentation,
+  aucun doublon.
+
 ## 2026-12-06 — ADR-0043 G3 : délégation HTTP au Runtime (mécanisme)
 
 ### Added

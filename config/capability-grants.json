@@ -1,0 +1,12 @@
+[
+  {
+    "permission": "portfolio:vendable:read:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "portfolio:vendable:search:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  }
+]

@@ -1,0 +1,149 @@
+/**
+ * @server — Capability HTTP surface wiring (ADR-0043, G3).
+ *
+ * Composition root for the first pilot of ADR-0043 §8:
+ * `portfolio.vendable.search` + `portfolio.vendable.read`, both `platform`
+ * scope. The routes delegate to a real `RuntimeKernel.executeCapability()` via
+ * `@mosaix/server`'s `createCapabilityHttpHandler`; no route-level guard and no
+ * second permission table live here.
+ *
+ * Activation is explicit and fail-closed:
+ * `config/capability-grants.json` is the governance-owned grant source
+ * (ADR-0034 — Imperia). When it is absent, nothing is mounted and the previous
+ * 404 behavior is unchanged. When present but empty, the same no-op applies.
+ */
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { DatabasePort } from "@mosaix/ports-database";
+import type { RuntimeKernel } from "@mosaix/core";
+import type {
+  CapabilityGrant,
+  CapabilityHttpHandler,
+  CapabilityHttpRoute,
+} from "@mosaix/server";
+import type { ApiDispatcherContext } from "./api-dispatcher.js";
+
+export const CAPABILITY_GRANTS_FILE = "config/capability-grants.json";
+
+/**
+ * Pilot A routes. Paths mirror the BAC controller's public contract
+ * (`/portfolio/vendables/{id}`, `/portfolio/vendables/search`) under the BAC
+ * route prefix. Inputs are shaped for the capability executors; they never
+ * carry an identity.
+ */
+export const PORTFOLIO_CAPABILITY_ROUTES: readonly CapabilityHttpRoute[] = [
+  {
+    method: "GET",
+    path: /^\/api\/portfolio\/vendables\/([^/]+)$/u,
+    capabilityId: "portfolio.vendable.read",
+    callerApp: "mosaix.shell",
+    buildInput: ({ params }) => ({ id: params["0"] ?? params.id ?? "" }),
+  },
+  {
+    method: "POST",
+    path: "/api/portfolio/vendables/search",
+    capabilityId: "portfolio.vendable.search",
+    callerApp: "mosaix.shell",
+    buildInput: ({ body }) => {
+      const criteria =
+        body !== null && typeof body === "object" && "criteria" in body
+          ? (body as { criteria?: unknown }).criteria
+          : body;
+      return { criteria: criteria ?? {} };
+    },
+  },
+];
+
+/**
+ * Builds the kernel, registers the portfolio BAC through its public
+ * composition contract, and applies the explicit grants. The kernel remains
+ * the single authorization authority.
+ */
+export async function createPortfolioCapabilityKernel(
+  db: DatabasePort,
+  grants: readonly CapabilityGrant[],
+): Promise<RuntimeKernel> {
+  const { RuntimeKernel } = await import("@mosaix/core");
+  const { createPortfolioApp } = await import("@ijideals/portfolio");
+  const { applyCapabilityGrants } = await import("@mosaix/server");
+
+  const kernel = new RuntimeKernel();
+  // Registration tenant is neutral: the kernel authorizes against the
+  // per-request tenant supplied by the HTTP surface, never this one.
+  await createPortfolioApp(kernel, { organizationId: "default" }, { databasePort: db });
+  applyCapabilityGrants(kernel.permissions, grants);
+  return kernel;
+}
+
+/**
+ * Creates the handler, with principal/tenant resolved from the dispatcher
+ * context. An anonymous request yields no principal: the kernel then falls
+ * back to `callerApp`, which the pilot grants never match — fail-closed.
+ */
+export async function createPortfolioCapabilityHandler(
+  db: DatabasePort,
+  grants: readonly CapabilityGrant[],
+): Promise<CapabilityHttpHandler<ApiDispatcherContext>> {
+  const { createCapabilityHttpHandler } = await import("@mosaix/server");
+  const kernel = await createPortfolioCapabilityKernel(db, grants);
+
+  return createCapabilityHttpHandler<ApiDispatcherContext>({
+    executeCapability: kernel.executeCapability.bind(kernel),
+    routes: PORTFOLIO_CAPABILITY_ROUTES,
+    resolveTenant: (context) => ({
+      organizationId: context.tenantId ?? "default",
+    }),
+    resolvePrincipal: (context) => {
+      if (context.isAuthenticated === false) return undefined;
+      if (!context.currentUser?.id) return undefined;
+      return {
+        userId: context.currentUser.id,
+        roles: [context.currentUser.role],
+      };
+    },
+  });
+}
+
+let wired = false;
+
+export interface CapabilityHttpWiringOptions {
+  /** Override the grants file (tests, alternative deployments). */
+  readonly grantsPath?: string;
+  /** Override the mount sink (tests); defaults to the project route registry. */
+  readonly mount?: (
+    handler: CapabilityHttpHandler<ApiDispatcherContext>,
+  ) => void;
+}
+
+/**
+ * Mounts the pilot routes on the single `apiRouteRegistry` when — and only
+ * when — a governance-owned grants file exists with at least one entry.
+ *
+ * Returns whether the surface was mounted. No grants file = no mount, so the
+ * default deployment behavior is untouched.
+ */
+export async function wirePortfolioCapabilityHttpSurface(
+  db: DatabasePort,
+  options: CapabilityHttpWiringOptions = {},
+): Promise<boolean> {
+  if (wired && options.grantsPath === undefined) return true;
+
+  const grantsPath = options.grantsPath ?? join(process.cwd(), CAPABILITY_GRANTS_FILE);
+  if (!existsSync(grantsPath)) return false;
+
+  const { loadCapabilityGrants } = await import("@mosaix/server");
+  const grants = await loadCapabilityGrants(grantsPath);
+  if (grants.length === 0) return false;
+
+  const handler = await createPortfolioCapabilityHandler(db, grants);
+  if (options.mount) {
+    options.mount(handler);
+  } else {
+    const { apiRouteRegistry } = await import("./api-dispatcher.js");
+    apiRouteRegistry.register(handler);
+  }
+
+  wired = true;
+  return true;
+}

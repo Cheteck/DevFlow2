@@ -26,6 +26,7 @@ import {
   registerExperienceSurfaces,
 } from "./experience-contributions.js";
 import { registerSurfaceContextPort } from "./surface-context.js";
+import { wirePortfolioCapabilityHttpSurface } from "./capability-http-wiring.js";
 
 interface BacDescriptorWiring {
   /** Clean BAC id, without `@ijideals/` prefix. */
@@ -133,6 +134,10 @@ export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
   const orchestrator = container.resolve("bacOrchestrator");
   await Promise.all(descriptorWirings(db).map((wiring) => wireOne(wiring, orchestrator)));
   await syncDeveloperPortalCatalog(db, orchestrator);
+
+  // ADR-0043 G3 — capability HTTP surface. Opt-in by governance data:
+  // without `config/capability-grants.json` nothing is mounted (404 unchanged).
+  await wirePortfolioCapabilityHttpSurface(db);
 }
 
 const SEMVER_RE =

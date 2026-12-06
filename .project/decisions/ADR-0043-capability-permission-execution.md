@@ -167,7 +167,7 @@ Les 16 règles ci-dessous sont implémentées. La référence normative est le c
 | G0.6 | Autorisation effective : vérification du scope d'exécution (fail-closed) | Fait |
 | G1 | Contrats transverses (principal plateforme indépendant, sujets de grant) | Fait |
 | G2 | Alignement MCP : vocabulaire de scope unique, autorisation via `PermissionChecker` (`PermissionRegistry`) quand câblé | Fait |
-| G3 | Alignement HTTP : déléguer les routes au Runtime | Fait (mécanisme) — `CapabilitySurfaceAdapter` + binding HTTP prouvés ; câblage production opt-in, comme G2 |
+| G3 | Alignement HTTP : déléguer les routes au Runtime | Fait — `CapabilitySurfaceAdapter` + binding HTTP + activation production par grants déclaratifs (baseline admin-only) |
 | G4 | Mutations et idempotence (transaction du BAC) | Fait |
 
 **G2 (MCP)** — `MCPToolScope` est l'alias exact de `PermissionScope` ; `MCPGatewayOptions.permissionChecker`
@@ -194,10 +194,19 @@ le 2026-12-06 :
   `packages/server/src/capability-http-surface.test.ts` exécutent un `RuntimeKernel` réel —
   délégation effective, refus fail-closed sans grant (executor non appelé), rôles/`callerApp` non
   probants, scope `space` fail-closed, 404, route non concordante → `false`.
-- **Câblage production opt-in** : comme `MCPGatewayOptions.permissionChecker` (G2), le binding
-  s'active quand la composition fournit un `executeCapability`. `src/server` n'a encore ni
-  `RuntimeKernel` ni source de grants ; déléguer les routes *produites* exigera cette source
-  (gouvernance ADR-0034) — aucune autorité parallèle n'est introduite en attendant.
+- **Câblage production activé (baseline admin-only)** : `config/capability-grants.json` est la source
+  de grants déclarative (tableau `{ permission, tenantId, subject }`), chargée au boot par
+  `src/server/capability-http-wiring.ts` puis montée sur l'unique `apiRouteRegistry`. Fichier absent
+  ou vide → aucune route montée (404 inchangé, fail-closed) ; JSON invalide → erreur bruyante ;
+  fichier supprimé → désactivation immédiate. La baseline retenue (option 1) accorde
+  `role:admin` sur `portfolio:vendable:read:platform` et `portfolio:vendable:search:platform`,
+  tenant `default`, et refuse membre, modérateur, anonyme et tout autre tenant. Les exécuteurs
+  `read`/`search` n'ont pas encore de filtre de statut : l'accès admin aux brouillons est assumé
+  pour cette baseline temporaire.
+- **Gouvernance (ADR-0034)** : le fichier est la couture de transition, pas une validation
+  implicite d'ADR-0034. Quand Imperia devient source de vérité des attributions, il alimente les
+  grants par un mécanisme explicite ; `PermissionRegistry` reste l'unique autorité d'application
+  et le fichier est retiré sans changer le Runtime.
 
 **G4 (Mutations)** — deux règles appliquées au transport MCP, sans moteur d'idempotence dans le
 kernel :
@@ -227,6 +236,8 @@ Capabilities fantômes régularisées : `spaces.space.read` (déclarée dans `ap
 - Kernel : `packages/core/src/kernel.ts` (`register`, `executeCapability`, `capabilityExecutionPermission`)
 - Scope d'exécution : `packages/core/src/execution-scope.ts`
 - Registre de permissions : `packages/core/src/permission.ts`
+- Grants déclaratifs HTTP : `packages/server/src/capability-grants.ts`, `config/capability-grants.json`
+- Montage production du pilote A : `src/server/capability-http-wiring.ts`
 - Conformance statique : `packages/conformance/src/suites/capability-contract/rules.ts`, `source-scan.ts`, `baseline.ts`
 - Conformance runtime : `tests/conformance/capability-contract.runtime.test.ts`
 - Gate CI : `scripts/check-capability-contract.ts`, `packages/conformance/capability-contract.baseline.json`

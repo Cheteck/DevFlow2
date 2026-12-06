@@ -10,6 +10,16 @@ export type {
   CapabilityHttpRouteInput,
   CapabilityHttpSurfaceOptions,
 } from "./capability-http-surface.js";
+export {
+  applyCapabilityGrants,
+  CapabilityGrantConfigError,
+  loadCapabilityGrants,
+  parseCapabilityGrants,
+} from "./capability-grants.js";
+export type {
+  CapabilityGrant,
+  CapabilityGrantSink,
+} from "./capability-grants.js";
 export type {
   CreateServerOptions,
   MosaixServer,

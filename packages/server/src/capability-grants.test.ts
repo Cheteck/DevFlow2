@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { PermissionRegistry } from "@mosaix/core";
+import {
+  applyCapabilityGrants,
+  CapabilityGrantConfigError,
+  loadCapabilityGrants,
+  parseCapabilityGrants,
+} from "./capability-grants.js";
+
+const TENANT = "tenant-acme";
+
+async function writeGrants(contents: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "mosaix-grants-"));
+  const file = join(dir, "capability-grants.json");
+  await writeFile(file, contents, "utf8");
+  return file;
+}
+
+describe("capability grants (ADR-0043 G3)", () => {
+  it("returns no grants for a missing file (fail-closed, not allow-all)", async () => {
+    const grants = await loadCapabilityGrants(
+      join(tmpdir(), "mosaix-grants-does-not-exist.json"),
+    );
+    expect(grants).toEqual([]);
+  });
+
+  it("rejects malformed JSON loudly instead of silently widening access", async () => {
+    const file = await writeGrants("{ not json");
+    await expect(loadCapabilityGrants(file)).rejects.toThrow(
+      CapabilityGrantConfigError,
+    );
+  });
+
+  it("rejects entries with missing or empty fields", () => {
+    expect(() => parseCapabilityGrants([{ permission: "", tenantId: "t", subject: "*" }])).toThrow(
+      /field "permission"/,
+    );
+    expect(() => parseCapabilityGrants([{ permission: "a:b:c:platform" }])).toThrow(
+      /field "tenantId"/,
+    );
+    expect(() => parseCapabilityGrants("nope")).toThrow(/JSON array/);
+  });
+
+  it("loads an explicit grant and makes the registry authorize it", async () => {
+    const file = await writeGrants(
+      JSON.stringify([
+        {
+          permission: "portfolio:vendable:read:platform",
+          tenantId: TENANT,
+          subject: "role:admin",
+        },
+      ]),
+    );
+    const grants = await loadCapabilityGrants(file);
+    expect(grants).toHaveLength(1);
+
+    const registry = new PermissionRegistry();
+    applyCapabilityGrants(registry, grants);
+
+    expect(
+      registry.check(
+        "portfolio:vendable:read:platform",
+        { organizationId: TENANT },
+        { roles: ["admin"] },
+      ),
+    ).toBe(true);
+    expect(
+      registry.check(
+        "portfolio:vendable:read:platform",
+        { organizationId: TENANT },
+        { roles: ["member"] },
+      ),
+    ).toBe(false);
+    expect(
+      registry.check(
+        "portfolio:vendable:read:platform",
+        { organizationId: "another-tenant" },
+        { roles: ["admin"] },
+      ),
+    ).toBe(false);
+  });
+
+  it("loads the committed admin-only baseline (option 1) and denies everyone else", async () => {
+    const grants = await loadCapabilityGrants(
+      join(process.cwd(), "config", "capability-grants.json"),
+    );
+
+    // Exact baseline approved for the G3 pilot: two read permissions, tenant
+    // `default`, admin role only. No wildcard subject.
+    expect(grants).toEqual([
+      {
+        permission: "portfolio:vendable:read:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "portfolio:vendable:search:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+    ]);
+
+    const registry = new PermissionRegistry();
+    applyCapabilityGrants(registry, grants);
+    const tenant = { organizationId: "default" };
+
+    for (const permission of [
+      "portfolio:vendable:read:platform",
+      "portfolio:vendable:search:platform",
+    ]) {
+      expect(registry.check(permission, tenant, { roles: ["admin"] })).toBe(true);
+      expect(registry.check(permission, tenant, { roles: ["moderator"] })).toBe(false);
+      expect(registry.check(permission, tenant, { roles: ["member"] })).toBe(false);
+      // No principal (anonymous request) never matches the admin grant.
+      expect(registry.check(permission, tenant, {})).toBe(false);
+      // A different tenant is denied.
+      expect(
+        registry.check(permission, { organizationId: "another-tenant" }, { roles: ["admin"] }),
+      ).toBe(false);
+    }
+
+    // The example must never suggest a wildcard subject either.
+    const example = JSON.parse(
+      await readFile(
+        join(process.cwd(), "config", "capability-grants.example.json"),
+        "utf8",
+      ),
+    ) as Array<{ subject: string }>;
+    expect(example.every((entry) => entry.subject !== "*")).toBe(true);
+  });
+});
