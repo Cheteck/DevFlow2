@@ -8,8 +8,6 @@ import type { Payout, PayoutRepositoryPort } from "../domain/payout-repository.p
 import type { WebhookEvent, WebhookEventRepositoryPort } from "../domain/webhook-event-repository.port.js";
 import type { FinancialEntry, FinancialEntryRepositoryPort } from "../domain/financial-entry-repository.port.js";
 
-type Row = Record<string, unknown>;
-
 function parseData<T>(raw: unknown): T {
   return (typeof raw === "string" ? JSON.parse(raw) : raw) as T;
 }
@@ -30,15 +28,10 @@ abstract class JsonRepository<T extends JsonModel> extends Repository<T> {
   }
 
   protected async write(id: string, tenantId: string | null, value: unknown): Promise<void> {
-    const payload = JSON.stringify(value);
-    await this.transaction(async (txRepo) => {
-      const existing = await txRepo.findById(id);
-      if (existing) {
-        await txRepo.update(id, { tenant_id: tenantId, data: payload });
-      } else {
-        await txRepo.create({ id, tenant_id: tenantId, data: payload });
-      }
-    });
+    await this.upsert(
+      { id, tenant_id: tenantId, data: JSON.stringify(value) },
+      { conflictColumns: ["id"] },
+    );
   }
 
   protected async readByTenant(tenantId: string): Promise<unknown[]> {
@@ -47,9 +40,7 @@ abstract class JsonRepository<T extends JsonModel> extends Repository<T> {
   }
 
   protected async countAll(): Promise<number> {
-    const { sql, params } = this.query().select("id").toSQL();
-    const rows = await this.db.query<Row>(sql, params);
-    return rows.length;
+    return this.count();
   }
 }
 
