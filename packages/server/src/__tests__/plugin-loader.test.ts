@@ -37,6 +37,9 @@ vi.mock("@mosaix/plugin-engine", () => ({
   StaticPluginLoader: class {
     registerManifest = doubles.registerManifest;
   },
+  AllowlistTrustPolicy: class {
+    constructor(_entries: unknown, _options?: unknown) {}
+  },
 }));
 
 import { createBuiltinPluginFactories, loadPlugins } from "../plugin-loader.js";
@@ -86,7 +89,6 @@ describe("createBuiltinPluginFactories", () => {
       version: "1.0.0",
       type: "plugin",
       targetAppId: "mosaix-server",
-      trustLevel: 5,
       entrypoint: "./plugins/config/index.ts",
       requiresCapabilities: [],
       extension: { target: "mosaix-server", point: "navigation", hooks: [] },
@@ -96,6 +98,9 @@ describe("createBuiltinPluginFactories", () => {
       requiresCapabilities: ["config"],
       entrypoint: "./plugins/hmr/index.ts",
     });
+    // Lot P0: trust is never self-declared in the manifest.
+    expect(config.trustLevel).toBeUndefined();
+    expect(hmr.trustLevel).toBeUndefined();
   });
 
   it("forwards the configuration into the manifest settings", () => {
@@ -124,7 +129,7 @@ describe("loadPlugins", () => {
     expect(result.lifecycle).toBe(result.engine.lifecycle);
     expect(doubles.loaderOptions).toEqual({
       pluginsDir: `${BASE_PATH}/plugins`,
-      autoActivate: true,
+      autoActivate: false,
     });
     expect(doubles.scanWorkspace).toHaveBeenCalledOnce();
   });
@@ -226,7 +231,7 @@ describe("loadPlugins", () => {
     expect(doubles.registerAndActivate).not.toHaveBeenCalled();
   });
 
-  it("adds newly discovered workspace plugins without duplicating registered ones", async () => {
+  it("does not report merely discovered workspace plugins as loaded (Lot P1 truthfulness)", async () => {
     doubles.scanWorkspace.mockResolvedValue([
       { id: "config", name: "config", version: "1.0.0" } as PluginManifest,
       { id: "workspace-only", name: "workspace-only", version: "2.0.0" } as PluginManifest,
@@ -238,7 +243,7 @@ describe("loadPlugins", () => {
       pluginConfigs: [{ name: "config" }],
     });
 
-    expect(result.loadedPlugins).toEqual(["config", "workspace-only"]);
+    expect(result.loadedPlugins).toEqual(["config"]);
     expect(result.failedPlugins).toEqual([]);
   });
 

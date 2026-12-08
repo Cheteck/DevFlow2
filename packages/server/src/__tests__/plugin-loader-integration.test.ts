@@ -23,7 +23,7 @@ describe("loadPlugins with the real plugin engine", () => {
     expect(result.failedPlugins).toEqual([]);
   });
 
-  it("activates a trusted workspace manifest through the real engine", async () => {
+  it("discovers a workspace manifest without activating it (Lot P0/P1: discovery ≠ execution)", async () => {
     const result = await loadPlugins({ basePath: BASE_PATH, kernel, pluginConfigs: [] });
     result.workspaceLoader.registerVirtualPluginFile(
       `${BASE_PATH}/plugins/custom/plugin.json`,
@@ -42,20 +42,23 @@ describe("loadPlugins with the real plugin engine", () => {
     const discovered = await result.workspaceLoader.scanWorkspace();
     expect(discovered.map((manifest) => manifest.id)).toEqual(["custom"]);
     expect(result.loadedPlugins).toEqual([]); // discovery happened after loadPlugins returned
-    expect(result.registry.has("custom")).toBe(true);
-    expect(result.registry.get("custom")?.state).toBe("ACTIVE");
+    // Server-path workspace scan is discovery-only, and trustLevel 5 in the
+    // manifest is ignored: nothing was executed or registered ACTIVE.
+    expect(result.registry.has("custom")).toBe(false);
+    await expect(
+      result.engine.registerAndActivate(discovered[0], { instanceFactory: () => ({}) }),
+    ).rejects.toThrow(/allowlist|trust policy/);
   });
 
-  it("activates a built-in plugin (audited core, trustLevel 5) through the real engine", async () => {
+  it("activates a built-in plugin (host allowlist, Lot P0) through the real engine", async () => {
     const result = await loadPlugins({
       basePath: BASE_PATH,
       kernel,
       pluginConfigs: [{ name: "config", enabled: true }],
     });
 
-    // Built-in plugins are audited core artifacts: createPluginManifest()
-    // declares trustLevel 5 (OFFICIAL_PLATFORM), so they pass the host-context
-    // gate and load successfully instead of being refused.
+    // Built-in plugins are approved by the host trust policy
+    // (createBuiltinTrustPolicy), not by a self-declared trustLevel.
     expect(result.loadedPlugins).toEqual(["config"]);
     expect(result.failedPlugins).toEqual([]);
     expect(result.registry.has("config")).toBe(true);

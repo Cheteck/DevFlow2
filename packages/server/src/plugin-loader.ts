@@ -5,13 +5,29 @@
  * configuration in config/app.config.ts using the existing @mosaix/plugin-engine.
  */
 
-import { PluginEngine, PluginRegistry, PluginLifecycleManager, WorkspacePluginLoader, StaticPluginLoader } from "@mosaix/plugin-engine";
-import type { PluginManifest, PluginDefinition, PluginState, PluginCapabilityGrant } from "@mosaix/plugin-engine";
+import { PluginEngine, PluginRegistry, PluginLifecycleManager, WorkspacePluginLoader, StaticPluginLoader, AllowlistTrustPolicy } from "@mosaix/plugin-engine";
+import type { PluginManifest, PluginDefinition, PluginState, PluginCapabilityGrant, PluginTrustPolicy } from "@mosaix/plugin-engine";
 import type { WorkspacePluginEntry } from "@mosaix/plugin-engine/adapters";
 import type { Kernel } from "@mosaix/core";
 import type { Logger } from "@mosaix/core";
-import { TrustLevels } from "@mosaix/contracts";
 import type { PluginConfigEntry, DevConfig } from "./config-loader.js";
+
+/** Built-in server plugins (Lot P0): first-party, approved by the host composition root. */
+export const BUILTIN_PLUGIN_IDS = [
+  "config",
+  "hmr",
+  "mcp",
+  "tui",
+  "diagnostics",
+  "auth-local",
+  "theme",
+] as const;
+
+export function createBuiltinTrustPolicy(): PluginTrustPolicy {
+  return new AllowlistTrustPolicy(
+    Object.fromEntries(BUILTIN_PLUGIN_IDS.map((id) => [id, "first-party" as const])),
+  );
+}
 
 export interface PluginLoaderOptions {
   /** Base path for resolving plugin entry points */
@@ -22,6 +38,12 @@ export interface PluginLoaderOptions {
   pluginConfigs: readonly PluginConfigEntry[];
   /** Logger for plugin loading events */
   logger?: Logger;
+  /**
+   * Lot P1: the single PluginEngine of the runtime, injected by the
+   * composition root. When absent, one is created governed by the
+   * built-in first-party allowlist (Lot P0).
+   */
+  engine?: PluginEngine;
 }
 
 /** Result of plugin loading */
@@ -89,10 +111,8 @@ function createPluginManifest(
     version,
     type: "plugin",
     targetAppId: "mosaix-server",
-    // These are audited core plugins shipped with the platform: they run
-    // in-process (no VM/Worker isolation available), so they must declare
-    // the official-platform trust level to pass the Option C sandbox gate.
-    trustLevel: TrustLevels.OFFICIAL_PLATFORM,
+    // Lot P0: no manifest trustLevel — built-ins are approved by the
+    // host trust policy (createBuiltinTrustPolicy), never self-declared.
     extension: {
       target: "mosaix-server",
       point: "navigation",
@@ -121,13 +141,16 @@ export async function loadPlugins(
 
   log.info("[PluginLoader] Starting plugin discovery", { basePath });
 
-  // Create the plugin engine with all its components
-  const engine = new PluginEngine();
+  // Lot P1: ONE engine per runtime — injected by the composition root
+  // when provided, otherwise created here under the built-in allowlist.
+  const engine = options.engine ?? new PluginEngine({ trustPolicy: createBuiltinTrustPolicy() });
 
-  // Create workspace loader for dynamic plugin discovery
+  // Workspace scan is discovery-only on the server path (Lot P1/P2):
+  // activation happens exclusively through pluginConfigs above, under
+  // the host trust policy. autoActivate would bypass that governance.
   const workspaceLoader = new WorkspacePluginLoader(engine, {
     pluginsDir: `${basePath}/plugins`,
-    autoActivate: true,
+    autoActivate: false,
   });
 
   // Create a static loader for built-in plugins
@@ -182,12 +205,14 @@ export async function loadPlugins(
     }
 
     try {
-      const manifest = await createPluginManifestFromConfig(
+      const resolved = await createPluginManifestFromConfig(
         pluginConfig,
         factories,
         kernel,
         log,
       );
+      const manifest = resolved?.manifest;
+      const isBuiltin = resolved?.builtin ?? false;
 
       if (manifest) {
         // Register manifest with static loader
@@ -217,12 +242,21 @@ export async function loadPlugins(
           { tier: "application", capabilityId: "config" },
         ];
 
-        // Register and activate with the engine
-        await engine.registerAndActivate(manifest, {
-          rawSettings: pluginConfig.config ?? {},
-          grants,
-          instanceFactory: createInstanceFactory(pluginConfig.name, kernel, pluginConfig.config ?? {}),
-        });
+        // Register and activate with the engine.
+        // Built-ins: host-supplied stub factory (in-repo code).
+        // External: NO factory — the engine really loads manifest.entrypoint
+        // from disk and the host trust policy decides (fail-closed, Lot P0/P2).
+        await engine.registerAndActivate(manifest, isBuiltin
+          ? {
+              rawSettings: pluginConfig.config ?? {},
+              grants,
+              instanceFactory: createInstanceFactory(pluginConfig.name, kernel, pluginConfig.config ?? {}),
+            }
+          : {
+              rawSettings: pluginConfig.config ?? {},
+              grants,
+              basePath: `${pluginConfig.basePath ?? basePath}/plugins/${pluginConfig.name}`,
+            });
 
         loadedPlugins.push(pluginConfig.name);
         log.info("[PluginLoader] Registered and activated plugin", {
@@ -254,12 +288,15 @@ export async function loadPlugins(
   try {
     const workspacePlugins = await workspaceLoader.scanWorkspace();
     for (const manifest of workspacePlugins) {
-      if (!loadedPlugins.includes(manifest.id)) {
+      // Discovery ≠ loaded (Lot P1 truthfulness): only ACTIVE plugins count.
+      const observed = engine.registry.get?.(manifest.id)?.state;
+      if (!loadedPlugins.includes(manifest.id) && observed === "ACTIVE") {
         loadedPlugins.push(manifest.id);
-        log.info("[PluginLoader] Discovered workspace plugin", {
-          plugin: manifest.id,
-        });
       }
+      log.info("[PluginLoader] Discovered workspace plugin", {
+        plugin: manifest.id,
+        observedState: observed ?? "DISCOVERED",
+      });
     }
   } catch (error) {
     log.warn("[PluginLoader] Workspace scan failed", {
@@ -292,7 +329,7 @@ async function createPluginManifestFromConfig(
   factories: BuiltinPluginFactories,
   kernel: Kernel,
   log: Logger,
-): Promise<PluginManifest | null> {
+): Promise<{ manifest: PluginManifest; builtin: boolean } | null> {
   const name = config.name;
 
   // Check built-in factories first.
@@ -309,7 +346,7 @@ async function createPluginManifestFromConfig(
     const factory = factories[factoryKey as keyof BuiltinPluginFactories];
     if (factory) {
       log.debug("[PluginLoader] Using built-in factory", { plugin: name });
-      return factory(kernel, config.config ?? {});
+      return { manifest: factory(kernel, config.config ?? {}), builtin: true };
     }
   }
 
@@ -324,7 +361,7 @@ async function createPluginManifestFromConfig(
     // Dynamic import - plugin must export a manifest
     const module = await import(manifestPath);
     if (module.default && module.default.id) {
-      return module.default as PluginManifest;
+      return { manifest: module.default as PluginManifest, builtin: false };
     }
 
     log.warn("[PluginLoader] External plugin missing manifest export", {

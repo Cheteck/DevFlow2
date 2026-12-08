@@ -1,18 +1,25 @@
 /**
- * Global PluginEngine bootstrap singleton for the MosaiX Shell.
+ * Shell access to the single runtime PluginEngine (Lot P1).
+ *
+ * The composition root (server boot) publishes its engine via
+ * `setGlobalPluginEngine`; Solara/Imperia read THAT instance —
+ * never a divergent second engine. Prefer explicit injection
+ * (provider/composition options) for new code.
  */
+import {
+  PluginEngine,
+  getOrCreateSharedPluginEngine,
+  setSharedPluginEngine,
+} from "@mosaix/plugin-engine";
 
-import { PluginEngine } from "@mosaix/plugin-engine";
-
-let globalEngineInstance: PluginEngine | null = null;
+export function setGlobalPluginEngine(engine: PluginEngine): void {
+  setSharedPluginEngine(engine);
+}
 
 export function getGlobalPluginEngine(): PluginEngine {
-  if (!globalEngineInstance) {
-    globalEngineInstance = new PluginEngine();
-  }
-  return globalEngineInstance;
+  return getOrCreateSharedPluginEngine();
 }
 
 export function resetGlobalPluginEngine(): void {
-  globalEngineInstance = null;
+  setSharedPluginEngine(undefined);
 }

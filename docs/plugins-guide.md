@@ -42,12 +42,16 @@ Chaque paquet de plugin sous `plugins/<nom-du-plugin>/` doit obligatoirement inc
 
 Un plugin traverse les états suivants au sein du `PluginEngine` (`@mosaix/plugin-engine`) :
 
-1. **`DISCOVERED`** : Fichier `mosaix.json` découvert par `WorkspacePluginLoader`.
-2. **`VALIDATED`** : Manifeste validé par `PluginManifestSchema` (`@mosaix/schemas`).
-3. **`INITIALIZED`** : Contexte bac à sable créé (`PluginSandboxEnvironment`), capabilities résolues et paramètres initialisés.
-4. **`ACTIVE`** : Instance activée et hooks enregistrés dans `HookExecutionEngine`.
-5. **`DISABLED`** : Plugin désactivé depuis la console Imperia ou la CLI (les hooks ne sont plus exécutés).
-6. **`UNLOADED`** : Plugin déchargé et nettoyé sans résidu en mémoire.
+1. **`DISCOVERED`** : Fichier `mosaix.json` découvert par `WorkspacePluginLoader` (découverte ≠ activation).
+2. **`VALIDATED`** : Manifeste validé par le validateur canonique (`validatePluginManifest`).
+3. **`VERIFIED`** : Approuvé par la politique de confiance **hôte** (`PluginTrustPolicy`, fail-closed ; `manifest.trustLevel` est ignoré). Seuls les plugins first-party explicitement approuvés s'exécutent in-process.
+4. **`INITIALIZED`** : Settings validés, capabilities résolues (tiers + scope + versions), contexte gouverné créé.
+5. **`LOADED`** : Instance réellement chargée depuis l'entrypoint (ou factory hôte) et opérationnelle.
+6. **`ACTIVE`** : `initialize()`/`start()` exécutés ; les hooks du plugin sont éligibles à `runHook`.
+7. **`DISABLING`** : Transition de teardown — les hooks/events sont désinscrits immédiatement, `stop()` est appelé.
+8. **`DISABLED`** : Plugin arrêté (aucune nouvelle exécution de hook). Réactivation via `lifecycle.activate()` (recharge complète).
+9. **`UNLOADED`** : Plugin déchargé (`dispose()`, hooks/events retirés, entrée supprimée du registre).
+10. **`ERROR`** : Échec d'activation/désactivation — l'entrée reste visible au registre avec le message d'erreur.
 
 ---
 
@@ -60,22 +64,33 @@ Les BACs MosaiX déclenchent des hooks lors des phases critiques du cycle de tra
 - `booking.slot.filterAvailability` : Filtrage dynamique des créneaux de réservation.
 - `citadelle.auth.beforeLogin` : Contrôles de sécurité et règles d'accès personnalisées.
 
-Exemple d'implémentation de hook :
+Exemple d'activation complète côté hôte (composition root) :
 
 ```typescript
-import { PluginEngine } from "@mosaix/plugin-engine";
+import { PluginEngine, AllowlistTrustPolicy } from "@mosaix/plugin-engine";
 
-const engine = new PluginEngine();
+// Le moteur est créé UNE fois (composition root) avec la politique de
+// confiance hôte : seuls les ids listés, en first-party, peuvent s'exécuter.
+const engine = new PluginEngine({
+  trustPolicy: new AllowlistTrustPolicy({ "commerce-discount-plugin": "first-party" }),
+});
 
-// Enregistrement d'un hook
-engine.registerHook("commerce.checkout.calculateDiscount", (args: { total: number }) => {
-  return args.total * 0.9; // Remise de 10%
-}, { priority: 10, pluginId: "commerce-discount-plugin" });
+// Activation réelle : validation → vérification → chargement de l'entrypoint
+// → initialize/start. Le plugin enregistre son hook via ctx.hooks.register(),
+// uniquement sur les points déclarés dans son manifeste.
+await engine.registerAndActivate(manifest, { basePath: "./plugins/commerce-discount-plugin" });
 
-// Exécution du hook par l'application hôte
+// Exécution du hook par l'application hôte (uniquement si le plugin est ACTIVE)
 const result = await engine.runHook("commerce.checkout.calculateDiscount", { total: 100 });
-console.log(result.results); // [90]
+console.log(result.results);
+
+// Désactivation réelle : les hooks sont désinscrits, stop() est appelé.
+await engine.lifecycle.disable("commerce-discount-plugin");
 ```
+
+Contrat du module plugin (`entrypoint`) : exporter `createPlugin(ctx)`,
+`activatePlugin(ctx)`, un factory par défaut, une classe instanciée avec
+`ctx`, ou un objet `{ activate?, initialize?, start?, stop?, dispose? }`.
 
 ---
 

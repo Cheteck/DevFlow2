@@ -13,6 +13,7 @@ import { discoverAndLoadBacs, activateBacs, initializeBacs, shutdownBacs } from 
 import { loadShellModule } from "./shell-loader.js";
 import { loadJsonFileFromBase } from "./utils.js";
 import { loadPlugins } from "./plugin-loader.js";
+import { setSharedPluginEngine, type PluginEngine } from "@mosaix/plugin-engine";
 import { createPluginKernelAdapter } from "./plugin-kernel-adapter.js";
 import { handleKernelRequest } from "./kernel-request.js";
 import type { PluginConfigEntry, DevConfig } from "./config-loader.js";
@@ -103,8 +104,21 @@ export interface StartMosaixOptions {
   readonly configPath?: string;           // base path (default: process.cwd())
   readonly shellModule?: ShellModule;     // override pour tests
   readonly logger?: LoggingPort;
+  /**
+   * Conteneur parent pour l'initialisation des BACs. Permet aux BACs de
+   * résoudre les services déjà enregistrés par l'application (ex.
+   * `databasePort`) sans partager le conteneur racine.
+   */
+  readonly container?: Container;
   /** Résolveur injecté par l'hôte ; le moteur n'est jamais importé ici (DIP). */
   readonly experienceResolver?: ExperienceResolverLike;
+  /**
+   * Lot P1: the single PluginEngine of the runtime. Injected by the
+   * composition root; published as the shared instance for Shell/BACs
+   * that cannot yet receive it via DI. Absent = created by the loader
+   * under the built-in first-party allowlist.
+   */
+  readonly pluginEngine?: PluginEngine;
 }
 
 export interface ServerLogger {
@@ -209,7 +223,10 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
     kernel: pluginKernelAdapter,
     pluginConfigs,
     logger,
+    ...(options.pluginEngine ? { engine: options.pluginEngine } : {}),
   });
+  // Lot P1: exactly one engine per runtime — publish it for Shell/BACs.
+  setSharedPluginEngine(engine);
 
   if (failedPlugins.length > 0) {
     logger.warn("[Mosaix] Some plugins failed to load", { failed: failedPlugins });
