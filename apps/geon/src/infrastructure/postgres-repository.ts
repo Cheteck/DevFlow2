@@ -199,11 +199,11 @@ export class PostgresGeonRepository
     this.db = config.databasePort;
     this.schema = config.schema ?? "geon";
 
-    this.places = new Repository<PlaceModel>(this.db, PlaceModel, "geon_places", "id", this.db.capabilities.dialect);
-    this.addresses = new Repository<AddressModel>(this.db, AddressModel, "geon_addresses", "id", this.db.capabilities.dialect);
-    this.locations = new Repository<LocationModel>(this.db, LocationModel, "geon_locations", "id", this.db.capabilities.dialect);
-    this.areas = new Repository<AreaModel>(this.db, AreaModel, "geon_areas", "id", this.db.capabilities.dialect);
-    this.extRefs = new Repository<ExternalReferenceModel>(this.db, ExternalReferenceModel, "geon_external_references", "id", this.db.capabilities.dialect);
+    this.places = new Repository<PlaceModel>(this.db, PlaceModel, "geon_places", "id");
+    this.addresses = new Repository<AddressModel>(this.db, AddressModel, "geon_addresses", "id");
+    this.locations = new Repository<LocationModel>(this.db, LocationModel, "geon_locations", "id");
+    this.areas = new Repository<AreaModel>(this.db, AreaModel, "geon_areas", "id");
+    this.extRefs = new Repository<ExternalReferenceModel>(this.db, ExternalReferenceModel, "geon_external_references", "id");
   }
 
   private async tx<R>(fn: (tx: DatabaseConnection) => Promise<R>): Promise<R> {

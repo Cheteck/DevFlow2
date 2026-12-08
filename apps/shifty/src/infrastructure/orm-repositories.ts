@@ -21,7 +21,7 @@ abstract class JsonModel extends Model {
 
 abstract class JsonRepository<T extends JsonModel> extends Repository<T> {
   constructor(db: DatabasePort, modelCtor: new () => T, tableName: string) {
-    super(db, modelCtor, tableName, "id", db.capabilities.dialect);
+    super(db, modelCtor, tableName, "id");
   }
 
   protected async readById(id: string): Promise<unknown | undefined> {
