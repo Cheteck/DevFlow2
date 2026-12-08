@@ -48,6 +48,8 @@ import {
   locationModelToDomain,
   areaModelToDomain,
   externalReferenceModelToDomain,
+} from "./geon-orm-models.js";
+import {
   isPointInAreaGeometry,
   calculateBoundingBox,
   boundingBoxesOverlap,
