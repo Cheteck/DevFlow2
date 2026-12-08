@@ -1,5 +1,5 @@
 import { Model, Repository } from "@mosaix/orm";
-import type { DatabasePort, Dialect } from "@mosaix/ports-database";
+import type { DatabasePort } from "@mosaix/ports-database";
 import type { PaymentIntent, PaymentIntentRepositoryPort } from "../domain/payment-intent-repository.port.js";
 import type { Refund, RefundRepositoryPort } from "../domain/refund-repository.port.js";
 import type { Wallet, WalletRepositoryPort } from "../domain/wallet-repository.port.js";
@@ -10,58 +10,50 @@ import type { FinancialEntry, FinancialEntryRepositoryPort } from "../domain/fin
 
 type Row = Record<string, unknown>;
 
-function toDomain<T>(row: Row | undefined): T | undefined {
-  if (!row) return undefined;
-  return JSON.parse(String(row["data"])) as T;
+function parseData<T>(raw: unknown): T {
+  return (typeof raw === "string" ? JSON.parse(raw) : raw) as T;
 }
 
-function toDomainList<T>(rows: Row[] | undefined): T[] {
-  return (rows ?? []).map((row) => JSON.parse(String(row["data"])) as T);
+abstract class JsonModel extends Model {
+  declare tenant_id: string | null;
+  declare data: unknown;
 }
 
-function formatQuery(sql: string, dialect: Dialect): string {
-  if (dialect === "postgres") {
-    let idx = 1;
-    return sql.replace(/\?/g, () => `$${idx++}`);
-  }
-  return sql;
-}
-
-abstract class JsonRepository<T extends Model> extends Repository<T> {
-  protected readonly jsonTable: string;
-
+abstract class JsonRepository<T extends JsonModel> extends Repository<T> {
   constructor(db: DatabasePort, modelCtor: new () => T, tableName: string) {
     super(db, modelCtor, tableName, "id", db.capabilities.dialect);
-    this.jsonTable = tableName;
   }
 
   protected async readById(id: string): Promise<unknown | undefined> {
-    const sql = formatQuery(`SELECT data FROM ${this.jsonTable} WHERE id = ? LIMIT 1`, this.dialect);
-    return toDomain<unknown>(await this.db.query<Row>(sql, [id]).then((r) => r[0]));
+    const row = await this.findById(id);
+    return row ? parseData<unknown>(row.data) : undefined;
   }
 
   protected async write(id: string, tenantId: string | null, value: unknown): Promise<void> {
-    const sql = formatQuery(
-      `INSERT INTO ${this.jsonTable} (id, tenant_id, data) VALUES (?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET data = excluded.data`,
-      this.dialect,
-    );
-    await this.db.execute(sql, [id, tenantId, JSON.stringify(value)]);
+    const payload = JSON.stringify(value);
+    await this.transaction(async (txRepo) => {
+      const existing = await txRepo.findById(id);
+      if (existing) {
+        await txRepo.update(id, { tenant_id: tenantId, data: payload });
+      } else {
+        await txRepo.create({ id, tenant_id: tenantId, data: payload });
+      }
+    });
   }
 
   protected async readByTenant(tenantId: string): Promise<unknown[]> {
-    const sql = formatQuery(`SELECT data FROM ${this.jsonTable} WHERE tenant_id = ?`, this.dialect);
-    const rows = await this.db.query<Row>(sql, [tenantId]);
-    return toDomainList<unknown>(rows);
+    const rows = await this.findWhere({ tenant_id: tenantId });
+    return rows.map((row) => parseData<unknown>(row.data));
   }
 
   protected async countAll(): Promise<number> {
-    const rows = await this.db.query<Row>(`SELECT COUNT(*) AS total FROM ${this.jsonTable}`);
-    return Number(rows[0]?.["total"] ?? 0);
+    const { sql, params } = this.query().select("id").toSQL();
+    const rows = await this.db.query<Row>(sql, params);
+    return rows.length;
   }
 }
 
-class PaymentIntentModel extends Model {
+class PaymentIntentModel extends JsonModel {
   static tableName = "shifty.payment_intents";
 }
 
@@ -83,7 +75,7 @@ export class OrmPaymentIntentRepository extends JsonRepository<PaymentIntentMode
   }
 }
 
-class RefundModel extends Model {
+class RefundModel extends JsonModel {
   static tableName = "shifty.refunds";
 }
 
@@ -105,7 +97,7 @@ export class OrmRefundRepository extends JsonRepository<RefundModel> implements 
   }
 }
 
-class WalletModel extends Model {
+class WalletModel extends JsonModel {
   static tableName = "shifty.wallets";
 }
 
@@ -131,7 +123,7 @@ export class OrmWalletRepository extends JsonRepository<WalletModel> implements 
   }
 }
 
-class EscrowHoldModel extends Model {
+class EscrowHoldModel extends JsonModel {
   static tableName = "shifty.escrow_holds";
 }
 
@@ -149,7 +141,7 @@ export class OrmEscrowHoldRepository extends JsonRepository<EscrowHoldModel> imp
   }
 }
 
-class PayoutModel extends Model {
+class PayoutModel extends JsonModel {
   static tableName = "shifty.payouts";
 }
 
@@ -167,7 +159,7 @@ export class OrmPayoutRepository extends JsonRepository<PayoutModel> implements 
   }
 }
 
-class WebhookEventModel extends Model {
+class WebhookEventModel extends JsonModel {
   static tableName = "shifty.webhook_events";
 }
 
@@ -185,7 +177,7 @@ export class OrmWebhookEventRepository extends JsonRepository<WebhookEventModel>
   }
 }
 
-class FinancialEntryModel extends Model {
+class FinancialEntryModel extends JsonModel {
   static tableName = "shifty.financial_entries";
 }
 
