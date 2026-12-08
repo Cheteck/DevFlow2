@@ -9,7 +9,7 @@
  * sans quoi PostgreSQL les replierait en minuscules.
  */
 
-import { Model, Repository } from "@mosaix/orm";
+import { Repository, type QueryBuilder } from "@mosaix/orm";
 import type { DatabasePort, DatabaseConnection } from "@mosaix/ports-database";
 import type {
   UUID,
@@ -212,15 +212,31 @@ export class PostgresGeonRepository
     return this.db.transaction(fn);
   }
 
-  /** INSERT générique à partir d'un objet colonne → valeur. */
-  private async insertRow(table: string, row: Record<string, unknown>): Promise<void> {
-    const columns = Object.keys(row);
-    if (columns.length === 0) {
-      throw new Error(`insertRow: aucune colonne à insérer dans "${table}"`);
+  /**
+   * INSERT générique à partir d'un objet colonne → valeur, routé vers le
+   * Repository composé de la table (génération SQL par le QueryBuilder ORM,
+   * dialecte dérivé du port — remplace l'ancien INSERT manuel en $n).
+   */
+  private repoForInsert(table: string): { query(): QueryBuilder<Record<string, unknown>> } {
+    switch (table) {
+      case "geon_places":
+        return this.places;
+      case "geon_addresses":
+        return this.addresses;
+      case "geon_locations":
+        return this.locations;
+      case "geon_areas":
+        return this.areas;
+      case "geon_external_references":
+        return this.extRefs;
+      default:
+        throw new Error(`insertRow: table inconnue "${table}"`);
     }
-    const placeholders = columns.map((_, index) => `$${index + 1}`);
-    const sql = `INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(", ")}) VALUES (${placeholders.join(", ")})`;
-    await this.db.query(sql, columns.map((c) => row[c]));
+  }
+
+  private async insertRow(table: string, row: Record<string, unknown>): Promise<void> {
+    const { sql, params } = this.repoForInsert(table).query().insert(row).toSQL();
+    await this.db.query(sql, params);
   }
 
   // ============================================================
