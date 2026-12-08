@@ -7,6 +7,7 @@ const elementTypes = [
   // Layer 0 & 1: Framework Foundation
   { type: "framework-foundation", pattern: "packages/types/**" },
   { type: "framework-foundation", pattern: "packages/contracts/**" },
+  { type: "framework-foundation", pattern: "packages/infrastructure-contracts/**" },
   { type: "framework-foundation", pattern: "packages/schemas/**" },
 
   // Layer 2: Framework Ports
@@ -18,6 +19,7 @@ const elementTypes = [
   // Layer 4: Framework Primitives & Core Runtime
   { type: "framework-primitive", pattern: "packages/core/**" },
   { type: "framework-primitive", pattern: "packages/container/**" },
+  { type: "framework-primitive", pattern: "packages/infrastructure-runtime/**" },
   { type: "framework-primitive", pattern: "packages/config/**" },
   { type: "framework-primitive", pattern: "packages/orm/**" },
   { type: "framework-primitive", pattern: "packages/commands/**" },
@@ -73,6 +75,8 @@ const ignores = [
   "**/*.mjs",
   "**/*.d.ts",
   "remotion/.agents/**",
+  // Prototypes are outside the pnpm workspace and the product build.
+  "prototypes/**",
 ];
 
 export default [
