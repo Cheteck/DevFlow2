@@ -29,6 +29,8 @@
       "@mosaix/adapter-crypto-node": ["./packages/adapters/crypto-node/src/index.ts"],
       "@mosaix/adapter-clock-system": ["./packages/adapters/clock-system/src/index.ts"],
       "@mosaix/adapter-id-uuid": ["./packages/adapters/id-uuid/src/index.ts"],
+      "@mosaix/types": ["./packages/types/src/index.ts"],
+      "@mosaix/types/*": ["./packages/types/src/*"],
       "@mosaix/http": ["./packages/http/src/index.ts"],
       "@mosaix/http/*": ["./packages/http/src/*"],
       "@mosaix/http-security": ["./packages/http-security/src/index.ts"],
