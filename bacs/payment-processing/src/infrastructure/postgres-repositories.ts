@@ -1,11 +1,11 @@
 /**
  * Database-Backed Repository Implementations with Tenant Isolation
- * Uses DatabasePort and QueryBuilder with explicit tenant scoping
- * For PostgreSQL with RLS: tenant_id column + SET LOCAL app.current_tenant_id
+ * Uses @mosaix/orm QueryBuilder with explicit tenant scoping
+ * For PostgreSQL with RLS: tenant_id column + set_config('app.current_tenant_id', ..., true) inside a transaction
  */
 
-import type { DatabasePort } from '@mosaix/ports-database';
-import { createQueryBuilder } from '@mosaix/ports-database';
+import { QueryBuilder, type SQLDialect } from '@mosaix/orm';
+import type { DatabaseConnection, DatabasePort } from '@mosaix/ports-database';
 import type { Payment, Refund, TransactionLogEntry, CreatePaymentInput, CreateRefundInput } from '../domain/models.js';
 import type { PaymentRepository, RefundRepository, TransactionLogRepository } from '../domain/repositories.js';
 
@@ -82,60 +82,92 @@ function mapTransactionRow(row: Record<string, unknown>): TransactionLogEntry {
 }
 
 export class PostgresPaymentRepository implements PaymentRepository {
+  private readonly dialect: SQLDialect;
+
   constructor(
     private readonly db: DatabasePort,
     private readonly useRls: boolean = true
-  ) {}
+  ) {
+    this.dialect = db.capabilities.dialect;
+  }
 
-  private setTenantContext(tenantId: string): Promise<void> {
-    if (this.useRls) {
-      // Use SET LOCAL for request-scoped tenant binding (RLS)
-      const sanitized = tenantId.replace(/'/g, "''");
-      return this.db.execute(`SET LOCAL app.current_tenant_id = '${sanitized}';`);
+  private async withTenant<T>(
+    tenantId: string,
+    fn: (conn: DatabaseConnection) => Promise<T>
+  ): Promise<T> {
+    if (!this.useRls) {
+      return fn(this.db);
     }
-    return Promise.resolve();
+    if (this.dialect !== 'postgres') {
+      throw new Error(
+        `RLS tenant context requires the "postgres" dialect (set_config), got "${this.dialect}". ` +
+        'Set useRls=false for other dialects.'
+      );
+    }
+    return this.db.transaction(async (tx) => {
+      await tx.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
+      return fn(tx);
+    });
   }
 
   async findById(id: string, tenantId: string): Promise<Payment | null> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByIdOn(conn, id, tenantId));
+  }
+
+  private async findByIdOn(
+    conn: DatabaseConnection,
+    id: string,
+    tenantId: string
+  ): Promise<Payment | null> {
+    const qb = QueryBuilder.table(TABLES.payments, this.dialect)
       .select(...PAYMENT_COLUMNS)
-      .from(TABLES.payments)
       .where('id', '=', id);
-    
+
     // Explicit tenant filter as defense-in-depth (even with RLS)
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
-    const rows = await qb.execute(this.db);
+
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.length > 0 ? mapPaymentRow(rows[0]) : null;
   }
 
   async findByOrderId(orderId: string, tenantId: string): Promise<Payment[]> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByOrderIdOn(conn, orderId, tenantId));
+  }
+
+  private async findByOrderIdOn(
+    conn: DatabaseConnection,
+    orderId: string,
+    tenantId: string
+  ): Promise<Payment[]> {
+    const qb = QueryBuilder.table(TABLES.payments, this.dialect)
       .select(...PAYMENT_COLUMNS)
-      .from(TABLES.payments)
       .where('order_id', '=', orderId);
-    
+
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
+
     qb.orderBy('created_at', 'DESC');
-    const rows = await qb.execute(this.db);
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.map(mapPaymentRow);
   }
 
   async create(input: CreatePaymentInput, tenantId: string): Promise<Payment> {
-    await this.setTenantContext(tenantId);
-    
+    return this.withTenant(tenantId, (conn) => this.createOn(conn, input, tenantId));
+  }
+
+  private async createOn(
+    conn: DatabaseConnection,
+    input: CreatePaymentInput,
+    tenantId: string
+  ): Promise<Payment> {
     const id = `pay-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
-    
+
     const record = {
       id,
       tenant_id: tenantId,
@@ -150,113 +182,155 @@ export class PostgresPaymentRepository implements PaymentRepository {
       updated_at: now,
     };
 
-    const qb = createQueryBuilder()
-      .insert()
-      .into(TABLES.payments)
-      .values(record);
-    
-    await qb.execute(this.db);
-    
+    const { sql, params } = QueryBuilder.table(TABLES.payments, this.dialect)
+      .insert(record)
+      .toSQL();
+
+    await conn.execute(sql, params);
+
     return mapPaymentRow(record);
   }
 
   async update(id: string, tenantId: string, data: Partial<Payment>): Promise<Payment | null> {
-    await this.setTenantContext(tenantId);
-    
+    return this.withTenant(tenantId, (conn) => this.updateOn(conn, id, tenantId, data));
+  }
+
+  private async updateOn(
+    conn: DatabaseConnection,
+    id: string,
+    tenantId: string,
+    data: Partial<Payment>
+  ): Promise<Payment | null> {
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-    
+
     if (data.amount !== undefined) updates.amount = data.amount;
     if (data.currency !== undefined) updates.currency = data.currency;
     if (data.status !== undefined) updates.status = data.status;
     if (data.paymentMethod !== undefined) updates.payment_method = data.paymentMethod;
     if (data.metadata !== undefined) updates.metadata = data.metadata;
-    
-    const qb = createQueryBuilder()
-      .update()
-      .table(TABLES.payments)
-      .set(updates)
+
+    const { sql, params } = QueryBuilder.table(TABLES.payments, this.dialect)
+      .update(updates)
       .where('id', '=', id)
-      .where('tenant_id', '=', tenantId);
-    
-    const affected = await qb.execute(this.db);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const _ = affected;
+      .where('tenant_id', '=', tenantId)
+      .toSQL();
+
+    const affected = await conn.execute(sql, params);
     if (affected === 0) return null;
-    
-    return this.findById(id, tenantId);
+
+    return this.findByIdOn(conn, id, tenantId);
   }
 }
 
 export class PostgresRefundRepository implements RefundRepository {
+  private readonly dialect: SQLDialect;
+
   constructor(
     private readonly db: DatabasePort,
     private readonly useRls: boolean = true
-  ) {}
+  ) {
+    this.dialect = db.capabilities.dialect;
+  }
 
-  private setTenantContext(tenantId: string): Promise<void> {
-    if (this.useRls) {
-      const sanitized = tenantId.replace(/'/g, "''");
-      return this.db.execute(`SET LOCAL app.current_tenant_id = '${sanitized}';`);
+  private async withTenant<T>(
+    tenantId: string,
+    fn: (conn: DatabaseConnection) => Promise<T>
+  ): Promise<T> {
+    if (!this.useRls) {
+      return fn(this.db);
     }
-    return Promise.resolve();
+    if (this.dialect !== 'postgres') {
+      throw new Error(
+        `RLS tenant context requires the "postgres" dialect (set_config), got "${this.dialect}". ` +
+        'Set useRls=false for other dialects.'
+      );
+    }
+    return this.db.transaction(async (tx) => {
+      await tx.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
+      return fn(tx);
+    });
   }
 
   async findById(id: string, tenantId: string): Promise<Refund | null> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByIdOn(conn, id, tenantId));
+  }
+
+  private async findByIdOn(
+    conn: DatabaseConnection,
+    id: string,
+    tenantId: string
+  ): Promise<Refund | null> {
+    const qb = QueryBuilder.table(TABLES.refunds, this.dialect)
       .select(...REFUND_COLUMNS)
-      .from(TABLES.refunds)
       .where('id', '=', id);
-    
+
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
-    const rows = await qb.execute(this.db);
+
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.length > 0 ? mapRefundRow(rows[0]) : null;
   }
 
   async findByOrderId(orderId: string, tenantId: string): Promise<Refund[]> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByOrderIdOn(conn, orderId, tenantId));
+  }
+
+  private async findByOrderIdOn(
+    conn: DatabaseConnection,
+    orderId: string,
+    tenantId: string
+  ): Promise<Refund[]> {
+    const qb = QueryBuilder.table(TABLES.refunds, this.dialect)
       .select(...REFUND_COLUMNS)
-      .from(TABLES.refunds)
       .where('order_id', '=', orderId);
-    
+
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
+
     qb.orderBy('created_at', 'DESC');
-    const rows = await qb.execute(this.db);
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.map(mapRefundRow);
   }
 
   async findByPaymentId(paymentId: string, tenantId: string): Promise<Refund[]> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByPaymentIdOn(conn, paymentId, tenantId));
+  }
+
+  private async findByPaymentIdOn(
+    conn: DatabaseConnection,
+    paymentId: string,
+    tenantId: string
+  ): Promise<Refund[]> {
+    const qb = QueryBuilder.table(TABLES.refunds, this.dialect)
       .select(...REFUND_COLUMNS)
-      .from(TABLES.refunds)
       .where('payment_id', '=', paymentId);
-    
+
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
+
     qb.orderBy('created_at', 'DESC');
-    const rows = await qb.execute(this.db);
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.map(mapRefundRow);
   }
 
   async create(input: CreateRefundInput, tenantId: string): Promise<Refund> {
-    await this.setTenantContext(tenantId);
-    
+    return this.withTenant(tenantId, (conn) => this.createOn(conn, input, tenantId));
+  }
+
+  private async createOn(
+    conn: DatabaseConnection,
+    input: CreateRefundInput,
+    tenantId: string
+  ): Promise<Refund> {
     const id = `ref-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
-    
+
     const record = {
       id,
       tenant_id: tenantId,
@@ -273,21 +347,27 @@ export class PostgresRefundRepository implements RefundRepository {
       processed_at: null,
     };
 
-    const qb = createQueryBuilder()
-      .insert()
-      .into(TABLES.refunds)
-      .values(record);
-    
-    await qb.execute(this.db);
-    
+    const { sql, params } = QueryBuilder.table(TABLES.refunds, this.dialect)
+      .insert(record)
+      .toSQL();
+
+    await conn.execute(sql, params);
+
     return mapRefundRow(record);
   }
 
   async update(id: string, tenantId: string, data: Partial<Refund>): Promise<Refund | null> {
-    await this.setTenantContext(tenantId);
-    
+    return this.withTenant(tenantId, (conn) => this.updateOn(conn, id, tenantId, data));
+  }
+
+  private async updateOn(
+    conn: DatabaseConnection,
+    id: string,
+    tenantId: string,
+    data: Partial<Refund>
+  ): Promise<Refund | null> {
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
-    
+
     if (data.amount !== undefined) updates.amount = data.amount;
     if (data.currency !== undefined) updates.currency = data.currency;
     if (data.status !== undefined) updates.status = data.status;
@@ -295,94 +375,129 @@ export class PostgresRefundRepository implements RefundRepository {
     if (data.reason !== undefined) updates.reason = data.reason;
     if (data.metadata !== undefined) updates.metadata = data.metadata;
     if (data.processedAt !== undefined) updates.processed_at = data.processedAt;
-    
-    const qb = createQueryBuilder()
-      .update()
-      .table(TABLES.refunds)
-      .set(updates)
+
+    const { sql, params } = QueryBuilder.table(TABLES.refunds, this.dialect)
+      .update(updates)
       .where('id', '=', id)
-      .where('tenant_id', '=', tenantId);
-    
-    const affected = await qb.execute(this.db);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const _ = affected;
+      .where('tenant_id', '=', tenantId)
+      .toSQL();
+
+    const affected = await conn.execute(sql, params);
     if (affected === 0) return null;
-    
-    return this.findById(id, tenantId);
+
+    return this.findByIdOn(conn, id, tenantId);
   }
 }
 
 export class PostgresTransactionLogRepository implements TransactionLogRepository {
+  private readonly dialect: SQLDialect;
+
   constructor(
     private readonly db: DatabasePort,
     private readonly useRls: boolean = true
-  ) {}
+  ) {
+    this.dialect = db.capabilities.dialect;
+  }
 
-  private setTenantContext(tenantId: string): Promise<void> {
-    if (this.useRls) {
-      const sanitized = tenantId.replace(/'/g, "''");
-      return this.db.execute(`SET LOCAL app.current_tenant_id = '${sanitized}';`);
+  private async withTenant<T>(
+    tenantId: string,
+    fn: (conn: DatabaseConnection) => Promise<T>
+  ): Promise<T> {
+    if (!this.useRls) {
+      return fn(this.db);
     }
-    return Promise.resolve();
+    if (this.dialect !== 'postgres') {
+      throw new Error(
+        `RLS tenant context requires the "postgres" dialect (set_config), got "${this.dialect}". ` +
+        'Set useRls=false for other dialects.'
+      );
+    }
+    return this.db.transaction(async (tx) => {
+      await tx.query(`SELECT set_config('app.current_tenant_id', $1, true)`, [tenantId]);
+      return fn(tx);
+    });
   }
 
   async findByOrderId(orderId: string, tenantId: string): Promise<TransactionLogEntry[]> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByOrderIdOn(conn, orderId, tenantId));
+  }
+
+  private async findByOrderIdOn(
+    conn: DatabaseConnection,
+    orderId: string,
+    tenantId: string
+  ): Promise<TransactionLogEntry[]> {
+    const qb = QueryBuilder.table(TABLES.transactions, this.dialect)
       .select(...TRANSACTION_COLUMNS)
-      .from(TABLES.transactions)
       .where('order_id', '=', orderId);
-    
+
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
+
     qb.orderBy('created_at', 'DESC');
-    const rows = await qb.execute(this.db);
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.map(mapTransactionRow);
   }
 
   async findByPaymentId(paymentId: string, tenantId: string): Promise<TransactionLogEntry[]> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByPaymentIdOn(conn, paymentId, tenantId));
+  }
+
+  private async findByPaymentIdOn(
+    conn: DatabaseConnection,
+    paymentId: string,
+    tenantId: string
+  ): Promise<TransactionLogEntry[]> {
+    const qb = QueryBuilder.table(TABLES.transactions, this.dialect)
       .select(...TRANSACTION_COLUMNS)
-      .from(TABLES.transactions)
       .where('payment_id', '=', paymentId);
-    
+
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
+
     qb.orderBy('created_at', 'DESC');
-    const rows = await qb.execute(this.db);
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.map(mapTransactionRow);
   }
 
   async findByRefundId(refundId: string, tenantId: string): Promise<TransactionLogEntry[]> {
-    await this.setTenantContext(tenantId);
-    
-    const qb = createQueryBuilder()
+    return this.withTenant(tenantId, (conn) => this.findByRefundIdOn(conn, refundId, tenantId));
+  }
+
+  private async findByRefundIdOn(
+    conn: DatabaseConnection,
+    refundId: string,
+    tenantId: string
+  ): Promise<TransactionLogEntry[]> {
+    const qb = QueryBuilder.table(TABLES.transactions, this.dialect)
       .select(...TRANSACTION_COLUMNS)
-      .from(TABLES.transactions)
       .where('refund_id', '=', refundId);
-    
+
     if (!this.useRls) {
-      qb.andWhere('tenant_id', '=', tenantId);
+      qb.where('tenant_id', '=', tenantId);
     }
-    
+
     qb.orderBy('created_at', 'DESC');
-    const rows = await qb.execute(this.db);
+    const { sql, params } = qb.toSQL();
+    const rows = await conn.query(sql, params);
     return rows.map(mapTransactionRow);
   }
 
   async create(entry: Omit<TransactionLogEntry, 'id' | 'createdAt'>): Promise<TransactionLogEntry> {
-    await this.setTenantContext(entry.tenantId);
-    
+    return this.withTenant(entry.tenantId, (conn) => this.createOn(conn, entry));
+  }
+
+  private async createOn(
+    conn: DatabaseConnection,
+    entry: Omit<TransactionLogEntry, 'id' | 'createdAt'>
+  ): Promise<TransactionLogEntry> {
     const id = `txn-${crypto.randomUUID()}`;
     const createdAt = new Date().toISOString();
-    
+
     const record = {
       id,
       type: entry.type,
@@ -398,13 +513,12 @@ export class PostgresTransactionLogRepository implements TransactionLogRepositor
       created_at: createdAt,
     };
 
-    const qb = createQueryBuilder()
-      .insert()
-      .into(TABLES.transactions)
-      .values(record);
-    
-    await qb.execute(this.db);
-    
+    const { sql, params } = QueryBuilder.table(TABLES.transactions, this.dialect)
+      .insert(record)
+      .toSQL();
+
+    await conn.execute(sql, params);
+
     return {
       id: record.id,
       type: record.type,

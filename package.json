@@ -115,6 +115,7 @@
     "@mosaix/plugin-engine": "workspace:*",
     "@mosaix/ports-credential-store": "workspace:*",
     "@mosaix/ports-database": "workspace:*",
+    "@mosaix/orm": "workspace:*",
     "@mosaix/ports-feature-flags": "workspace:*",
     "@mosaix/ports-id": "workspace:*",
     "@mosaix/ports-identity-store": "workspace:*",
