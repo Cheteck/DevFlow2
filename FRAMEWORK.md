@@ -39,8 +39,8 @@ MosaiX organizes execution across 5 decoupled planes:
 
 ### 5. UI Runtime & Experience Plane (`packages/ui-runtime`)
 
-- **Slot Registry (`SlotRegistry`)**: Decoupled UI slot contribution model allowing applications to contribute admin pages and widgets without compile-time coupling.
-- **I18n Engine (`I18nEngine`)**: Dynamic multi-locale translation support (French, English, Arabic).
+- **Composition déclarative**: les slots et contributions UI sont composés par `@mosaix/experience-engine` (ADR-0041). L'ancien `SlotRegistry` de `@mosaix/ui-runtime` a été supprimé.
+- **Internationalisation**: aucun moteur i18n global n'existe à ce jour. Le Shell gère un sélecteur de langue (fr/en/ar, avec RTL pour l'arabe) et les thèmes exposent des fichiers `locales/*.json` ; les chaînes des BACs restent majoritairement en français.
 
 ---
 
