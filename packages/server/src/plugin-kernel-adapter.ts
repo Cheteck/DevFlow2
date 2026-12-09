@@ -24,8 +24,10 @@ export function createPluginKernelAdapter(
     logger: context.logger,
     metrics: context.metrics,
     tracer: context.tracer,
-    routeRegistry: undefined as any, // ServerKernel doesn't have routeRegistry
-    stateMachineState: "RUNNING" as any, // ServerKernel doesn't expose state machine
+    // ServerKernel n'expose pas de routeRegistry : undefined explicite,
+    // assertion ciblée sur le type du contrat (aucun any).
+    routeRegistry: undefined as unknown as PluginKernel["routeRegistry"],
+    stateMachineState: "RUNNING", // ServerKernel doesn't expose state machine
 
     // Service accessors
     get permissions() { return context.permissions; },

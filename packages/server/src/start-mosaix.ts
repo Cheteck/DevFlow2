@@ -7,7 +7,7 @@
 import { createServerKernel, type ServerKernel, createFailFastMiddleware, createTimeoutMiddleware } from "@mosaix/http";
 import { MiddlewarePipeline, apiRouteRegistry } from "@mosaix/api-runtime";
 import { type BacRuntimeInitContext } from "@mosaix/bac-runtime";
-import type { ShellModule, CompositionContext, ExperienceResolverLike } from "@mosaix/contracts";
+import type { ShellModule, ExperienceResolverLike } from "@mosaix/contracts";
 import { loadAllConfig } from "./config-loader.js";
 import { discoverAndLoadBacs, activateBacs, initializeBacs, shutdownBacs } from "./bac-discovery.js";
 import { loadShellModule } from "./shell-loader.js";
@@ -19,7 +19,7 @@ import { KernelContext, InMemoryMetrics, InMemoryTracer, CapabilitiesModule, Con
 import { InMemoryGuard } from "@mosaix/support";
 import { Container } from "@mosaix/container";
 import type { LoggingPort } from "@mosaix/ports-logging";
-import type { BacContainer } from "@mosaix/contracts/bac";
+import type { BacContainer, BacIntegrationPoint, MiddlewareHandler } from "@mosaix/contracts/bac";
 
 /** Valeurs de repli quand le projet ne déclare ni port ni hôte HTTP. */
 export const DEFAULT_HTTP_PORT = 3000;
@@ -151,8 +151,8 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
   logger.info("[Mosaix] Loading configuration...");
   const config = await loadAllConfig(basePath);
   logger.info("[Mosaix] Configuration loaded", {
-    platform: (config.platform as any).name,
-    shell: (config.shell as any).branding?.platformName,
+    platform: config.platform.name,
+    shell: config.shell.branding?.platformName,
     bacs: config.bacs.bacs.filter(b => b.enabled).map(b => b.id)
   });
 
@@ -205,7 +205,7 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
     createTimeoutMiddleware({
       useAdaptive: true,
       excludePaths: ["/healthz", "/health", "/ready", "/live", "/metrics"],
-      maxConcurrentRequests: (config.platform as any).maxConcurrentRequests ?? 1000,
+      maxConcurrentRequests: config.platform.maxConcurrentRequests ?? 1000,
     }),
   );
 
@@ -256,7 +256,7 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
     runtimeContainer.instance("experienceResolver", options.experienceResolver);
   }
   const initContext: BacRuntimeInitContext = {
-    config: { ...config.platform, ...config.shell, bacs: config.bacs } as any,
+    config: { ...config.platform, ...config.shell, bacs: config.bacs },
     container: adaptContainerToBacContainer(runtimeContainer),
     logger: createScopedLogger(logger, "bac"),
   };
@@ -269,9 +269,9 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
     handleKernelRequest(req, res, requestId, signal, {
       shell,
       apiRuntime,
-      composition: ((config as any).composition ?? {
+      composition: config.composition ?? {
         tenant: { id: "local" },
-      }) as CompositionContext,
+      },
       ...(options.experienceResolver
         ? { experienceResolver: options.experienceResolver }
         : {}),
@@ -309,9 +309,9 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 // --- Helpers internes ---
 
 function createCompositionContext() {
-  const integrationPoints: any[] = [];
+  const integrationPoints: BacIntegrationPoint[] = [];
   return {
-    registerIntegrationPoint(ip: any) { integrationPoints.push(ip); },
+    registerIntegrationPoint(ip: BacIntegrationPoint) { integrationPoints.push(ip); },
     getIntegrationPoints() { return integrationPoints; },
   };
 }
@@ -327,8 +327,8 @@ function createScopedLogger(logger: LoggingPort, scope: string) {
 }
 
 // Middlewares système par défaut
-function corsMiddleware() {
-  return async (context: any, response: any, next: any) => {
+function corsMiddleware(): MiddlewareHandler {
+  return async (context, response, next) => {
     const origin = context.headers.origin;
     if (origin) {
       response.headers["Access-Control-Allow-Origin"] = origin;
@@ -343,8 +343,8 @@ function corsMiddleware() {
   };
 }
 
-function securityHeadersMiddleware() {
-  return async (context: any, response: any, next: any) => {
+function securityHeadersMiddleware(): MiddlewareHandler {
+  return async (context, response, next) => {
     response.headers["X-Content-Type-Options"] = "nosniff";
     response.headers["X-Frame-Options"] = "DENY";
     response.headers["X-XSS-Protection"] = "1; mode=block";
@@ -353,8 +353,8 @@ function securityHeadersMiddleware() {
   };
 }
 
-function bodyParserMiddleware() {
-  return async (context: any, response: any, next: any) => {
+function bodyParserMiddleware(): MiddlewareHandler {
+  return async (context, response, next) => {
     // Body parsing délégué au kernel http
     return next();
   };

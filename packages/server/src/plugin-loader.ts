@@ -164,7 +164,7 @@ export async function loadPlugins(
 
   // Create instance factory with logger
   const createInstanceFactory = (pluginName: string, kernel: Kernel, config: Record<string, unknown>) => {
-    return async (context: any) => {
+    return async (context: unknown) => {
       log.debug("[PluginLoader] Creating plugin instance", { plugin: pluginName });
       
       // Return a minimal plugin instance that can be extended

@@ -15,6 +15,7 @@
  * 5. 404.
  */
 
+import type * as http from "node:http";
 import { apiRouteRegistry, type MiddlewarePipeline } from "@mosaix/api-runtime";
 import type {
   CompositionContext,
@@ -37,8 +38,8 @@ export interface KernelRequestDeps {
 }
 
 export async function handleKernelRequest(
-  req: any,
-  res: any,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
   requestId: string,
   signal: AbortSignal,
   deps: KernelRequestDeps,
@@ -151,17 +152,22 @@ function apiNotFoundResponse(pathname: string) {
 }
 
 function createApiContext(
-  req: any,
+  req: http.IncomingMessage,
   url: URL,
   shellContext: ShellRequestContext,
   initContext: KernelRequestDeps["bacInitContext"],
 ) {
   return {
     requestId: shellContext.requestId,
-    method: req.method,
+    method: req.method ?? "",
     pathname: url.pathname,
     url,
-    headers: req.headers,
+    headers: Object.fromEntries(
+      Object.entries(req.headers).map(([name, value]) => [
+        name,
+        Array.isArray(value) ? value.join(", ") : value,
+      ]),
+    ),
     query: Object.fromEntries(url.searchParams),
     params: {},
     body: undefined,
@@ -189,7 +195,7 @@ function createMiddlewareResponse() {
       mwResponse.status = status;
       if (headers) Object.assign(mwResponse.headers, headers);
     },
-    end(body?: any) {
+    end(body?: string | Uint8Array | ReadableStream | null) {
       mwResponse.body = body;
     },
     getHeader(name: string) {
@@ -206,7 +212,7 @@ function createMiddlewareResponse() {
   return mwResponse;
 }
 
-function writeResponse(res: any, response: ShellResponse) {
+function writeResponse(res: http.ServerResponse, response: ShellResponse) {
   // Une réponse déjà engagée (stream d'asset statique, handler natif) ne peut
   // plus recevoir d'en-têtes : écrire ici lèverait ERR_HTTP_HEADERS_SENT.
   if (res.headersSent || res.writableEnded) return;

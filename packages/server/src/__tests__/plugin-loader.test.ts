@@ -166,7 +166,7 @@ describe("loadPlugins", () => {
     expect(manifest).toMatchObject({ id: "config", targetAppId: "mosaix-server" });
     const options = rawOptions as {
       rawSettings: unknown;
-      instanceFactory: (context: unknown) => Promise<Record<string, any>>;
+      instanceFactory: (context: unknown) => Promise<Record<string, unknown>>;
     };
     expect(options).toMatchObject({ rawSettings: config });
     expect(typeof options.instanceFactory).toBe("function");

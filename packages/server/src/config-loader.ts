@@ -3,7 +3,18 @@
  */
 
 import type { PlatformConfig } from "@mosaix/core";
+import type { CompositionContext } from "@mosaix/contracts";
 import { loadJsonFile } from "./utils.js";
+
+/**
+ * Platform config as consumed by the server boot: core PlatformConfig plus
+ * the optional fields app.config.ts may declare (name, request cap).
+ * Passed through by the loader when present in the raw config file.
+ */
+export interface PlatformConfigExt extends PlatformConfig {
+  readonly name?: string;
+  readonly maxConcurrentRequests?: number;
+}
 
 export interface ShellConfiguration {
   readonly branding: { readonly platformName: string; readonly logo?: string };
@@ -13,12 +24,13 @@ export interface ShellConfiguration {
 }
 
 export interface AppConfig {
-  readonly platform: PlatformConfig;
+  readonly platform: PlatformConfigExt;
   readonly shell: ShellConfiguration;
   readonly bacs: BacConfig;
   readonly plugins: readonly PluginConfigEntry[];
   readonly dev?: DevConfig;
   readonly env?: EnvConfig;
+  readonly composition?: CompositionContext;
 }
 
 export interface BacConfig {
@@ -87,7 +99,10 @@ export async function loadAppConfig(configPath: string): Promise<AppConfig> {
         csp: config.csp,
         port: config.port,
         host: config.host,
+        name: config.name,
+        maxConcurrentRequests: config.maxConcurrentRequests,
       },
+      composition: config.composition,
     shell: config.shell ?? { branding: { platformName: "Mosaix" }, navigation: { primary: [] }, layouts: {}, workspaces: {} },
     bacs: config.bacs ?? { bacs: [] },
     plugins,
