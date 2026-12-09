@@ -46,6 +46,7 @@ import {
 } from "@mosaix/mcp";
 
 import type { DatabasePort } from "@mosaix/ports-database";
+import { createMcpClientContainer } from "../mcp-composition.js";
 
 let gatewayPromise: Promise<MCPGateway> | null = null;
 let gatewayPersistent = false;
@@ -178,7 +179,6 @@ async function wireCommerceClient(db?: DatabasePort): Promise<CommerceBACClient 
  */
 async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
   const clients: AppToolClients = {};
-  const { Container } = await import("@mosaix/sdk");
 
   const build = async (
     candidates: string[],
@@ -205,7 +205,7 @@ async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
     const OrderService = commerce?.["OrderService"];
     if (typeof Provider === "function" && typeof OrderService === "function") {
       try {
-        const container = new Container();
+        const container = await createMcpClientContainer();
         new (Provider as new (adapters: { databasePort?: DatabasePort }) => {
           register(c: unknown): void;
         })({ databasePort: db }).register(container);
@@ -241,7 +241,7 @@ async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
   const BeamService = beam?.["BeamMessagingService"];
   if (typeof BeamProvider === "function" && typeof BeamService === "function") {
     try {
-      const container = new Container();
+      const container = await createMcpClientContainer();
       new (BeamProvider as new (adapters: { databasePort?: DatabasePort }) => {
         register(c: unknown): void;
       })({ ...(db ? { databasePort: db } : {}) }).register(container);
@@ -263,7 +263,7 @@ async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
   const BookingService = booking?.["BookingService"];
   if (typeof BookingProvider === "function" && typeof BookingService === "function") {
     try {
-      const container = new Container();
+      const container = await createMcpClientContainer();
       new (BookingProvider as new (adapters: { databasePort?: DatabasePort }) => {
         register(c: unknown): void;
       })({ ...(db ? { databasePort: db } : {}) }).register(container);
