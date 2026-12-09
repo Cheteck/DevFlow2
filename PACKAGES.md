@@ -88,7 +88,7 @@ packages/
 | -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@mosaix/types`      | 0.1.0   | Types et schémas partagés de base (aucune dépendance).                                                                                                                             |
 | `@mosaix/contracts`  | 0.1.0   | Contrats canoniques : applications, plugins, capabilities, expériences, **thèmes**, événements, sécurité. Dépend de `@mosaix/types`.                                               |
-| `@mosaix/schemas`    | 0.1.0   | Validateurs Zod des contracts — validation runtime, vérification de manifests, compatibilité de versions. Dépend de `@mosaix/contracts` + `zod`.                                   |
+| `@mosaix/schemas`    | 0.1.0   | Validateurs Zod des contracts — validation runtime, vérification de manifests, compatibilité de versions. Dépend de `zod` seul : schémas autonomes, aucun import de `@mosaix/contracts` (vérifié 2026-12-09).                                   |
 | `@mosaix/core`       | 0.1.0   | Noyau runtime MosaiX : cycle de vie, registres (capabilities, events, **theme targets**), backbone de communication, **ThemeResolver**. Dépend de `contracts`, `schemas`, `types`. |
 | `@mosaix/sdk`        | 0.1.0   | SDK applicatif — expérience développeur pour construire des applications bornées. Dépend de `contracts`, `core`, `types`.                                                          |
 | `@mosaix/config`     | 0.1.0   | Système de configuration centralisé, type-safe, extensible et immuable. Sans dépendance workspace.                                                                                 |
@@ -101,7 +101,7 @@ packages/
 ```
 types ───────────────► (indépendant)
 contracts ───────────► types
-schemas ─────────────► contracts, zod
+schemas ─────────────► zod (seul — aucun import de contracts)
 core ────────────────► contracts, schemas, types
 sdk ─────────────────► contracts, core, types
 config ──────────────► (indépendant)
@@ -313,6 +313,7 @@ Notes :
 - Les dépendances internes utilisent `workspace:*` (pnpm workspace).
 - Les tests utilisent **Vitest** et **TypeScript** dans chaque package.
 - `dist/` et `node_modules/` sont générés — ne pas les versionner.
-- `contracts`, `core` et `schemas` disposent de sous-dossiers thématiques dans `src/`
+- `contracts` et `core` disposent de sous-dossiers thématiques dans `src/`
   (`application/`, `capability/`, `events/`, `experience/`, `plugin/`, `security/`,
-  **`theme/`**, `modules/`).
+  **`theme/`**, `modules/`) ; `schemas` concentre ses schémas dans un fichier unique
+  (`src/index.ts`, vérifié 2026-12-09).
