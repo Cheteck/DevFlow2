@@ -40,10 +40,11 @@ function getTableCount(dbName: string): number {
 describe("Backup & Restore DR Pipeline (R07)", () => {
   let backupFilepath = "";
 
+  // Docker ops in the hook exceed the 10 s default under full-suite load.
   beforeAll(() => {
     // Ensure test target DB exists and is empty
     dropAndCreateTestDb();
-  });
+  }, 120_000);
 
   afterAll(() => {
     // Clean up created backup file if present
