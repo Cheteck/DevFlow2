@@ -85,8 +85,7 @@ import {
 import { getFeedService } from "./feed-service.js";
 import { distributedEventBackplane } from "./event-backplane.js";
 import { getAnonymizationOrchestrator } from "./anonymization-orchestrator.js";
-import { BacOrchestrator } from "./orchestrator/bac-orchestrator.js";
-import { container } from "@mosaix/container";
+import { bacOrchestrator } from "./orchestrator/bac-orchestrator-instance.js";
 import {
   renderThemeStyleTag,
   getUnifiedThemeCssVariables,
@@ -343,11 +342,10 @@ const platformSettingsStore = new PostgresPlatformSettingsStore(app.dbAdapter);
 const platformSettingsService = createPlatformSettingsService(platformSettingsStore);
 logger.info("Boot: platformSettingsService initialized with PostgresPlatformSettingsStore");
 
-// Orchestrateur BAC du Shell : instance unique, exposée au container pour
-// que `wireBacDescriptors()` (composition root) l'alimente. Le Shell ne code
-// aucun BAC en dur — chaque app enregistre son loader via ce point.
-const bacOrchestrator = new BacOrchestrator();
-container.singleton("bacOrchestrator", () => bacOrchestrator);
+// Orchestrateur BAC du Shell : instance unique partagée (module feuille
+// bac-orchestrator-instance) — `wireBacDescriptors()` (composition root)
+// l'alimente. Le Shell ne code aucun BAC en dur — chaque app enregistre
+// son loader via ce point.
 
 // Connect BAC descriptors to their domain services (Postgres-backed).
 // A wiring failure never blocks boot: the static fallback renders honest

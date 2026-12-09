@@ -19,7 +19,7 @@ import type { DatabasePort } from "@mosaix/ports-database";
 import type { BacDescriptor } from "@mosaix/contracts";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { container } from "@mosaix/container";
+import { bacOrchestrator } from "../shell/orchestrator/bac-orchestrator-instance.js";
 import type { CatalogSyncSource } from "../../apps/developer-portal/src/composition-root.js";
 import {
   registerExperienceContributions,
@@ -144,7 +144,7 @@ export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
   registerSpaceContextPort(db);
   // S5 : chaque BAC anonymise ses données via son contributeur enregistré.
   registerAnonymizationContributors(db);
-  const orchestrator = container.resolve("bacOrchestrator");
+  const orchestrator = bacOrchestrator;
   await Promise.all(descriptorWirings(db).map((wiring) => wireOne(wiring, orchestrator)));
   await syncDeveloperPortalCatalog(db, orchestrator);
 

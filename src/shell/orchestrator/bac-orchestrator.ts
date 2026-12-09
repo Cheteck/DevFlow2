@@ -245,5 +245,6 @@ export class BacOrchestrator {
   }
 }
 
-// NOTE: Singleton instance is now managed by @mosaix/container DI.
-// Use container.resolve<BacOrchestrator>("bacOrchestrator") instead of importing this.
+// NOTE: The shared process-wide instance lives in
+// bac-orchestrator-instance.ts (`bacOrchestrator`) — import it directly
+// instead of resolving an ambient container token.
