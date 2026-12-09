@@ -7,7 +7,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { CompositionSnapshot } from "@mosaix/contracts";
-import { experienceResolver, isExperienceAdmin } from "./engine.js";
+import { previewExperienceResolver, isExperienceAdmin } from "./engine.js";
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
@@ -64,7 +64,7 @@ export async function handlePreviewPost(
       raw.length > 0 ? (JSON.parse(raw) as { profileId?: string }) : {};
     const profileId =
       typeof body.profileId === "string" ? body.profileId : "enterprise";
-    const result = experienceResolver.resolve({
+    const result = previewExperienceResolver.resolve({
       profileId,
       context: {
         composition: emptyComposition().context,

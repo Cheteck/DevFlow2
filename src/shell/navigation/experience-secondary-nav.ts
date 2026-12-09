@@ -13,8 +13,10 @@
  */
 import {
   NavigationEngine,
+  createContributionRegistry,
   experienceContributionRegistry,
   experienceSurfaceRegistry,
+  type ContributionContract,
   type ContributionRegistry,
   type ResolvedNavigationItem,
   type SurfaceRegistry,
@@ -49,6 +51,13 @@ export interface ExperienceSecondaryNavOptions {
   /** Injection de test ; par défaut les registres partagés du moteur. */
   readonly surfaceRegistry?: SurfaceRegistry;
   readonly contributionRegistry?: ContributionRegistry;
+  /**
+   * Contributions déjà résolues et filtrées par le moteur (M-007). Quand
+   * fourni (même vide) : utilisées EXCLUSIVEMENT, jamais de repli sur le
+   * registre global ni sur la navigation de configuration — un échec
+   * d'enregistrement donne une navigation vide, pas le singleton.
+   */
+  readonly activeContributions?: readonly ContributionContract[];
 }
 
 function toAction(
@@ -133,15 +142,31 @@ export function buildExperienceSecondaryNav(
   options: ExperienceSecondaryNavOptions,
 ): ShellSecondaryNavViewModel | undefined {
   const surfaces = options.surfaceRegistry ?? experienceSurfaceRegistry;
-  const contributions =
-    options.contributionRegistry ?? experienceContributionRegistry;
+  const resolvedMode = options.activeContributions !== undefined;
+  let contributions: ContributionRegistry;
+  if (resolvedMode) {
+    try {
+      const registry = createContributionRegistry();
+      for (const contribution of options.activeContributions) {
+        registry.register(contribution);
+      }
+      contributions = registry;
+    } catch {
+      // Enregistrement incomplet/échoué : échec fermé, jamais le singleton.
+      return undefined;
+    }
+  } else {
+    contributions = options.contributionRegistry ?? experienceContributionRegistry;
+  }
 
   const registration = surfaces.matchRoute(options.url);
   const surface = registration?.surface;
   const hasNavigationSlot =
     surface?.slots.some((slot) => slot.id === NAVIGATION_SLOT_ID) ?? false;
 
-  if (surface === undefined || !hasNavigationSlot) return options.fallback;
+  if (surface === undefined || !hasNavigationSlot) {
+    return resolvedMode ? undefined : options.fallback;
+  }
 
   const visiblePermissions = normalizePermissions(options.visiblePermissions);
 
@@ -157,8 +182,10 @@ export function buildExperienceSecondaryNav(
   });
 
   // Surface connue mais aucun item visible : mieux vaut la navigation
-  // déclarative qu'une sidebar vide.
-  if (view.items.length === 0) return options.fallback;
+  // déclarative qu'une sidebar vide — sauf en mode résolu, où la liste
+  // filtrée par le moteur fait foi (vide = pas de navigation, jamais le
+  // singleton ni un repli qui réintroduirait des items exclus).
+  if (view.items.length === 0) return resolvedMode ? undefined : options.fallback;
 
   // Paramètres de navigation déclarés par la surface, indépendamment de la
   // visibilité : une page masquée par une capacité non activée conserve sa clé,

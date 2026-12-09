@@ -296,4 +296,93 @@ describe("handleKernelRequest (ADR-0040 U2)", () => {
 
     expect(middlewareCalls).toBe(1);
   });
+  it("transmet l'expérience résolue au Shell via le contexte handleHttp (M-007)", async () => {
+    let captured: unknown;
+    const shell: ShellModule = {
+      async handleHttp(_request, response, _requestId, context) {
+        captured = context;
+        response.writeHead(204);
+        response.end();
+        return true;
+      },
+      async handleRequest() {
+        return null;
+      },
+    };
+    const resolved = { profileId: "sentinel" } as never;
+    const { res } = createFakeResponse();
+    await handleKernelRequest(
+      request("/sentinel"),
+      res,
+      "req-exp-1",
+      new AbortController().signal,
+      {
+        ...deps(shell),
+        experienceResolver: { resolve: async () => resolved },
+      },
+    );
+
+    expect(captured).toMatchObject({
+      experience: { state: "resolved", experience: resolved },
+    });
+  });
+
+  it("résolveur en échec → état failed transmis, la requête est toujours servie", async () => {
+    let captured: unknown;
+    const shell: ShellModule = {
+      async handleHttp(_request, response, _requestId, context) {
+        captured = context;
+        response.writeHead(204);
+        response.end();
+        return true;
+      },
+      async handleRequest() {
+        return null;
+      },
+    };
+    const { res, state } = createFakeResponse();
+    await handleKernelRequest(
+      request("/sentinel-fail"),
+      res,
+      "req-exp-2",
+      new AbortController().signal,
+      {
+        ...deps(shell),
+        experienceResolver: {
+          resolve: async () => {
+            throw new Error("resolver down");
+          },
+        },
+      },
+    );
+
+    expect(state.status).toBe(204);
+    expect(captured).toMatchObject({ experience: { state: "failed" } });
+  });
+
+  it("sans résolveur injecté → contexte sans experience (repli historique du Shell)", async () => {
+    let captured: unknown;
+    const shell: ShellModule = {
+      async handleHttp(_request, response, _requestId, context) {
+        captured = context;
+        response.writeHead(204);
+        response.end();
+        return true;
+      },
+      async handleRequest() {
+        return null;
+      },
+    };
+    const { res } = createFakeResponse();
+    await handleKernelRequest(
+      request("/sentinel-none"),
+      res,
+      "req-exp-3",
+      new AbortController().signal,
+      deps(shell),
+    );
+
+    expect(captured).toMatchObject({ composition: { tenant: { id: "local" } } });
+    expect((captured as { experience?: unknown }).experience).toBeUndefined();
+  });
 });

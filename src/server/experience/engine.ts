@@ -22,8 +22,13 @@ export const experienceProfileRegistry = createProfileRegistry({
 /** Validateur de profils (exposé en lecture dans la liste admin). */
 export const experienceProfileValidator = new ProfileValidator();
 
-/** Résolveur de preview (résolution sans publication). */
-export const experienceResolver = createExperienceResolver(experienceProfileRegistry);
+/**
+ * Résolveur de preview (résolution de PROFIL sans publication, sans registre
+ * de contributions). Nommé `previewExperienceResolver` pour ne pas le
+ * confondre avec le résolveur de composition injecté au boot du Shell
+ * (`src/server/experience-bootstrap.ts`, M-007).
+ */
+export const previewExperienceResolver = createExperienceResolver(experienceProfileRegistry);
 
 /**
  * Garde de présentation admin : même règle locale que `platform-theme-routes.ts`

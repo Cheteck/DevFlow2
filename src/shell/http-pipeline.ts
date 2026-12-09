@@ -8,7 +8,11 @@ import { URL } from "node:url";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import type { ThemeMode, BacExecutionContext } from "@mosaix/contracts";
+import type {
+  ThemeMode,
+  BacExecutionContext,
+  ShellExperienceContext,
+} from "@mosaix/contracts";
 import { QueryBuilder } from "@mosaix/orm";
 import { escapeHtml } from "@mosaix/support";
 import { hasCookie } from "@mosaix/support";
@@ -631,6 +635,7 @@ async function resolveSecondaryNavViewModel(
   spaceId: string | null,
   visiblePermissions: readonly string[],
   principalId?: string,
+  experienceState?: ShellExperienceContext,
 ): Promise<ShellSecondaryNavViewModel | undefined> {
   const fallback = config
     ? buildSecondaryNavViewModelFromConfig(config, bac.id, url)
@@ -648,6 +653,16 @@ async function resolveSecondaryNavViewModel(
       accessible === undefined ? [] : (accessible.enabledCapabilities ?? []);
   }
 
+  // M-007 : état discriminé du kernel — résolu = contributions filtrées du
+  // moteur exclusivement ; échec = aucune contribution (jamais le singleton) ;
+  // absent = comportement historique (registre global + repli config).
+  const activeContributions =
+    experienceState === undefined
+      ? undefined
+      : experienceState.state === "failed"
+        ? []
+        : experienceState.experience.composition.activeContributions;
+
   return buildExperienceSecondaryNav({
     url,
     bacId: bac.id,
@@ -655,6 +670,7 @@ async function resolveSecondaryNavViewModel(
     bacRoute: bac.route,
     visiblePermissions,
     ...(enabledCapabilities !== undefined ? { enabledCapabilities } : {}),
+    ...(activeContributions !== undefined ? { activeContributions } : {}),
     ...(fallback !== undefined ? { fallback } : {}),
   });
 }
@@ -663,6 +679,7 @@ async function handleRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   requestId: string,
+  experienceState?: ShellExperienceContext,
 ): Promise<void> {
   try {
     // Inject standard OWASP security headers
@@ -947,6 +964,7 @@ async function handleRequest(
           surfaceSpaceId,
           currentUser.permissions,
           activePrincipalId,
+          experienceState,
         );
         const html = renderBacPage({
           activeMode: currentThemeMode,
@@ -1101,6 +1119,7 @@ async function handleRequest(
         surfaceSpaceId,
         currentUser.permissions,
         activePrincipalId,
+        experienceState,
       );
 
       const html = renderBacPage({
@@ -1199,6 +1218,7 @@ async function handleRequest(
         surfaceSpaceId,
         currentUser.permissions,
         activePrincipalId,
+        experienceState,
       );
 
       const html = renderBacPage({
@@ -1284,8 +1304,9 @@ export async function handleHostRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   requestId: string,
+  experienceState?: ShellExperienceContext,
 ): Promise<void> {
-  await handleRequest(req, res, requestId);
+  await handleRequest(req, res, requestId, experienceState);
 }
 
 /** Libère les ressources du Shell (arrêt demandé par le superviseur). */

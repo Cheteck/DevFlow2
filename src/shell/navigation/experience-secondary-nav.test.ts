@@ -250,3 +250,34 @@ describe("buildExperienceSecondaryNav — repli", () => {
     expect(nav).toBe(FALLBACK);
   });
 });
+
+describe("buildExperienceSecondaryNav — contributions résolues (M-007)", () => {
+  function buildResolved(activeContributions: readonly ContributionContract[]) {
+    const { surfaces } = registries([]);
+    return buildExperienceSecondaryNav({
+      url: "/test?view=dashboard",
+      bacId: "test",
+      bacName: "Test Hub",
+      bacRoute: "/test",
+      surfaceRegistry: surfaces,
+      activeContributions,
+      fallback: FALLBACK,
+    });
+  }
+
+  it("utilise exclusivement les contributions résolues (le singleton et le repli sont ignorés)", () => {
+    const nav = buildResolved([overviewPage]);
+
+    expect(nav?.actions.map((action) => action.id)).toEqual(["test.page.overview"]);
+  });
+
+  it("liste résolue vide → aucune navigation, jamais le repli déclaratif", () => {
+    expect(buildResolved([])).toBeUndefined();
+  });
+
+  it("enregistrement invalide → échec fermé (undefined), jamais le singleton", () => {
+    const nav = buildResolved([{ id: "broken" } as unknown as ContributionContract]);
+
+    expect(nav).toBeUndefined();
+  });
+});

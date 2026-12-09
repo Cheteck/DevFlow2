@@ -19,6 +19,7 @@ import { apiRouteRegistry, type MiddlewarePipeline } from "@mosaix/api-runtime";
 import type {
   CompositionContext,
   ExperienceResolverLike,
+  ShellHttpContext,
   ShellModule,
   ShellRequestContext,
   ShellResponse,
@@ -57,8 +58,26 @@ export async function handleKernelRequest(
 
   // 2. Contrat ShellModule.handleHttp : booléen explicite. Un Shell qui ne gère
   // pas la requête renvoie `false` et laisse le pipeline du moteur agir.
+  // L'expérience est résolue UNE fois ici (M-007) : le Shell reçoit le résultat
+  // discriminé (resolved/failed) ou rien si aucun résolveur n'est injecté —
+  // jamais une seconde résolution dans le pipeline HTTP du Shell.
   if (deps.shell.handleHttp) {
-    const handled = await deps.shell.handleHttp(req, res, requestId);
+    let experienceContext: ShellHttpContext["experience"];
+    if (deps.experienceResolver) {
+      try {
+        const experience = await deps.experienceResolver.resolve({
+          composition: deps.composition,
+          pathname,
+        });
+        experienceContext = { state: "resolved", experience };
+      } catch {
+        experienceContext = { state: "failed" };
+      }
+    }
+    const handled = await deps.shell.handleHttp(req, res, requestId, {
+      composition: deps.composition,
+      ...(experienceContext ? { experience: experienceContext } : {}),
+    });
     if (handled || res.writableEnded || res.headersSent) return;
   }
 
