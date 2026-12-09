@@ -245,6 +245,67 @@ export const EXCEPTIONS = [
       "ManifestConformanceValidatorPort (application) et injecté par composition dans " +
       "PlatformTopologyService — résorption : reclasser @mosaix/conformance hors dev-tooling.",
   },
+  // CLI projet (`mosaix migrate|setup`) : composition root d'outillage qui monte
+  // le registre de migrations et les seeders du Shell projet — mécanisme
+  // historique (commentaire backlog dans migration-commands.ts : la maison
+  // long-terme est un package shell-registry dédié). Une entrée par fichier
+  // consommateur et par spécifieur exact ; aucune exception générale
+  // dev-tooling -> project-shell/server.
+  {
+    fromPathPrefix: "packages/cli/src/commands/database-command.ts",
+    toSpecifierPrefix: "../../../../bootstrap/index.js",
+    reason: "CLI : délègue au composition root bootstrap du projet (createCliApplication) — résorption : package shell-registry dédié.",
+  },
+  {
+    fromPathPrefix: "packages/cli/src/commands/migration-commands.ts",
+    toSpecifierPrefix: "../../../../src/shell/migration-registry.js",
+    reason: "CLI migrate : monte le registre de migrations du Shell projet.",
+  },
+  {
+    fromPathPrefix: "packages/cli/src/commands/migration-commands.ts",
+    toSpecifierPrefix: "../../../../src/server/bac-migrations.js",
+    reason: "CLI migrate : injecte les providers BAC dans le registre shell (callback A1).",
+  },
+  {
+    fromPathPrefix: "packages/cli/src/commands/migration-commands.ts",
+    toSpecifierPrefix: "../../../../src/shell/seeders/database-seeder.js",
+    reason: "CLI migrate --seed / db:seed : délègue aux seeders du Shell projet.",
+  },
+  {
+    fromPathPrefix: "packages/cli/src/commands/seed-commands.ts",
+    toSpecifierPrefix: "../../../../src/shell/seeders/database-seeder.js",
+    reason: "CLI db:seed : délègue aux seeders du Shell projet.",
+  },
+  {
+    fromPathPrefix: "packages/cli/src/setup/steps.ts",
+    toSpecifierPrefix: "../../../../src/shell/migration-registry.js",
+    reason: "CLI setup : monte le registre de migrations du Shell projet.",
+  },
+  {
+    fromPathPrefix: "packages/cli/src/setup/steps.ts",
+    toSpecifierPrefix: "../../../../src/server/bac-migrations.js",
+    reason: "CLI setup : injecte les providers BAC dans le registre shell (callback A1).",
+  },
+  {
+    fromPathPrefix: "packages/cli/src/setup/steps.ts",
+    toSpecifierPrefix: "../../../../src/shell/seeders/database-seeder.js",
+    reason: "CLI setup : délègue aux seeders du Shell projet.",
+  },
+  {
+    fromPathPrefix: "packages/setup-core/src/index.ts",
+    toSpecifierPrefix: "../../../src/shell/migration-registry.js",
+    reason: "setup-core : monte le registre de migrations du Shell projet (même mécanisme CLI).",
+  },
+  {
+    fromPathPrefix: "packages/setup-core/src/index.ts",
+    toSpecifierPrefix: "../../../src/shell/seeders/database-seeder.js",
+    reason: "setup-core : délègue aux seeders du Shell projet.",
+  },
+  {
+    fromPathPrefix: "packages/setup-core/src/index.ts",
+    toSpecifierPrefix: "../../../src/shell/database-bootstrap.js",
+    reason: "setup-core : utilise le bootstrap DB du Shell projet (databaseReady/closeDatabase).",
+  },
 ];
 
 /**
