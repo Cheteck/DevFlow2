@@ -96,12 +96,18 @@ function bacAudience(bac: BacContribution): "public" | "authenticated" {
 }
 
 function fromBac(bac: BacContribution): NavRegistryEntry {
+  const audience = bacAudience(bac);
+  // Même dérivation que le garde d'accès (bac-access-rules) : la destination
+  // n'exige une session que si sa vue par défaut n'est pas publique.
+  const publicViews =
+    bac.publicViews ?? bac.anonymousViews ?? (audience === "public" ? [""] : []);
   return {
     id: bac.id,
     label: bac.name,
     icon: bac.icon,
     route: bac.route,
-    requiresAuth: bacAudience(bac) === "authenticated",
+    requiresAuth:
+      audience === "authenticated" && !publicViews.includes(bac.defaultView ?? ""),
     // `permissions: ["platform:admin"]` est le remplacement déclaratif de
     // `adminOnly` ; on dérive le drapeau pour les configs construites à la main.
     adminOnly:

@@ -213,6 +213,41 @@ describe("resolveNavRegistry", () => {
     expect(ids).not.toContain("imperia");
   });
 
+  it("expose la destination guest quand la vue par défaut est publique", () => {
+    const cfg: ShellConfiguration = {
+      ...MINIMAL_SHELL_CONFIG,
+      bacContributions: [
+        {
+          id: "spaces",
+          name: "Espaces",
+          route: "/spaces",
+          visibleInNavigation: true,
+          audience: "authenticated",
+          publicViews: ["", "list", "profile"],
+          defaultView: "list",
+          actions: [
+            { id: "spc-discover", label: "Découvrir", route: "/spaces", type: "navigate" },
+          ],
+        },
+        {
+          id: "vault",
+          name: "Coffre",
+          route: "/vault",
+          visibleInNavigation: true,
+          audience: "authenticated",
+          actions: [],
+        },
+      ],
+    };
+
+    const ids = resolveConfigNav(cfg, anonymous).map((entry) => entry.id);
+    // Destination visible (vue par défaut publique) ; actions héritant de
+    // l'audience authenticated restent masquées pour les guests.
+    expect(ids).toContain("spaces");
+    expect(ids).not.toContain("spc-discover");
+    expect(ids).not.toContain("vault");
+  });
+
   it("n'expose pas imperia a un utilisateur authentifie non admin", () => {
     const ids = resolveConfigNav(config, member).map((entry) => entry.id);
     expect(ids).not.toContain("imperia");
