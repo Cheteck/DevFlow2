@@ -89,6 +89,9 @@ export default defineConfig({
       "**/.mosaix/**",
       "apps/_template/**",
       "chatgpt-web-mcp/**",
+      // Tests node:test (.mjs) avec leur propre runner (package.json: node --test) :
+      // le glob vitest racine les ramassait à tort ("No test suite found").
+      "packages/create-mosaix-platform/tests/**",
     ],
   },
   resolve: {
