@@ -310,14 +310,23 @@ export const SQL_DRIVERS = ["pg", "pg-native", "node:sqlite", "sqlite3", "better
  *    correspond plus à aucun site détecté (anti-staleness).
  * La baseline ne doit que décroître.
  *
- * État 2026-12-09 : baseline VIDE — migration exhaustive terminée, aucun
- * littéral SQL toléré hors ORM dans le code consommateur. Le mécanisme
- * (comptage + anti-staleness) reste comme garde-fou : toute réintroduction
- * d'une entrée doit être temporaire, motivée (owner/reason/expires) et
- * résorbée par migration vers @mosaix/orm ou dissolution dans la couche
- * framework de persistance — jamais permanente.
+ * État 2026-12-09 : migration exhaustive terminée pour le SQL métier ; la
+ * baseline ne contient que les sites d'introspection dialectale ci-dessous
+ * (aucun équivalent QueryBuilder). Le mécanisme (comptage + anti-staleness)
+ * reste comme garde-fou : toute entrée doit être temporaire, motivée
+ * (owner/reason/expires) et résorbée par migration vers @mosaix/orm ou
+ * dissolution dans la couche framework de persistance — jamais permanente.
  */
-export const RAW_SQL_BASELINE = [];
+export const RAW_SQL_BASELINE = [
+  {
+    file: "apps/portfolio/src/infrastructure/vendable-repository-orm.ts",
+    max: 2,
+    owner: "portfolio-bac",
+    reason:
+      "Introspection de schéma dialectale (hasTenantColumn) : information_schema.columns sous PostgreSQL, pragma_table_info sous SQLite — lecture seule, aucune entrée utilisateur ; QueryBuilder ne couvre pas l'introspection.",
+    expires: "2027-06-30",
+  },
+];
 
 export const DRIVER_ALLOW_PATHS = [
   "packages/adapters/database-postgres/**",
