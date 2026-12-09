@@ -92,6 +92,7 @@ import {
   ShellThemeProvider,
   applyThemeMode,
   runWithThemeContext,
+  configureThemeBridgeDatabase,
 } from "./theme/theme-bridge.js";
 import { renderContext } from "../server/context/render-context.js";
 import { resolveTheme } from "../server/services/theme-resolution.service.js";
@@ -219,6 +220,11 @@ import { renderHomePage } from "./pages/home-page.js";
 logger.info("Boot: createApplication starting");
 const app = await createApplication();
 logger.info("Boot: createApplication done");
+
+// Theme assignments persistence: explicit boot configuration (before any
+// request can initialize the theme runtime) — replaces the former ambient
+// container lookup, whose tokens were never registered in production.
+await configureThemeBridgeDatabase(app.dbAdapter);
 
 // Chargement de la configuration déclarative du Shell (autonomie projet).
 // En cas d'absence de fichier, la configuration minimale est utilisée.

@@ -19,18 +19,18 @@ import type {
   ThemeTarget,
   ThemeResolutionContext,
 } from "@mosaix/contracts";
-import { container } from "@mosaix/container";
+import type { DatabasePort } from "@mosaix/ports-database";
 import {
   compile,
   createThemeRuntime,
   deepMergeTokens,
   InMemoryThemeAssignmentsStore,
-  PostgresThemeAssignmentsStore,
   registerBacThemeTargets,
   ThemeDiscovery,
   ThemeRuntime,
   ThemeTargetRegistry,
 } from "@mosaix/theme";
+import { DbThemeAssignmentsStore } from "./db-theme-assignments-store.js";
 import {
   tryGetRenderContext,
 } from "../../server/context/render-context.js";
@@ -54,6 +54,40 @@ const themeStateStorage = new AsyncLocalStorage<ThemeRequestState>();
 let themeCatalog: ReadonlyMap<string, ThemeManifest> | null = null;
 let sharedRuntime: ThemeRuntime | null = null;
 
+// Store explicitly configured at boot by the composition root
+// (configureThemeBridgeDatabase). Undefined = no persistence (InMemory
+// fallback with guard signal), preserving the historical behavior.
+let configuredStore: DbThemeAssignmentsStore | undefined;
+
+/**
+ * Configure the database backing theme assignments. Must be called
+ * BEFORE the first runtime initialization (before any getRuntime()-
+ * backed call); calling it later fails fast instead of silently
+ * swapping the store under a live runtime.
+ *
+ * The shell DB store is created AND hydrated (init()) here: the
+ * ThemeAssignmentsStore port has no init() and createThemeRuntime
+ * never calls it, while getRuntime() is synchronous — boot-time
+ * configuration is the only point where hydration can be awaited.
+ * A later clearThemeCatalogueCache() keeps this same hydrated store.
+ */
+export async function configureThemeBridgeDatabase(
+  db?: DatabasePort,
+): Promise<void> {
+  if (sharedRuntime !== null) {
+    throw new Error(
+      "[theme-bridge] configureThemeBridgeDatabase() must be called before the theme runtime is initialized",
+    );
+  }
+  if (db === undefined) {
+    configuredStore = undefined;
+    return;
+  }
+  const store = new DbThemeAssignmentsStore(db);
+  await store.init();
+  configuredStore = store;
+}
+
 /**
  * Cache des variables CSS unifiées, clé `themeId:mode`. Le contenu ne dépend
  * que du thème compilé : il n'a pas à être régénéré à chaque requête
@@ -74,7 +108,7 @@ function getThemeCatalog(): ReadonlyMap<string, ThemeManifest> {
   return themeCatalog;
 }
 
-/** Clear the internal theme catalogue cache (called by theme-catalogue-cache watcher in dev). */
+/** Clear the internal theme catalogue cache (called by theme-catalogue-cache watcher in dev). The configured store is intentionally preserved: the recreated runtime reuses the same hydrated store. */
 export function clearThemeCatalogueCache(): void {
   themeCatalog = null;
   sharedRuntime = null;
@@ -87,21 +121,9 @@ function getRuntime(): ThemeRuntime {
     registerBacThemeTargets(registry);
 
     let store;
-    const hasContainer =
-      typeof container !== "undefined" &&
-      container &&
-      typeof container.has === "function";
 
-    type StoreDb = ConstructorParameters<
-      typeof PostgresThemeAssignmentsStore
-    >[0];
-
-    if (hasContainer && container.has("database")) {
-      const db = container.resolve<StoreDb>("database");
-      store = new PostgresThemeAssignmentsStore(db);
-    } else if (hasContainer && container.has("databasePort")) {
-      const db = container.resolve<StoreDb>("databasePort");
-      store = new PostgresThemeAssignmentsStore(db);
+    if (configuredStore) {
+      store = configuredStore;
     } else {
       // eslint-disable-next-line no-restricted-syntax -- legitimate fallback (reports via InMemoryGuard, dev-only with explicit signal)
       store = new InMemoryThemeAssignmentsStore();
