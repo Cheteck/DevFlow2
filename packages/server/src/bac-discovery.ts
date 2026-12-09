@@ -4,22 +4,22 @@
 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { BacRuntime, createBacLoader, type BacLoadResult, type BacRuntimeInitContext } from "@mosaix/bac-runtime";
+import {
+  BacRuntime,
+  createBacLoader,
+  type BacApiRuntime,
+  type BacCompositionContext,
+  type BacLoadResult,
+  type BacRuntimeInitContext,
+} from "@mosaix/bac-runtime";
 import { ApplicationManifestSchema } from "@mosaix/schemas";
 import type { BacManifest } from "@mosaix/contracts/bac";
 import { loadJsonFileFromBase } from "./utils.js";
 
-export interface BacRouteRegistry {
-  registerRoute(handler: any): void;
-}
-
-export interface BacMiddlewareRegistry {
-  registerMiddleware(mw: any): void;
-}
-
-export interface BacCompositionContext {
-  registerIntegrationPoint(ip: any): void;
-}
+// Registres typés sur les formes CHARGÉES (contracts) — aucune interface locale.
+export type BacRouteRegistry = Pick<BacApiRuntime, "registerRoute">;
+export type BacMiddlewareRegistry = Pick<BacApiRuntime, "registerMiddleware">;
+export type { BacCompositionContext };
 
 /**
  * Convention 3 (`apps/<id>/mosaix.json`) : le fichier est validé contre

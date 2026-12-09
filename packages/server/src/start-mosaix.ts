@@ -9,7 +9,13 @@ import { MiddlewarePipeline, apiRouteRegistry } from "@mosaix/api-runtime";
 import { type BacRuntimeInitContext } from "@mosaix/bac-runtime";
 import type { ShellModule, ExperienceResolverLike } from "@mosaix/contracts";
 import { loadAllConfig } from "./config-loader.js";
-import { discoverAndLoadBacs, activateBacs, initializeBacs, shutdownBacs } from "./bac-discovery.js";
+import {
+  discoverAndLoadBacs,
+  activateBacs,
+  initializeBacs,
+  shutdownBacs,
+  type BacMiddlewareRegistry,
+} from "./bac-discovery.js";
 import { loadShellModule } from "./shell-loader.js";
 import { loadPlugins } from "./plugin-loader.js";
 import { setSharedPluginEngine, type PluginEngine } from "@mosaix/plugin-engine";
@@ -19,7 +25,12 @@ import { KernelContext, InMemoryMetrics, InMemoryTracer, CapabilitiesModule, Con
 import { InMemoryGuard } from "@mosaix/support";
 import { Container } from "@mosaix/container";
 import type { LoggingPort } from "@mosaix/ports-logging";
-import type { BacContainer, BacIntegrationPoint, MiddlewareHandler } from "@mosaix/contracts/bac";
+import type {
+  BacContainer,
+  BacIntegrationPoint,
+  LoadedMiddlewareRegistration,
+  MiddlewareHandler,
+} from "@mosaix/contracts/bac";
 
 /** Valeurs de repli quand le projet ne déclare ni port ni hôte HTTP. */
 export const DEFAULT_HTTP_PORT = 3000;
@@ -241,7 +252,12 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
   // 7. ACTIVATE BACS (register routes, middlewares, integration points)
   logger.info("[Mosaix] Activating BACs...");
   const compositionContext = createCompositionContext();
-  await activateBacs(bacResults, apiRouteRegistry, apiRuntime, compositionContext);
+  await activateBacs(
+    bacResults,
+    apiRouteRegistry,
+    createLoadedMiddlewareRegistryAdapter(apiRuntime),
+    compositionContext,
+  );
 
   // 6. INIT SHELL
   logger.info("[Mosaix] Initializing Shell...");
@@ -307,6 +323,31 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 }
 
 // --- Helpers internes ---
+
+/**
+ * Frontière middleware BAC -> pipeline (dette Phase 2 documentée).
+ * Les handlers chargés sont route-shaped ((req, res, parsedUrl, context) => boolean) ;
+ * le pipeline attend (context, response, next) => MiddlewareResult. Ce forwarding
+ * ne convertit RIEN : il transmet le handler tel quel — comportement runtime
+ * strictement inchangé, y compris l'inadéquation actuelle des signatures —
+ * en attendant l'adaptateur sémantique de Phase 2, précédé de tests de
+ * caractérisation auth/idempotence. L'assertion est unique et localisée ici,
+ * au composition root ; le pipeline ne prétend pas à la compatibilité.
+ */
+function createLoadedMiddlewareRegistryAdapter(
+  pipeline: MiddlewarePipeline,
+): BacMiddlewareRegistry {
+  return {
+    registerMiddleware(mw: LoadedMiddlewareRegistration) {
+      pipeline.registerMiddleware({
+        phase: mw.phase,
+        priority: mw.priority,
+        match: mw.match,
+        handler: mw.handler as unknown as MiddlewareHandler,
+      });
+    },
+  };
+}
 
 function createCompositionContext() {
   const integrationPoints: BacIntegrationPoint[] = [];
