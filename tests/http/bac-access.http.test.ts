@@ -363,7 +363,9 @@ describe(
     it("POST /api/auth/login without valid credentials returns 401", async () => {
       const res = await fetch(`${server.baseUrl}/api/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // Same-origin browser simulation: the Shell origin guard rejects
+        // cookie mutations without Origin before auth logic runs.
+        headers: { "Content-Type": "application/json", Origin: server.baseUrl },
         body: JSON.stringify({
           email: "nobody@example.com",
           password: "wrong",
@@ -380,7 +382,7 @@ describe(
     it("POST /api/auth/register with invalid input returns 400", async () => {
       const res = await fetch(`${server.baseUrl}/api/auth/register`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Origin: server.baseUrl },
         body: JSON.stringify({ email: "a@b.c", password: "x" }),
       });
       // Registration is enabled (SQLite stores wired).
