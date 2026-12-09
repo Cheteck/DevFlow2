@@ -37,9 +37,9 @@ ne vivent ici (voir § Frontieres).
 - **Runtime de composition** : hors de ce package, par conception.
   `@mosaix/infrastructure-runtime` (moteur de catalogue/factories) n'est
   pas integre au depot tant qu'aucun consommateur de production ne le
-  requiert ; sa reintroduction future exige un besoin demontre. (Retrait
-  physique du repertoire non integre : operation distincte du lot
-  gouvernance G, aucun consommateur code identifie.)
+  requiert ; sa reintroduction future exige un besoin demontre. (Le
+  repertoire non integre a ete physiquement retire du depot apres le lot
+  gouvernance G ; aucun consommateur de production n'a ete identifie.)
 - Les primitives executees (`lifecycle-runner`, gardes de secrets) sont
   couvertes par les tests du package (`lifecycle-runner.test.ts`,
   `secrets.test.ts`, `provider.test.ts`) qui epinglent leur contrat reel.

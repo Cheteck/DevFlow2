@@ -38,7 +38,6 @@ export const PACKAGE_TYPES = {
   core: "primitive",
   container: "primitive",
   config: "primitive",
-  "infrastructure-runtime": "primitive",
   database: "primitive",
   orm: "primitive",
   commands: "primitive",
