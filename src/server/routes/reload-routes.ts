@@ -11,6 +11,16 @@ const RELOAD_EVENT_TYPE = "browser:reload";
 const RELOAD_SSE_PATH = "/api/reload/sse";
 export const RELOAD_CLIENT_PATH = "/__dev/reload-client.js";
 
+/**
+ * Reload endpoints are development tooling only (Lot 1B C2): fail-closed
+ * unless NODE_ENV is explicitly "development". An absent or unrecognized
+ * NODE_ENV disables every reload handler below, even though the main
+ * dispatcher registers them unconditionally.
+ */
+export function isReloadEnabled(): boolean {
+  return process.env.NODE_ENV === "development";
+}
+
 /** Dev-only browser client: subscribes to the reload SSE stream and reloads the page. */
 export const RELOAD_CLIENT_SCRIPT = `(() => {
   if (typeof EventSource === "undefined") return;
@@ -47,6 +57,7 @@ export function handleReloadSseRoute(
   res: http.ServerResponse,
   parsedUrl: URL,
 ): boolean {
+  if (!isReloadEnabled()) return false;
   const pathname = parsedUrl.pathname;
 
   if (pathname === RELOAD_SSE_PATH && req.method === "GET") {
@@ -119,6 +130,7 @@ export async function handleReloadTriggerRoute(
   res: http.ServerResponse,
   parsedUrl: URL,
 ): Promise<boolean> {
+  if (!isReloadEnabled()) return false;
   const pathname = parsedUrl.pathname;
 
   if (pathname === "/api/reload/trigger" && req.method === "POST") {
@@ -154,6 +166,7 @@ export function handleReloadClientScript(
   res: http.ServerResponse,
   parsedUrl: URL,
 ): boolean {
+  if (!isReloadEnabled()) return false;
   if (parsedUrl.pathname !== RELOAD_CLIENT_PATH || req.method !== "GET") return false;
   res.writeHead(200, {
     "Content-Type": "application/javascript; charset=utf-8",
