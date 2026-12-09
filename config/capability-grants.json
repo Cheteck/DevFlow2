@@ -8,5 +8,85 @@
     "permission": "portfolio:vendable:search:platform",
     "tenantId": "default",
     "subject": "role:admin"
+  },
+  {
+    "permission": "solara:post:create:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "solara:post:create:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "solara:post:create:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solara:profile:read:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "solara:profile:read:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "solara:profile:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solara:profile:update-visibility:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "solara:profile:update-visibility:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "solara:profile:update-visibility:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solara:follower:add:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "solara:follower:add:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "solara:follower:add:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "spaces:module:toggle:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "spaces:module:toggle:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "spaces:module:toggle:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "spaces:module:toggle:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
   }
 ]
