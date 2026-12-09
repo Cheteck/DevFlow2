@@ -32,6 +32,7 @@
     "@mosaix/plugin-engine": "workspace:*",
     "@mosaix/ports-crypto": "workspace:*",
     "@mosaix/ports-logging": "workspace:*",
+    "@mosaix/schemas": "workspace:*",
     "@mosaix/support": "workspace:*",
     "@mosaix/container": "workspace:*"
   },

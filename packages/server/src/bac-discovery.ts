@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BacRuntime, createBacLoader, type BacLoadResult, type BacRuntimeInitContext } from "@mosaix/bac-runtime";
+import { ApplicationManifestSchema } from "@mosaix/schemas";
 import type { BacManifest } from "@mosaix/contracts/bac";
 import { registerBacRoutes } from "@mosaix/api-runtime";
 import { loadJsonFileFromBase } from "./utils.js";
@@ -22,19 +23,17 @@ export interface BacCompositionContext {
 }
 
 /**
- * Manifeste d'application (`apps/<id>/mosaix.json`) réduit à ce dont le
- * runtime a besoin. Les applications gardent la propriété de leurs routes
- * HTTP et de leur UI : le Shell les monte (discovery + descriptors), le
- * runtime BAC ne porte ici que leur manifeste.
+ * Convention 3 (`apps/<id>/mosaix.json`) : le fichier est validé contre
+ * `ApplicationManifestSchema` (v2) AVANT toute synthèse — un manifeste
+ * invalide interromp le démarrage (fail-closed) plutôt que de produire un
+ * `BacManifest` dégradé silencieux. L'`id` validé est canonique : son nom
+ * nettoyé (préfixe `@ijideals/`/`@apps/` retiré) doit égaler l'id de
+ * dossier/configuration, sinon divergence explicite rejetée.
  */
-interface AppMosaixManifest {
-  readonly id: string;
-  readonly name?: string;
-  readonly version?: string;
-  readonly capabilities?: readonly { readonly id: string }[];
-  readonly experience?: {
-    readonly appCard?: { readonly description?: string };
-  };
+const APP_MANIFEST_RELATIVE = (bacId: string) => `apps/${bacId}/mosaix.json`;
+
+function cleanAppId(id: string): string {
+  return id.replace(/^@(?:apps|ijideals)\//, "");
 }
 
 interface BacSource {
@@ -75,17 +74,43 @@ async function resolveBacSource(basePath: string, bacId: string): Promise<BacSou
     // Pas de manifeste runtime sous apps/ : on tente le manifeste d'application.
   }
 
+  let raw: unknown;
   try {
-    const app = await loadJsonFileFromBase<AppMosaixManifest>(basePath, `apps/${bacId}/mosaix.json`);
+    raw = await loadJsonFileFromBase<unknown>(basePath, APP_MANIFEST_RELATIVE(bacId));
+  } catch {
+    // Fichier absent/illisible : comportement historique (skip de la source).
+    return null;
+  }
+  {
+    const parsed = ApplicationManifestSchema.safeParse(raw);
+    if (!parsed.success) {
+      const details = parsed.error.issues
+        .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+        .join("; ");
+      throw new Error(
+        `[BacDiscovery] Invalid ApplicationManifest in ${APP_MANIFEST_RELATIVE(bacId)}: ${details}`,
+      );
+    }
+    const app = parsed.data;
+    if (cleanAppId(app.id) !== bacId) {
+      throw new Error(
+        `[BacDiscovery] ${APP_MANIFEST_RELATIVE(bacId)}: manifest id "${app.id}" diverges from folder/config id "${bacId}" (expected "@ijideals/${bacId}").`,
+      );
+    }
+    const appCard = (
+      app.experience as { appCard?: { description?: string } } | undefined
+    )?.appCard;
     const manifest: BacManifest = {
       id: bacId,
-      version: app.version ?? "1.0.0",
-      displayName: app.name ?? bacId,
-      description: app.experience?.appCard?.description ?? "",
+      version: app.version,
+      displayName: app.name,
+      description: appCard?.description ?? "",
       routes: [],
       middlewares: [],
       dependencies: [],
-      provides: (app.capabilities ?? []).map((capability) => capability.id),
+      provides: (app.capabilities ?? []).flatMap((capability) =>
+        typeof capability === "string" ? [capability] : capability.id ? [capability.id] : [],
+      ),
     };
     return {
       manifest,
@@ -97,8 +122,6 @@ async function resolveBacSource(basePath: string, bacId: string): Promise<BacSou
         shutdown: async () => undefined,
       }),
     };
-  } catch {
-    return null;
   }
 }
 
