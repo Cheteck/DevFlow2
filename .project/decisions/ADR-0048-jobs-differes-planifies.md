@@ -1,6 +1,6 @@
 # ADR-0048 — Moteur de jobs différés/planifiés : NO-GO
 
-**Statut** : PROPOSÉE — arbitrage ChatGPT obtenu en Lot 3, en attente d'acceptation du mainteneur.
+**Statut** : ACCEPTÉE — arbitrage ChatGPT (Lot 3) suivi par le mainteneur le 2026-12-09. Les réserves et conditions de réouverture ci-dessous font partie de la décision.
 **Date** : 2026-12-09
 **Liée à** : Lot 2D (`@mosaix/events` outbox), `@mosaix/orchestration` (sagas), rapport `LOT3-INVENTAIRES-SYNTHESE-2026-12-09.md` §1.
 

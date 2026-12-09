@@ -1,6 +1,6 @@
 # ADR-0050 — CSRF : contrôle d'origine plutôt qu'un jeton complet, pour l'instant
 
-**Statut** : PROPOSÉE — arbitrage ChatGPT obtenu en Lot 3, en attente d'acceptation du mainteneur.
+**Statut** : ACCEPTÉE — arbitrage ChatGPT (Lot 3) suivi par le mainteneur le 2026-12-09. Les réserves et conditions de réouverture ci-dessous font partie de la décision.
 **Date** : 2026-12-09
 **Liée à** : Lot 1C (helpers cookies/origine `@mosaix/http` + `@mosaix/support`, enforcement pré-dispatch),
 rapport `LOT3-INVENTAIRES-SYNTHESE-2026-12-09.md` §3.

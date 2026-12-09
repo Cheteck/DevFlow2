@@ -1,6 +1,6 @@
 # ADR-0052 — SMS/WhatsApp : ports seuls ; email existant mais non branché
 
-**Statut** : PROPOSÉE — arbitrage ChatGPT obtenu en Lot 3, en attente d'acceptation du mainteneur.
+**Statut** : ACCEPTÉE — arbitrage ChatGPT (Lot 3) suivi par le mainteneur le 2026-12-09. Les réserves et conditions de réouverture ci-dessous font partie de la décision.
 **Date** : 2026-12-09
 **Liée à** : matrice Lot 2D (`LOT2D-MATRICE-PORTS-ADAPTERS-2026-12-09.md`), `@mosaix/otp`, adapters email,
 rapport `LOT3-INVENTAIRES-SYNTHESE-2026-12-09.md` §5.
