@@ -6,17 +6,15 @@
 
 import { createServerKernel, type ServerKernel, createFailFastMiddleware, createTimeoutMiddleware } from "@mosaix/http";
 import { MiddlewarePipeline, apiRouteRegistry } from "@mosaix/api-runtime";
-import { BacRuntime, type BacLoadResult, type BacRuntimeInitContext } from "@mosaix/bac-runtime";
+import { type BacRuntimeInitContext } from "@mosaix/bac-runtime";
 import type { ShellModule, CompositionContext, ExperienceResolverLike } from "@mosaix/contracts";
 import { loadAllConfig } from "./config-loader.js";
 import { discoverAndLoadBacs, activateBacs, initializeBacs, shutdownBacs } from "./bac-discovery.js";
 import { loadShellModule } from "./shell-loader.js";
-import { loadJsonFileFromBase } from "./utils.js";
 import { loadPlugins } from "./plugin-loader.js";
 import { setSharedPluginEngine, type PluginEngine } from "@mosaix/plugin-engine";
 import { createPluginKernelAdapter } from "./plugin-kernel-adapter.js";
 import { handleKernelRequest } from "./kernel-request.js";
-import type { PluginConfigEntry, DevConfig } from "./config-loader.js";
 import { KernelContext, InMemoryMetrics, InMemoryTracer, CapabilitiesModule, ConsoleLogger, EventsModule, PermissionsModule, type LogLevel } from "@mosaix/core";
 import { InMemoryGuard } from "@mosaix/support";
 import { Container } from "@mosaix/container";
@@ -142,17 +140,6 @@ export interface MosaixServer {
   readonly getKernel: () => ServerKernel;
 }
 
-interface InternalContext {
-  readonly config: Awaited<ReturnType<typeof loadAllConfig>>;
-  readonly kernel: ServerKernel;
-  readonly apiRuntime: MiddlewarePipeline;
-  readonly bacRuntime: BacRuntime;
-  readonly bacResults: BacLoadResult[];
-  readonly shell: ShellModule;
-  readonly composition: CompositionContext;
-  readonly started: boolean;
-}
-
 /** Point d'entrée principal — démarre l'application MosaiX complète */
 export async function startMosaix(options: StartMosaixOptions = {}): Promise<MosaixServer> {
   const basePath = options.configPath ?? process.cwd();
@@ -227,7 +214,7 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
   const kernelContext = createMinimalKernelContext(logger);
   const pluginKernelAdapter = createPluginKernelAdapter(kernel, kernelContext);
 
-  const { engine, registry, lifecycle, loadedPlugins, failedPlugins } = await loadPlugins({
+  const { engine, loadedPlugins, failedPlugins } = await loadPlugins({
     basePath,
     kernel: pluginKernelAdapter,
     pluginConfigs,

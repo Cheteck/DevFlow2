@@ -7,7 +7,6 @@ import { pathToFileURL } from "node:url";
 import { BacRuntime, createBacLoader, type BacLoadResult, type BacRuntimeInitContext } from "@mosaix/bac-runtime";
 import { ApplicationManifestSchema } from "@mosaix/schemas";
 import type { BacManifest } from "@mosaix/contracts/bac";
-import { registerBacRoutes } from "@mosaix/api-runtime";
 import { loadJsonFileFromBase } from "./utils.js";
 
 export interface BacRouteRegistry {
@@ -146,10 +145,7 @@ export async function discoverAndLoadBacs(
   }
 
   // 2. Valide config de chaque BAC activé
-  for (const manifest of manifests) {
-    const bacConfig = bacsConfig.bacs.find(b => b.id === manifest.id)?.config ?? {};
-    // TODO: validateConfig(manifest.configSchema, bacConfig);
-  }
+  // TODO: validateConfig(manifest.configSchema, bacsConfig.bacs.find(b => b.id === manifest.id)?.config ?? {});
 
   // 3. Crée BacRuntime et chargeurs
   const bacRuntime = new BacRuntime();

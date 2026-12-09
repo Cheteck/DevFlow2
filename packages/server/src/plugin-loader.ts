@@ -6,11 +6,10 @@
  */
 
 import { PluginEngine, PluginRegistry, PluginLifecycleManager, WorkspacePluginLoader, StaticPluginLoader, AllowlistTrustPolicy } from "@mosaix/plugin-engine";
-import type { PluginManifest, PluginDefinition, PluginState, PluginCapabilityGrant, PluginTrustPolicy } from "@mosaix/plugin-engine";
-import type { WorkspacePluginEntry } from "@mosaix/plugin-engine/adapters";
+import type { PluginManifest, PluginCapabilityGrant, PluginTrustPolicy } from "@mosaix/plugin-engine";
 import type { Kernel } from "@mosaix/core";
 import type { Logger } from "@mosaix/core";
-import type { PluginConfigEntry, DevConfig } from "./config-loader.js";
+import type { PluginConfigEntry } from "./config-loader.js";
 
 /** Built-in server plugins (Lot P0): first-party, approved by the host composition root. */
 export const BUILTIN_PLUGIN_IDS = [

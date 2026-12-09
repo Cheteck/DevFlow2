@@ -12,7 +12,7 @@ import type { Kernel, Logger } from "@mosaix/core";
 import type { PluginManifest } from "@mosaix/plugin-engine";
 
 const doubles = vi.hoisted(() => ({
-  registerAndActivate: vi.fn(async (_manifest: unknown, _options?: unknown) => undefined),
+  registerAndActivate: vi.fn(async () => undefined),
   registerManifest: vi.fn(),
   scanWorkspace: vi.fn(async () => [] as PluginManifest[]),
   loaderOptions: undefined as unknown,
@@ -38,7 +38,7 @@ vi.mock("@mosaix/plugin-engine", () => ({
     registerManifest = doubles.registerManifest;
   },
   AllowlistTrustPolicy: class {
-    constructor(_entries: unknown, _options?: unknown) {}
+    constructor() {}
   },
 }));
 

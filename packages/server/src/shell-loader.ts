@@ -24,7 +24,7 @@ export async function loadShellModule(basePath: string): Promise<ShellModule> {
 /** Shell de secours minimal */
 function createFallbackShell(): ShellModule {
   return {
-    async handleRequest(context) {
+    async handleRequest() {
       return {
         status: 200,
         headers: { "Content-Type": "text/html; charset=utf-8" },
