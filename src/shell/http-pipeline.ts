@@ -117,6 +117,7 @@ import {
   buildSecondaryNavViewModelFromConfig,
 } from "./navigation/view-model.js";
 import { buildExperienceSecondaryNav } from "./navigation/experience-secondary-nav.js";
+import { experienceSurfaceRegistry } from "@mosaix/experience-engine";
 import { resolveSurfaceContext } from "./navigation/surface-context.js";
 
 // Chargeur de configuration : lit config/shell.config.json à la racine du projet.
@@ -645,9 +646,17 @@ async function resolveSecondaryNavViewModel(
   // S2 : avec une autorité de résolution installée, un Space ciblé mais non
   // accessible au principal ne doit filtrer ni révéler ses features.
   // Filtre strict ([]) plutôt que l'absence de filtre historique.
+  // Exception — surface publique du profil (`spaces.profile`, declarée par
+  // le BAC Spaces) : les modules activés d'un Space public sont une donnée
+  // d'affichage (le profil affiche leur nombre à tout visiteur, et le port
+  // de contexte les fournit déjà aux requêtes anonymes, sans principal).
+  // On conserve donc les capacités du port de contexte pour cette surface,
+  // sans affaiblir le filtre strict des surfaces de gestion (dashboard).
+  const isPublicProfileSurface =
+    experienceSurfaceRegistry.matchRoute(url)?.surface.id === "spaces.profile";
   let enabledCapabilities: readonly string[] | undefined =
     context?.enabledCapabilities;
-  if (spaceId && principalId && hasSpaceContextPort()) {
+  if (spaceId && principalId && hasSpaceContextPort() && !isPublicProfileSurface) {
     const accessible = await resolveSpaceContextForViewer(spaceId, principalId);
     enabledCapabilities =
       accessible === undefined ? [] : (accessible.enabledCapabilities ?? []);
