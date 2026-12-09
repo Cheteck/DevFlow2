@@ -17,10 +17,15 @@ import { setSharedPluginEngine, type PluginEngine } from "@mosaix/plugin-engine"
 import { createPluginKernelAdapter } from "./plugin-kernel-adapter.js";
 import { handleKernelRequest } from "./kernel-request.js";
 import type { PluginConfigEntry, DevConfig } from "./config-loader.js";
-import { KernelContext, InMemoryMetrics, InMemoryTracer, DomainEventBus, EventStore, EventSchemaRegistry, PermissionRegistry, AuthorizationEngine, CapabilityRegistry, ConsoleLogger, type LogLevel } from "@mosaix/core";
+import { KernelContext, InMemoryMetrics, InMemoryTracer, CapabilitiesModule, ConsoleLogger, EventsModule, PermissionsModule, type LogLevel } from "@mosaix/core";
+import { InMemoryGuard } from "@mosaix/support";
 import { Container } from "@mosaix/container";
 import type { LoggingPort } from "@mosaix/ports-logging";
 import type { BacContainer } from "@mosaix/contracts/bac";
+
+/** Valeurs de repli quand le projet ne déclare ni port ni hôte HTTP. */
+export const DEFAULT_HTTP_PORT = 3000;
+export const DEFAULT_HTTP_HOST = "0.0.0.0";
 
 /** Adapts @mosaix/container Container to BacContainer interface */
 function adaptContainerToBacContainer(container: Container): BacContainer & { set: (token: string | symbol, value: unknown) => void } {
@@ -37,8 +42,8 @@ function adaptContainerToBacContainer(container: Container): BacContainer & { se
   };
 }
 
-/** Creates a minimal KernelContext for plugin adapter */
-function createMinimalKernelContext(logger: LoggingPort): KernelContext {
+/** Creates a minimal KernelContext for plugin adapter (internal export for characterization tests, Lot 2A). */
+export function createMinimalKernelContext(logger: LoggingPort): KernelContext {
   const context = new KernelContext({ logLevel: "info", platformId: "mosaix-server" });
 
   context.setService("logger", {
@@ -48,19 +53,21 @@ function createMinimalKernelContext(logger: LoggingPort): KernelContext {
     debug: (m: string, meta?: Record<string, unknown>) => logger.debug(m, meta),
     child: (fields: Record<string, unknown>) => logger.child?.(fields) ?? logger,
   });
+  // Lot 2A D1: same production invariant as ObservabilityModule — in-memory
+  // telemetry is an explicit choice (ALLOW_IN_MEMORY_IN_PRODUCTION=true),
+  // never a silent default. Throws ProductionInvariantViolation in prod.
+  InMemoryGuard.reportFallback("Metrics");
+  // eslint-disable-next-line no-restricted-syntax -- télémétrie volatile by-design, pas un stockage métier.
   context.setService("metrics", new InMemoryMetrics());
+  InMemoryGuard.reportFallback("Tracer");
+  // eslint-disable-next-line no-restricted-syntax -- télémétrie volatile by-design, pas un stockage métier.
   context.setService("tracer", new InMemoryTracer());
-  const permissionRegistry = new PermissionRegistry();
-  // Le conteneur est vide ici : getService("eventStore") lèverait
-  // ServiceNotInstalledError avant tout enregistrement (audit C2).
-  const eventStore = new EventStore();
-  const permissionCheck = (permission: string, tenant: any, app: string) => permissionRegistry.check(permission, tenant, app);
-  context.setService("eventSchemas", new EventSchemaRegistry());
-  context.setService("events", new DomainEventBus(eventStore, permissionCheck));
-  context.setService("eventStore", eventStore);
-  context.setService("permissions", permissionRegistry);
-  context.setService("authorization", new AuthorizationEngine(context.getService("permissions")));
-  context.setService("capabilities", new CapabilityRegistry());
+  // Lot 2A D2: reuse the core modules so this context enforces the same
+  // permission checks and envelope/payload validation as RuntimeKernel
+  // (defaultModules order: permissions, capabilities, events).
+  new PermissionsModule().register(context);
+  new CapabilitiesModule().register(context);
+  new EventsModule().register(context);
 
   return context;
 }
@@ -164,13 +171,15 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 
   // 2. INIT KERNEL
   logger.info("[Mosaix] Initializing HTTP kernel...");
+  const httpPort = config.platform.port ?? DEFAULT_HTTP_PORT;
+  const httpHost = config.platform.host ?? DEFAULT_HTTP_HOST;
   const kernel = createServerKernel(
     {
-      port: (config.platform as any).port ?? 3000,
-      host: (config.platform as any).host ?? "0.0.0.0",
-      requestTimeoutMs: (config.platform as any).requestTimeoutMs ?? 30_000,
+      port: httpPort,
+      host: httpHost,
+      requestTimeoutMs: config.platform.requestTimeoutMs ?? 30_000,
       // CSP déclarée par le projet (ses pages chargent des CDN externes).
-      csp: (config.platform as any).csp,
+      csp: config.platform.csp,
     },
     logger
       ? { info: (m, meta) => logger.info(m, meta), error: (m, meta) => logger.error(m, undefined, meta) }
@@ -250,11 +259,12 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
   // 6. INIT SHELL
   logger.info("[Mosaix] Initializing Shell...");
   const shell = options.shellModule ?? await loadShellModule(basePath);
-  await shell.initialize?.();
 
   // 7. INITIALIZE BACs
   logger.info("[Mosaix] Initializing BACs...");
-  const runtimeContainer = new Container();
+  const runtimeContainer = options.container
+    ? new Container(options.container)
+    : new Container();
   if (options.experienceResolver) {
     runtimeContainer.instance("experienceResolver", options.experienceResolver);
   }
@@ -282,11 +292,11 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
     }),
   );
 
-  // 9. START KERNEL
+  // 9. START KERNEL - contrat ShellModule : BAC init → Shell init → kernel.start
   await shell.initialize?.();
   await kernel.start();
   started = true;
-  logger.info("[Mosaix] Server started", { port: (config.platform as any).port ?? 3000 });
+  logger.info("[Mosaix] Server started", { port: httpPort });
 
   return {
     async start(): Promise<void> {

@@ -25,11 +25,14 @@
   },
   "dependencies": {
     "@mosaix/api-runtime": "workspace:*",
+    "@mosaix/bac-runtime": "workspace:*",
     "@mosaix/contracts": "workspace:*",
     "@mosaix/core": "workspace:*",
     "@mosaix/http": "workspace:*",
+    "@mosaix/plugin-engine": "workspace:*",
     "@mosaix/ports-crypto": "workspace:*",
     "@mosaix/ports-logging": "workspace:*",
+    "@mosaix/support": "workspace:*",
     "@mosaix/container": "workspace:*"
   },
   "devDependencies": {
