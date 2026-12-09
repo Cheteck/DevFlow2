@@ -38,9 +38,9 @@ export async function handleComplianceAndSystemRoutes(
       // Users can only anonymize their own account unless they hold administrative compliance permissions.
       const hasComplianceAdminPermission =
         currentUser?.role === "admin" &&
-        (currentUser?.permissions?.includes("compliance:admin:manage") ||
+        (currentUser?.permissions?.includes("compliance:admin:manage:platform") ||
           currentUser?.permissions?.includes("user:gdpr:anonymize:all") ||
-          currentUser?.permissions?.includes("identity:user:delete"));
+          currentUser?.permissions?.includes("citadelle:user:delete:tenant"));
 
       if (
         requestedUserId &&

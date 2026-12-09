@@ -38,11 +38,17 @@ function profilePayload(identity: {
   id: string;
   displayName?: string;
   email?: string;
+  tenantId?: string;
+  createdAt?: string;
 }): Record<string, string> {
   return {
     id: identity.id,
     displayName: identity.displayName ?? "",
     email: identity.email ?? "",
+    // Métadonnées de compte affichées par Citadelle (« Locataire »,
+    // « Membre depuis »). Lecture seule : le PATCH ignore ces champs.
+    tenantId: identity.tenantId ?? "",
+    createdAt: identity.createdAt ?? "",
   };
 }
 

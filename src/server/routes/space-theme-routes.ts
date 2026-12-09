@@ -5,12 +5,10 @@
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
-import { ThemeDiscovery } from "@mosaix/theme";
 import type { DatabasePort } from "@mosaix/ports-database";
 import type { UserProfile } from "../../shell/profiles.js";
 import { readLimitedJson } from "../utils/safe-body-parser.js";
-import { SpaceService } from "../../../apps/spaces/src/domain/space.model.js";
-import { PostgresSpaceRepository } from "../../../apps/spaces/src/infrastructure/postgres-space-repository.js";
+import { createSpacesService } from "../../../apps/spaces/src/composition-root.js";
 import { themeCatalogueCache } from "../../themes/theme-catalogue-cache.js";
 
 export async function handleSpaceThemeRoutes(
@@ -49,8 +47,7 @@ export async function handleSpaceThemeRoutes(
   // 2. Space specific theme routes
   if (spaceThemeMatch) {
     const spaceId = spaceThemeMatch[1];
-    const spaceRepo = new PostgresSpaceRepository(db);
-    const spaceService = new SpaceService(spaceRepo);
+    const spaceService = createSpacesService(db);
     const space = await spaceService.getSpaceAsync(spaceId);
 
     if (!space) {
@@ -79,7 +76,7 @@ export async function handleSpaceThemeRoutes(
 
     // PUT /api/spaces/:spaceId/theme — Set theme (Admin/Owner only)
     if (req.method === "PUT") {
-      const isAdmin = spaceService.isUserAdmin(spaceId, currentUser.id) || currentUser.role === "admin";
+      const isAdmin = (await spaceService.isUserAdminAsync(spaceId, currentUser.id)) || currentUser.role === "admin";
       if (!isAdmin) {
         res.writeHead(403, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ success: false, error: "Accès refusé. Privilèges d'administration du Space requis." }));
@@ -120,7 +117,7 @@ const discovered = await themeCatalogueCache.getAll();
 
     // DELETE /api/spaces/:spaceId/theme — Reset theme to inherit global
     if (req.method === "DELETE") {
-      const isAdmin = spaceService.isUserAdmin(spaceId, currentUser.id) || currentUser.role === "admin";
+      const isAdmin = (await spaceService.isUserAdminAsync(spaceId, currentUser.id)) || currentUser.role === "admin";
       if (!isAdmin) {
         res.writeHead(403, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ success: false, error: "Accès refusé. Privilèges d'administration du Space requis." }));

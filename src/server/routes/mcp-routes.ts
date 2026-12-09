@@ -100,11 +100,18 @@ async function wireSpacesClient(db?: DatabasePort): Promise<SpacesBACClient | un
       // PostgresSpaceRepository) — jamais les couches internes.
       const spaces = (await import(specifier)) as SpacesModuleLike;
       const RepositoryCtor = spaces.PostgresSpaceRepository;
+      const EphemeralRepositoryCtor = spaces.InMemorySpaceRepository;
       const repository =
         db?.capabilities.dialect === "postgres" && typeof RepositoryCtor === "function"
           ? new RepositoryCtor(db)
-          : undefined;
+          : typeof EphemeralRepositoryCtor === "function"
+            ? new EphemeralRepositoryCtor()
+            : undefined;
       if (!repository) {
+        console.warn("[mcp-routes] spaces MCP client unwired (no repository available).");
+        continue;
+      }
+      if (db?.capabilities.dialect !== "postgres") {
         console.warn("[mcp-routes] spaces MCP client on ephemeral in-memory store (no Postgres DatabasePort).");
       }
       const service = new spaces.SpaceService(repository);

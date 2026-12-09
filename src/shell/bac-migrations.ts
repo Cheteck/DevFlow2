@@ -69,6 +69,7 @@ import { migration as beamSchemaMigration } from "../../apps/beam/src/infrastruc
 import { migration as spacesMigration } from "../../apps/spaces/src/infrastructure/migrations/20260922162100_create_spaces_tables.js";
 import { migration as spacesSchemaMigration } from "../../apps/spaces/src/infrastructure/migrations/20260926096000_move_to_spaces_schema.js";
 import { migration as spacesHardeningMigration } from "../../apps/spaces/src/infrastructure/migrations/20260926150000_harden_spaces.js";
+import { migration as spacesActingAsGrantsMigration } from "../../apps/spaces/src/infrastructure/migrations/20261208090000_create_acting_as_grants.js";
 import { migration as portfolioTablesMigration } from "../../apps/portfolio/src/infrastructure/migrations/20260922162000_create_portfolio_tables.js";
 import { migration as portfolioProposalsMigration } from "../../apps/portfolio/src/infrastructure/migrations/20260924120000_create_portfolio_proposals.js";
 import { migration as portfolioSchemaMigration } from "../../apps/portfolio/src/infrastructure/migrations/20260925120000_move_to_portfolio_schema.js";
@@ -184,6 +185,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       spacesMigration,
       spacesSchemaMigration,
       spacesHardeningMigration,
+      spacesActingAsGrantsMigration,
     ]),
     new SubscriptionPostgresMigrationProvider(),
     new ManifestMigrationProvider("subscription", [
