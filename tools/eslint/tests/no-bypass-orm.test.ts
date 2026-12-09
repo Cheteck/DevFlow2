@@ -104,6 +104,31 @@ describe("mosaix/no-bypass-orm — SQL littéral (checkSql)", () => {
     expect(true).toBe(true);
   });
 
+  it("E4b portées et réassignations : blocs, var fonctionnel, AssignmentExpression", () => {
+    ruleTester.run("no-bypass-orm-scopes", plugin.rules["no-bypass-orm"]!, {
+      valid: [
+        // Réassignation vers du SQL généré : l'ancienne valeur littérale est empoisonnée.
+        { code: `let sql = "SELECT * FROM t"; sql = build(); await db.query(sql);`, filename: "/repo/apps/commerce/src/infrastructure/repo.ts", options: sql },
+        // Constante SQL confinée à un bloc masquant une variable externe propre :
+        // après le bloc, la valeur externe (générée) est restaurée.
+        { code: `const sql = build(); { const sql = "SELECT * FROM t"; } await db.query(sql);`, filename: "/repo/apps/commerce/src/infrastructure/repo.ts", options: sql },
+        // Réassignation depuis un bloc vers la variable externe propriétaire.
+        { code: `let sql = "SELECT * FROM t"; { sql = build(); } await db.query(sql);`, filename: "/repo/apps/commerce/src/infrastructure/repo.ts", options: sql },
+        // Affectation composée : empoisonnement systématique.
+        { code: `let sql = "SELECT * FROM t"; sql += suffix; await db.query(sql);`, filename: "/repo/apps/commerce/src/infrastructure/repo.ts", options: sql },
+      ],
+      invalid: [
+        // Réassignation vers un littéral SQL : signalée.
+        { code: `let q = "noop"; q = "SELECT * FROM t"; await db.query(q);`, filename: "/repo/apps/commerce/src/infrastructure/repo.ts", options: sql, errors: [{ messageId: "rawSql" }] },
+        // Constante SQL utilisée dans son propre bloc : signalée.
+        { code: `{ const q = "SELECT * FROM t"; await db.query(q); }`, filename: "/repo/apps/commerce/src/infrastructure/repo.ts", options: sql, errors: [{ messageId: "rawSql" }] },
+        // var a portée fonctionnelle : déclarée dans le bloc, visible après -> signalée.
+        { code: `{ var q = "SELECT * FROM t"; } await db.query(q);`, filename: "/repo/apps/commerce/src/infrastructure/repo.ts", options: sql, errors: [{ messageId: "rawSql" }] },
+      ],
+    });
+    expect(true).toBe(true);
+  });
+
   it("baseline ratchet : jusqu'à max sites tolérés par fichier, le suivant est une erreur", () => {
     const baseline = [{ rootPath: "/repo", checkSql: true, sqlBaseline: [{ file: "apps/demo/src/infrastructure/legacy.ts", max: 1 }] }];
     ruleTester.run("no-bypass-orm-baseline", plugin.rules["no-bypass-orm"]!, {

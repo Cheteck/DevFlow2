@@ -25,6 +25,12 @@
  * un littéral SQL, constantes locales SQL du même fichier, tagged templates
  * (db.query`…`, sql`…`).
  *
+ * Portées : les constantes SQL locales sont suivies dans des frames emboîtés
+ * (fonction + bloc ; `var` suit la portée fonctionnelle). Les réassignations
+ * (simples et composées) mettent à jour ou empoisonnent l'entrée du frame
+ * propriétaire — une valeur SQL réassignée vers du SQL généré n'est plus
+ * signalée, et inversement.
+ *
  * Limites explicites : SQL construit dynamiquement sans début littéral,
  * alias de méthode déstructurée, provenance typée DatabasePort non vérifiée
  * (analyse syntaxique seule). Le scan repo-wide complémentaire reste
@@ -102,7 +108,7 @@ function resolveSqlText(arg, frames) {
   if (direct !== null) return direct;
   if (arg?.type === "Identifier") {
     for (let i = frames.length - 1; i >= 0; i--) {
-      const hit = frames[i].get(arg.name);
+      const hit = frames[i].map.get(arg.name);
       if (hit !== undefined) return hit;
     }
   }
@@ -195,10 +201,25 @@ export const noBypassOrmRule = {
     const portAllowed = matchesAny(sourceRel, portAllowPaths);
     const baselineEntry = (options.sqlBaseline ?? []).find((e) => e.file === sourceRel);
     let baselineUsed = 0;
-    // Frames par fonction : `const sql = "SELECT…"` ne contamine que sa
-    // fonction ; un `const {sql} = qb.toSQL()` dans une autre fonction ne
-    // crée pas de faux positif (collision inter-fonctions ignorée).
-    const localSqlFrames = [new Map()];
+    // Frames par portée : fonction ET bloc (`var` vise le frame fonction le
+    // plus proche). `const sql = "SELECT…"` ne contamine que sa portée ; un
+    // `const {sql} = qb.toSQL()` dans une autre fonction/bloc ne crée pas de
+    // faux positif. Frame racine = fonction (niveau module/programme).
+    const localSqlFrames = [{ map: new Map(), fn: true }];
+
+    function nearestFunctionFrame() {
+      for (let i = localSqlFrames.length - 1; i >= 0; i--) {
+        if (localSqlFrames[i].fn) return localSqlFrames[i].map;
+      }
+      return localSqlFrames[0].map;
+    }
+
+    function ownerFrameOf(name) {
+      for (let i = localSqlFrames.length - 1; i >= 0; i--) {
+        if (localSqlFrames[i].map.has(name)) return localSqlFrames[i].map;
+      }
+      return null;
+    }
 
     function reportRawSql(node, method) {
       if (baselineEntry) {
@@ -235,7 +256,7 @@ export const noBypassOrmRule = {
 
     return {
       "FunctionDeclaration,FunctionExpression,ArrowFunctionExpression"(node) {
-        localSqlFrames.push(new Map());
+        localSqlFrames.push({ map: new Map(), fn: true });
         void node;
       },
       "FunctionDeclaration:exit"() {
@@ -247,17 +268,43 @@ export const noBypassOrmRule = {
       "ArrowFunctionExpression:exit"() {
         localSqlFrames.pop();
       },
+      BlockStatement() {
+        localSqlFrames.push({ map: new Map(), fn: false });
+      },
+      "BlockStatement:exit"() {
+        localSqlFrames.pop();
+      },
       VariableDeclarator(node) {
-        const frame = localSqlFrames[localSqlFrames.length - 1];
+        // `var` a portée fonctionnelle : vise le frame fonction le plus
+        // proche, jamais le frame de bloc courant. let/const : frame courant.
+        const frame =
+          node.parent?.kind === "var"
+            ? nearestFunctionFrame()
+            : localSqlFrames[localSqlFrames.length - 1].map;
         if (node.id?.type === "Identifier" && node.init) {
           const text = literalText(node.init);
           if (text !== null) frame.set(node.id.name, text);
           else frame.delete(node.id.name);
         } else {
           // Déstructuration (ex. const {sql} = qb.toSQL()) : empoisonne le nom
-          // dans la frame courante pour ne jamais flagger du SQL généré ORM.
+          // dans la frame de déclaration pour ne jamais flagger du SQL généré ORM.
           for (const name of patternNames(node.id)) frame.delete(name);
         }
+      },
+      AssignmentExpression(node) {
+        if (node.left?.type !== "Identifier") return;
+        const name = node.left.name;
+        // Mettre à jour le frame propriétaire réel (recherche interne ->
+        // externe) ; à défaut, le frame fonction (variable hoisted/non déclarée ici).
+        const frame = ownerFrameOf(name) ?? nearestFunctionFrame();
+        if (node.operator !== "=") {
+          // Affectation composée (+=, ...): résultat jamais littéral pur.
+          frame.delete(name);
+          return;
+        }
+        const text = literalText(node.right);
+        if (text !== null) frame.set(name, text);
+        else frame.delete(name);
       },
       ImportDeclaration(node) {
         checkSpecifier(node.source?.value, node.source ?? node, importedNames(node.specifiers));
