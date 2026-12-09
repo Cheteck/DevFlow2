@@ -322,6 +322,10 @@ export const RAW_SQL_BASELINE = [];
 export const DRIVER_ALLOW_PATHS = [
   "packages/adapters/database-postgres/**",
   "packages/adapters/database-sqlite/**",
+  // Self-hosting du détecteur d'intégrité : allowlist.ts convertit des globs
+  // en RegExp (échappement \? du glob, pas une traduction SQL) ; la suite
+  // contient par construction les mots-clés qu'elle détecte.
+  "packages/conformance/src/suites/integrity/allowlist.ts",
   "**/*.test.ts",
   "**/*.test.tsx",
   "**/*.bench.ts",
