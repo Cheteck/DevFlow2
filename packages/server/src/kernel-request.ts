@@ -87,40 +87,25 @@ export async function handleKernelRequest(
   if (pathname.startsWith("/api/")) {
     const apiContext = createApiContext(req, url, shellContext, deps.bacInitContext);
 
-    // Find matching route handler by trying each one
-    let matchedHandler: any = null;
-    for (const handler of apiRouteRegistry.getHandlers()) {
-      const testRes = createMiddlewareResponse();
-      const handled = await handler(req, testRes, url, apiContext);
-      if (handled) {
-        matchedHandler = handler;
-        break;
-      }
-    }
+    // Selection then single execution: an entry with `match` is filtered
+    // without running its handler (ADR-0040 - no double execution).
+    const sharedResponse = createMiddlewareResponse();
+    const mwResponse = await deps.apiRuntime.execute(
+      apiContext,
+      sharedResponse,
+      async () => {
+        for (const entry of apiRouteRegistry.getEntries()) {
+          if (entry.match && !entry.match(req.method, pathname)) continue;
+          const handled = await entry.handler(req, sharedResponse, url, apiContext);
+          if (handled) return sharedResponse;
+        }
+        return apiNotFoundResponse(pathname);
+      },
+    );
 
-    if (matchedHandler) {
-      const sharedResponse = createMiddlewareResponse();
-      const mwResponse = await deps.apiRuntime.execute(
-        apiContext,
-        sharedResponse,
-        async () => {
-          const handled = await matchedHandler(req, sharedResponse, url, apiContext);
-          if (handled) {
-            return sharedResponse;
-          }
-          return apiNotFoundResponse(pathname);
-        },
-      );
-
-      res.writeHead(mwResponse.status, mwResponse.headers);
-      if (mwResponse.body !== undefined) res.end(mwResponse.body);
-      else res.end();
-      return;
-    }
-
-    const fallbackResponse = apiNotFoundResponse(pathname);
-    res.writeHead(fallbackResponse.status, fallbackResponse.headers);
-    res.end(fallbackResponse.body);
+    res.writeHead(mwResponse.status, mwResponse.headers);
+    if (mwResponse.body !== undefined) res.end(mwResponse.body);
+    else res.end();
     return;
   }
 
