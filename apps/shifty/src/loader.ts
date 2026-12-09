@@ -10,7 +10,14 @@
  * Route paths are unchanged.
  */
 
-import type { BacInitContext, BacContainer } from "@mosaix/contracts/bac";
+import type {
+  BacInitContext,
+  BacContainer,
+  BacManifest,
+  BacRuntimeDescriptor as BacRuntimeDescriptorType,
+  LoadedMiddlewareRegistration,
+  LoadedRouteRegistration,
+} from "@mosaix/contracts/bac";
 import type { DatabasePort } from "@mosaix/ports-database";
 import { JwtService, resolveJwtSecrets } from "@mosaix/auth";
 import { z } from "zod";
@@ -35,7 +42,7 @@ type MutableBacContainer = BacContainer & { set: (token: string, value: unknown)
 let currentServices: ShiftyServices | undefined;
 const getServices: ShiftyServicesResolver = () => currentServices ?? createNullShiftyServices();
 
-export const manifest = {
+export const manifest: BacManifest = {
   id: "shifty",
   version: "1.0.0",
   displayName: "Shifty — Payment & Financial Infrastructure",
@@ -94,7 +101,7 @@ export const manifest = {
   },
 };
 
-async function loadRoutes() {
+async function loadRoutes(): Promise<readonly LoadedRouteRegistration[]> {
   const [
     { createPaymentIntentHandler },
     { createConfirmPaymentIntentHandler },
@@ -176,7 +183,7 @@ function createJwtTokenVerifier(): TokenVerifierPort {
   };
 }
 
-async function loadMiddlewares() {
+async function loadMiddlewares(): Promise<readonly LoadedMiddlewareRegistration[]> {
   const [
     { createAuthRequiredMiddleware },
     { tenantResolve },
@@ -269,7 +276,7 @@ async function shutdown() {
   currentServices = undefined;
 }
 
-export const BacRuntimeDescriptor = {
+export const BacRuntimeDescriptor: BacRuntimeDescriptorType = {
   manifest,
   loadRoutes,
   loadMiddlewares,

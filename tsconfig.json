@@ -71,7 +71,8 @@
     "packages/ports/*/src/**/*.ts",
     "apps/*/src/**/*.ts",
     "tests/**/*.ts",
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "bacs/test-bac-*/loader.ts"
   ],
   "exclude": [
     "node_modules",

@@ -2,9 +2,13 @@
  * test-bac-fail — BacRuntimeDescriptor loader that fails on initialize
  */
 
-import type { BacRuntimeDescriptor } from "@mosaix/contracts/bac";
+import type {
+  BacInitContext,
+  BacManifest,
+  BacRuntimeDescriptor as BacRuntimeDescriptorType,
+} from "@mosaix/contracts/bac";
 
-export const manifest = {
+export const manifest: BacManifest = {
   id: "test-bac-fail",
   version: "1.0.0",
   displayName: "Test BAC Fail",
@@ -23,7 +27,7 @@ async function loadMiddlewares() {
   return [];
 }
 
-async function initialize(context) {
+async function initialize(_context: BacInitContext) {
   throw new Error("Intentional initialization failure for test-bac-fail");
 }
 
@@ -31,7 +35,7 @@ async function shutdown() {
   // Should not be called if initialize fails
 }
 
-export const BacRuntimeDescriptor: BacRuntimeDescriptor = {
+export const BacRuntimeDescriptor: BacRuntimeDescriptorType = {
   manifest,
   loadRoutes,
   loadMiddlewares,

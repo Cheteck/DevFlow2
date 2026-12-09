@@ -2,9 +2,14 @@
  * test-bac-middleware — BacRuntimeDescriptor loader
  */
 
-import type { BacRuntimeDescriptor } from "@mosaix/contracts/bac";
+import type {
+  BacManifest,
+  BacRouteMiddlewareHandler,
+  BacRuntimeDescriptor as BacRuntimeDescriptorType,
+  LoadedMiddlewareRegistration,
+} from "@mosaix/contracts/bac";
 
-export const manifest = {
+export const manifest: BacManifest = {
   id: "test-bac-middleware",
   version: "1.0.0",
   displayName: "Test BAC Middleware",
@@ -21,12 +26,14 @@ async function loadRoutes() {
   return [];
 }
 
-async function loadMiddlewares() {
+async function loadMiddlewares(): Promise<readonly LoadedMiddlewareRegistration[]> {
   const { testHeader } = await import("./middlewares/test-header.js");
-  return [{ phase: "request", handler: testHeader, priority: 50, match: { paths: ["/api/test/**"] } }];
+  // Fixture désactivée : testHeader est un vrai MiddlewareHandler (conforme pipeline),
+  // pas un handler route-shaped — assertion localisée, alignement Phase 2.
+  return [{ phase: "request", handler: testHeader as unknown as BacRouteMiddlewareHandler, priority: 50, match: { paths: ["/api/test/**"] } }];
 }
 
-export const BacRuntimeDescriptor: BacRuntimeDescriptor = {
+export const BacRuntimeDescriptor: BacRuntimeDescriptorType = {
   manifest,
   loadRoutes,
   loadMiddlewares,

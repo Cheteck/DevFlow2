@@ -1,8 +1,15 @@
 /**
- * Test BAC API — Echo route handler
+ * Test BAC API - Echo route handler
  */
+import type { IncomingMessage } from "node:http";
+import type { LoadedRouteResponse } from "@mosaix/contracts/bac";
 
-export async function echoPost(req, res, parsedUrl, context) {
+export async function echoPost(
+  req: IncomingMessage,
+  _res: LoadedRouteResponse,
+  _parsedUrl: URL,
+  context: { requestId: string },
+) {
   // Read body
   let body = "";
   for await (const chunk of req) {

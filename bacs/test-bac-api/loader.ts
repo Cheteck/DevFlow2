@@ -2,9 +2,15 @@
  * test-bac-api — BacRuntimeDescriptor loader
  */
 
-import type { BacRuntimeDescriptor } from "@mosaix/contracts/bac";
+import type {
+  BacInitContext,
+  BacManifest,
+  BacRuntimeDescriptor as BacRuntimeDescriptorType,
+  LoadedMiddlewareRegistration,
+  LoadedRouteRegistration,
+} from "@mosaix/contracts/bac";
 
-export const manifest = {
+export const manifest: BacManifest = {
   id: "test-bac-api",
   version: "1.0.0",
   displayName: "Test BAC API",
@@ -18,7 +24,7 @@ export const manifest = {
   provides: ["test-api"],
 };
 
-async function loadRoutes() {
+async function loadRoutes(): Promise<readonly LoadedRouteRegistration[]> {
   const [{ helloGet }, { echoPost }] = await Promise.all([
     import("./routes/hello.get.js"),
     import("./routes/echo.post.js"),
@@ -29,16 +35,16 @@ async function loadRoutes() {
   ];
 }
 
-async function loadMiddlewares() {
+async function loadMiddlewares(): Promise<readonly LoadedMiddlewareRegistration[]> {
   return [];
 }
 
-async function initialize(context) {
+async function initialize(context: BacInitContext) {
   // Register capability in container
   context.container.set("test-api", { available: true });
 }
 
-export const BacRuntimeDescriptor: BacRuntimeDescriptor = {
+export const BacRuntimeDescriptor: BacRuntimeDescriptorType = {
   manifest,
   loadRoutes,
   loadMiddlewares,
