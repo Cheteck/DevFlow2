@@ -11,11 +11,12 @@
  * All functions accept an optional `DatabasePort` (default: the shell SQLite
  * adapter) so tests run against `:memory:` without touching `data/`.
  */
+import { Model, Repository } from "@mosaix/orm";
 import type { DatabasePort } from "@mosaix/ports-database";
 import { ThemeDiscovery } from "@mosaix/theme";
 import * as path from "node:path";
 import { initDatabase } from "../database-bootstrap.js";
-import { setActiveThemeId, getActiveThemeId } from "./theme-bridge.js";
+import { setActiveThemeId } from "./theme-bridge.js";
 
 export const PLATFORM_THEME_KEY = "platform_theme_id";
 export const FALLBACK_THEME_ID = "mosaix-default";
@@ -61,16 +62,41 @@ function assignmentId(targetType: string, targetId: string): string {
   return `${targetType}:${targetId}`;
 }
 
+class PlatformSettingsRow extends Model {
+  static override tableName = "platform_settings";
+  static override primaryKey = "key";
+
+  declare key: string;
+  value!: string;
+  updated_at!: string;
+}
+
+class ThemeAssignmentsRow extends Model {
+  static override tableName = "theme_assignments";
+
+  declare target_type: string;
+  declare target_id: string;
+  declare theme_id: string;
+  mode!: string | null;
+  declare source: string;
+  updated_at!: string;
+}
+
+function platformSettingsRepo(db: DatabasePort): Repository<PlatformSettingsRow> {
+  return new Repository(db, PlatformSettingsRow);
+}
+
+function themeAssignmentsRepo(db: DatabasePort): Repository<ThemeAssignmentsRow> {
+  return new Repository(db, ThemeAssignmentsRow);
+}
+
 /** Platform default theme id (admin choice). Returns null if not configured. */
 export async function getPlatformThemeId(
   db: DatabasePort = defaultDb(),
 ): Promise<string | null> {
   try {
-    const rows = await db.query<{ value: string }>(
-      `SELECT value FROM platform_settings WHERE key = ?`,
-      [PLATFORM_THEME_KEY],
-    );
-    const stored = rows[0]?.value;
+    const row = await platformSettingsRepo(db).firstWhere({ key: PLATFORM_THEME_KEY });
+    const stored = row?.value;
     if (stored && THEME_ID_PATTERN.test(stored) && isKnownThemeId(stored)) {
       return stored;
     }
@@ -97,10 +123,9 @@ export async function setPlatformThemeId(
 ): Promise<string> {
   assertValidThemeId(themeId);
   const now = new Date().toISOString();
-  await db.execute(
-    `INSERT INTO platform_settings (key, value, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    [PLATFORM_THEME_KEY, themeId, now],
+  await platformSettingsRepo(db).upsert(
+    { key: PLATFORM_THEME_KEY, value: themeId, updated_at: now },
+    { conflictColumns: ["key"], updateColumns: ["value", "updated_at"] },
   );
   setActiveThemeId(themeId);
   return themeId;
@@ -144,19 +169,20 @@ export async function assignTheme(
     source: options.source ?? "platform",
     updatedAt: new Date().toISOString(),
   };
-  await db.execute(
-    `INSERT INTO theme_assignments (id, target_type, target_id, theme_id, mode, source, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET theme_id = excluded.theme_id, mode = excluded.mode, source = excluded.source, updated_at = excluded.updated_at`,
-    [
-      assignmentId(targetType, targetId),
-      record.targetType,
-      record.targetId,
-      record.themeId,
-      record.mode,
-      record.source,
-      record.updatedAt,
-    ],
+  await themeAssignmentsRepo(db).upsert(
+    {
+      id: assignmentId(targetType, targetId),
+      target_type: record.targetType,
+      target_id: record.targetId,
+      theme_id: record.themeId,
+      mode: record.mode,
+      source: record.source,
+      updated_at: record.updatedAt,
+    },
+    {
+      conflictColumns: ["id"],
+      updateColumns: ["theme_id", "mode", "source", "updated_at"],
+    },
   );
   return record;
 }
@@ -166,19 +192,9 @@ export async function getThemeAssignment(
   targetId: string,
   db: DatabasePort = defaultDb(),
 ): Promise<ThemeAssignmentRecord | undefined> {
-  const rows = await db.query<{
-    target_type: string;
-    target_id: string;
-    theme_id: string;
-    mode: string | null;
-    source: string;
-    updated_at: string;
-  }>(
-    `SELECT target_type, target_id, theme_id, mode, source, updated_at
-     FROM theme_assignments WHERE id = ?`,
-    [assignmentId(targetType, targetId)],
+  const row = await themeAssignmentsRepo(db).findById(
+    assignmentId(targetType, targetId),
   );
-  const row = rows[0];
   if (!row) return undefined;
   return {
     targetType: row.target_type,
@@ -193,17 +209,9 @@ export async function getThemeAssignment(
 export async function listThemeAssignments(
   db: DatabasePort = defaultDb(),
 ): Promise<ThemeAssignmentRecord[]> {
-  const rows = await db.query<{
-    target_type: string;
-    target_id: string;
-    theme_id: string;
-    mode: string | null;
-    source: string;
-    updated_at: string;
-  }>(
-    `SELECT target_type, target_id, theme_id, mode, source, updated_at
-     FROM theme_assignments ORDER BY target_type ASC, target_id ASC`,
-  );
+  const rows = await themeAssignmentsRepo(db).findAll({
+    orderBy: [{ column: "target_type" }, { column: "target_id" }],
+  });
   return rows.map((row) => ({
     targetType: row.target_type,
     targetId: row.target_id,
