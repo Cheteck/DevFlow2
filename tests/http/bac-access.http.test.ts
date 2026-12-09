@@ -185,8 +185,10 @@ async function bootServer(
     ALLOW_IN_MEMORY_IN_PRODUCTION: "true",
   };
 
-  const tsxBin = path.join(ROOT, "node_modules", ".bin", process.platform === "win32" ? "tsx.cmd" : "tsx");
-  const child: ChildProcess = spawn(tsxBin, ["src/start.ts"], {
+  // Spawn node directly on the tsx CLI entry: spawning the .bin/tsx.cmd shim
+  // with shell:false fails EINVAL on Windows (Node refuses .cmd without shell).
+  const tsxCli = path.join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
+  const child: ChildProcess = spawn(process.execPath, [tsxCli, "src/start.ts"], {
     cwd: ROOT,
     shell: false,
     env: serverEnv,
@@ -247,7 +249,8 @@ describe(
     }, BOOT_TIMEOUT_MS);
 
     afterAll(async () => {
-      await server.kill();
+      // Si le boot a échoué, server est indéfini : ne pas masquer l'erreur initiale.
+      await server?.kill();
     });
 
     it("GET / redirects to the public vitrine", async () => {
