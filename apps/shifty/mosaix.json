@@ -8,7 +8,7 @@
   },
   "runtime": {
     "entrypoint": "./src/index.ts",
-    "isolation": "isolated"
+    "isolation": "trusted"
   },
   "database": {
     "strategy": "per-app"
@@ -71,9 +71,6 @@
       "icon": "💳",
       "description": "Exécution des paiements, remboursements, ledger, wallets et escrow multi-PSP, isolée par tenant/Space",
       "showInNavigation": true
-    },
-    "frontend": {
-      "entrypoint": "./frontend/src/index.ts"
     }
   }
 }

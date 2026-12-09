@@ -185,3 +185,57 @@ export class OrmFinancialEntryRepository extends JsonRepository<FinancialEntryMo
     return (await this.readByTenant(tenantId)) as FinancialEntry[];
   }
 }
+
+// ---------------------------------------------------------------------------
+// Composition helpers (loader wiring): all stores share one DatabasePort;
+// the transaction runner binds tx-scoped stores on a single connection so
+// multi-repository writes commit atomically.
+// ---------------------------------------------------------------------------
+
+export interface OrmShiftyStores {
+  paymentIntents: OrmPaymentIntentRepository;
+  refunds: OrmRefundRepository;
+  wallets: OrmWalletRepository;
+  escrowHolds: OrmEscrowHoldRepository;
+  payouts: OrmPayoutRepository;
+  webhookEvents: OrmWebhookEventRepository;
+  financialEntries: OrmFinancialEntryRepository;
+}
+
+export function createOrmShiftyStores(db: DatabasePort): OrmShiftyStores {
+  return {
+    paymentIntents: new OrmPaymentIntentRepository(db),
+    refunds: new OrmRefundRepository(db),
+    wallets: new OrmWalletRepository(db),
+    escrowHolds: new OrmEscrowHoldRepository(db),
+    payouts: new OrmPayoutRepository(db),
+    webhookEvents: new OrmWebhookEventRepository(db),
+    financialEntries: new OrmFinancialEntryRepository(db),
+  };
+}
+
+/**
+ * Runs `work` inside ONE `DatabasePort.transaction` with tx-bound ORM
+ * repositories (same transaction-facade pattern as
+ * `Repository.transactionWith`): dialect/capabilities inherited from the
+ * parent port, nested transactions and migration locks fail loudly.
+ */
+export function createDbTransactionRunner(
+  db: DatabasePort,
+): <T>(work: (stores: OrmShiftyStores) => Promise<T>) => Promise<T> {
+  return (work) =>
+    db.transaction(async (txConn) => {
+      const txPort: DatabasePort = {
+        capabilities: db.capabilities,
+        query: (sql, params) => txConn.query(sql, params),
+        execute: (sql, params) => txConn.execute(sql, params),
+        transaction: async () => {
+          throw new Error("[shifty] Nested transactions are not supported inside a Shifty unit of work.");
+        },
+        acquireMigrationLock: async () => {
+          throw new Error("[shifty] Migration locks are not available inside a Shifty unit of work.");
+        },
+      };
+      return work(createOrmShiftyStores(txPort));
+    });
+}

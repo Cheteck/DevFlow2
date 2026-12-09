@@ -38,8 +38,8 @@ export const MANIFEST = {
     "shifty:ledger:read:tenant",
     "shifty:wallet:read:tenant",
     "shifty:wallet:write:tenant",
-    "shifty:webhook:execute",
-    "shifty:admin:read",
+    "shifty:webhook:execute:tenant",
+    "shifty:admin:read:tenant",
   ],
   events: [
     "shifty.payment_intent.created",

@@ -14,8 +14,11 @@
     "types": ["node"],
     "baseUrl": "../../",
     "paths": {
+      "@mosaix/auth": ["./packages/auth/src/index.ts"],
       "@mosaix/contracts": ["./packages/contracts/src/index.ts"],
       "@mosaix/contracts/*": ["./packages/contracts/src/*"],
+      "@mosaix/ports-database": ["./packages/ports/database/src/index.ts"],
+      "@mosaix/orm": ["./packages/orm/src/index.ts"],
       "@mosaix/support": ["./packages/support/src/index.ts"],
       "@mosaix/sdk": ["./packages/sdk/src/index.ts"],
       "@mosaix/http": ["./packages/http/src/index.ts"],

@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mosaix/auth": "workspace:*",
     "@mosaix/contracts": "workspace:*",
     "@mosaix/support": "workspace:*",
     "@mosaix/sdk": "workspace:*",
