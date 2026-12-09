@@ -3,13 +3,20 @@
  *
  * - `runShellMigrations()` plans the aggregated shell registry
  *   (`createShellMigrationRegistry()`) against the persistent ledger and
- *   applies the delta. Used by the CLI (`mosaix migrate`) — never by the
- *   boot path.
- * - `getPendingMigrationIds()` is the boot verifier: pure read, creates
- *   nothing. A missing ledger means a fresh database → every desired
- *   migration is pending.
+ *   applies the delta (setup script + tests; the CLI `mosaix migrate`
+ *   builds the same registry with the same callback).
+ * - `getPendingMigrationIds()` is the boot verifier called by
+ *   `bootstrap/app.ts` (ApplicationBuilder) before serving: pure read,
+ *   creates nothing. A missing ledger means a fresh database → every
+ *   desired migration is pending.
+ *
+ * Both paths inject the server composition-root callback
+ * (`registerBacMigrations`): on PostgreSQL the registry must include the
+ * BAC providers, otherwise the planner rejects ledger entries applied by
+ * `mosaix migrate` as missing from the registry (boot crash).
  */
 import type { DatabasePort } from "@mosaix/ports-database";
+import { tableExists } from "@mosaix/database";
 import {
   MigrationPlanner,
   MigrationRunner,
@@ -18,6 +25,7 @@ import {
   type RunResult,
 } from "@mosaix/migrations";
 import { createShellMigrationRegistry } from "./migration-registry.js";
+import { registerBacMigrations } from "../server/bac-migrations.js";
 
 /**
  * Runtime passed to the Planner: the Planner compiles the migrations, it
@@ -39,7 +47,10 @@ function runtimeOf(db: DatabasePort): MigrationRuntime {
  * migrations applies nothing.
  */
 export async function runShellMigrations(db: DatabasePort): Promise<RunResult> {
-  const registry = createShellMigrationRegistry(db.capabilities.dialect);
+  const registry = createShellMigrationRegistry(
+    db.capabilities.dialect,
+    registerBacMigrations,
+  );
   const store = new SqlMigrationStore(db);
   const planner = new MigrationPlanner(registry, store, runtimeOf(db));
   const plan = await planner.plan();
@@ -53,18 +64,11 @@ export async function runShellMigrations(db: DatabasePort): Promise<RunResult> {
   return result;
 }
 
+const MIGRATION_LEDGER_TABLE = "mosaix_migrations";
+
 async function ledgerExists(db: DatabasePort): Promise<boolean> {
   try {
-    if (db.capabilities.dialect === "postgres") {
-      const rows = await db.query<{ cls: string | null }>(
-        `SELECT to_regclass('public.mosaix_migrations') AS cls`,
-      );
-      return rows[0]?.cls !== null;
-    }
-    const rows = await db.query<{ name: string }>(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mosaix_migrations'`,
-    );
-    return rows.length > 0;
+    return await tableExists(db, MIGRATION_LEDGER_TABLE);
   } catch {
     return false;
   }
@@ -78,7 +82,10 @@ async function ledgerExists(db: DatabasePort): Promise<boolean> {
 export async function getPendingMigrationIds(
   db: DatabasePort,
 ): Promise<string[]> {
-  const registry = createShellMigrationRegistry(db.capabilities.dialect);
+  const registry = createShellMigrationRegistry(
+    db.capabilities.dialect,
+    registerBacMigrations,
+  );
   if (!(await ledgerExists(db))) {
     return registry.all().map((m) => m.id);
   }
