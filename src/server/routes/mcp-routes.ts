@@ -51,10 +51,13 @@ let gatewayPromise: Promise<MCPGateway> | null = null;
 let gatewayPersistent = false;
 
 /**
- * Builds the Portfolio BAC client. When the server hands over its Postgres
- * DatabasePort, the client persists through `PostgresVendableRepository`
- * (`portfolio.vendables`) so MCP imports survive restarts. Otherwise it falls
- * back to the ephemeral InMemory repository (stdio parity) and logs it.
+ * Builds the Portfolio BAC client. When the server hands over a
+ * DatabasePort, the client persists through `OrmVendableRepository`
+ * (`portfolio.vendables`, dialect derived from the port) so MCP imports
+ * survive restarts; a missing ORM export then fails closed (logged,
+ * client not returned) — never a silent ephemeral fallback. Without a
+ * DatabasePort, the documented ephemeral InMemory fallback applies
+ * (stdio parity) and is warned.
  */
 async function wirePortfolioClient(
   db?: DatabasePort,
@@ -68,17 +71,21 @@ async function wirePortfolioClient(
       // NOTE: never `as typeof portfolio` here — the self-referential query
       // freezes the narrowed type to `null` (see stdio-server wiring).
       const portfolio = (await import(specifier)) as PortfolioModuleLike;
-      const PostgresRepo = portfolio.PostgresVendableRepository;
-      const repository =
-        db?.capabilities.dialect === "postgres" &&
-        typeof PostgresRepo === "function"
-          ? new PostgresRepo(db)
-          // eslint-disable-next-line no-restricted-syntax -- repli documente quand le serveur ne fournit pas de DatabasePort Postgres (warn ci-dessous) ; le stdio reste le seul transport sans DB.
-          : new portfolio.InMemoryVendableRepository();
-      if (db?.capabilities.dialect !== "postgres") {
+      let repository: unknown;
+      if (db) {
+        if (typeof portfolio.OrmVendableRepository !== "function") {
+          console.error(
+            "[mcp-routes] OrmVendableRepository not exported by @ijideals/portfolio while a DatabasePort is available — portfolio tools unwired (no silent ephemeral fallback).",
+          );
+          return undefined;
+        }
+        repository = new portfolio.OrmVendableRepository(db);
+      } else {
         console.warn(
-          "[mcp-routes] portfolio MCP client on ephemeral InMemory store (no Postgres DatabasePort).",
+          "[mcp-routes] portfolio MCP client on ephemeral InMemory store (no DatabasePort handed over).",
         );
+        // eslint-disable-next-line no-restricted-syntax -- repli documente quand le serveur ne fournit pas de DatabasePort (warn ci-dessus) ; persistance attendue des qu'un port est fourni.
+        repository = new portfolio.InMemoryVendableRepository();
       }
       const service = new portfolio.PortfolioService(repository);
       return createPortfolioBACClient(service);
