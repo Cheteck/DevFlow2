@@ -294,7 +294,7 @@ export function areaModelToDomain(model: AreaModel): GeoArea {
         crs,
       };
       break;
-    case "Circle":
+    case "Circle": {
       const circle = model.geometryCoordinates as { center: Coordinates; radius: RadiusMeters };
       geometry = {
         type: "Circle",
@@ -302,6 +302,7 @@ export function areaModelToDomain(model: AreaModel): GeoArea {
         radius: circle.radius,
       };
       break;
+    }
     default:
       throw new Error(`Type de géométrie non supporté: ${model.geometryType}`);
   }

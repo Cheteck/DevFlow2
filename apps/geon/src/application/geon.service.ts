@@ -1,6 +1,9 @@
 /**
- * @ijideals/geon — Domain Service
+ * @ijideals/geon — Application Service (formerly domain/geon.service.ts)
  * Core business logic orchestrating Places, Addresses, Locations, Areas.
+ * Pure domain rules (authorization, geometry validation, geo math)
+ * live in domain/ and are called from here; persistence goes through
+ * the application ports in ./ports/geon-ports.ts.
  */
 
 import { randomUUID } from "node:crypto";
@@ -22,10 +25,8 @@ import type {
   SpatialSearchParams,
   SpatialSearchResult,
   PlaceWithDistance,
-  GeoFilters,
   Coordinates,
   RadiusMeters,
-  DistanceMeters,
   StructuredAddress,
   ForwardGeocodingResult,
   ReverseGeocodingResult,
@@ -37,34 +38,23 @@ import type {
   RouteResult,
   DistanceMatrixParams,
   DistanceMatrixResult,
-  TravelMode,
   PlaceType,
   PlaceVisibility,
   PlaceStatus,
-  AddressType,
   AreaType,
   PrivacyLevel,
-  GeoProvenance,
   GeoAreaGeometry,
-} from "./types.js";
-import {
-  PlaceRepositoryPort as PlaceRepoPort,
-  AddressRepositoryPort as AddressRepoPort,
-  LocationRepositoryPort as LocationRepoPort,
-  AreaRepositoryPort as AreaRepoPort,
-  ExternalReferenceRepositoryPort as ExtRefRepoPort,
-  GeocodingProviderPort as GeocodingPort,
-  RoutingProviderPort as RoutingPort,
-  DomainEventPort as EventPort,
-  type PlaceRepositoryPort,
-  type AddressRepositoryPort,
-  type LocationRepositoryPort,
-  type AreaRepositoryPort,
-  type ExternalReferenceRepositoryPort,
-  type GeocodingProviderPort,
-  type RoutingProviderPort,
-  type DomainEventPort,
-} from "./ports.js";
+} from "../domain/types.js";
+import type {
+  PlaceRepositoryPort,
+  AddressRepositoryPort,
+  LocationRepositoryPort,
+  AreaRepositoryPort,
+  ExternalReferenceRepositoryPort,
+  GeocodingProviderPort,
+  RoutingProviderPort,
+  DomainEventPort,
+} from "./ports/geon-ports.js";
 import {
   toPlaceSlug,
   isValidPlaceType,
@@ -74,61 +64,46 @@ import {
   isValidAreaType,
   isValidPrivacyLevel,
   calculateGeodesicDistance,
-  calculateBoundingBox,
-  boundingBoxesOverlap,
-  toConfidenceLevel,
-  toRadiusMeters,
-  toDistanceMeters,
-  DEFAULT_CRS,
-} from "./models.js";
+  validateAreaGeometry,
+} from "../domain/models.js";
 import {
   PlaceNotFoundError,
   AddressNotFoundError,
-  LocationNotFoundError,
   AreaNotFoundError,
   GeocodingError,
   RoutingError,
   ProviderQuotaExceededError,
-  InvalidGeometryError,
   InvalidCoordinatesError,
   PermissionDeniedError,
   DuplicateSlugError,
-} from "./types.js";
+} from "../domain/types.js";
+import {
+  hasPermission,
+  canManageInSpace,
+  canReadPlace,
+  canReadArea,
+  type AuthorizationContext,
+} from "../domain/authorization.js";
+import {
+  resolvePageLimit,
+  resolveOffset,
+  resolveClampedLimit,
+  resolveAreaLimit,
+} from "./pagination.js";
 
-/**
- * Contexte d'autorisation pour les opérations.
- */
-export interface AuthorizationContext {
-  readonly userId: UUID;
-  readonly roles: readonly string[];
-  readonly permissions: readonly string[];
-  readonly spaceId?: UUID;
-  readonly tenantId: UUID;
+export type { AuthorizationContext } from "../domain/authorization.js";
+
+/** Tags post-filter (application policy, formerly in the repository). */
+function filterByTags<T extends { readonly tags?: readonly string[] }>(
+  places: readonly T[],
+  tags?: readonly string[],
+): T[] {
+  if (!tags?.length) return [...places];
+  return places.filter((place) => (place.tags ?? []).some((tag) => tags.includes(tag)));
 }
 
 /**
- * Vérifie si l'utilisateur a une permission.
- */
-function hasPermission(ctx: AuthorizationContext, permission: string): boolean {
-  if (ctx.permissions.includes("*")) return true;
-  if (ctx.permissions.includes(permission)) return true;
-  if (ctx.roles.some((r) => ["admin", "superadmin", "super-admin", "platform-admin", "platform_admin"].includes(r))) return true;
-  return false;
-}
-
-/**
- * Vérifie si l'utilisateur peut gérer une ressource dans un Space.
- */
-function canManageInSpace(ctx: AuthorizationContext, resourceSpaceId?: UUID): boolean {
-  if (!resourceSpaceId) return hasPermission(ctx, "geon:place:manage") || hasPermission(ctx, "geon:place:manage:tenant");
-  if (ctx.spaceId && ctx.spaceId === resourceSpaceId) {
-    return hasPermission(ctx, "geon:place:manage") || hasPermission(ctx, "geon:place:manage:tenant");
-  }
-  return hasPermission(ctx, "geon:place:manage:tenant");
-}
-
-/**
- * Service de domaine principal pour Geon.
+ * Service applicatif principal pour Geon.
  */
 export class GeonDomainService {
   constructor(
@@ -284,7 +259,7 @@ export class GeonDomainService {
     }
     const place = await this.placeRepo.getPlace(id);
     if (!place) return undefined;
-    if (!this.canReadPlace(place, auth)) return undefined;
+    if (!canReadPlace(place, auth)) return undefined;
     return this.enrichPlace(place);
   }
 
@@ -294,7 +269,7 @@ export class GeonDomainService {
     }
     const place = await this.placeRepo.getPlaceBySlug(slug, spaceId);
     if (!place) return undefined;
-    if (!this.canReadPlace(place, auth)) return undefined;
+    if (!canReadPlace(place, auth)) return undefined;
     return this.enrichPlace(place);
   }
 
@@ -364,7 +339,11 @@ export class GeonDomainService {
       throw new PermissionDeniedError("place", "read");
     }
     // Filtrer par spaceId si pas permission tenant-wide
-    const searchParams = { ...params };
+    const searchParams = {
+      ...params,
+      limit: resolvePageLimit(params.limit),
+      offset: resolveOffset(params.offset),
+    };
     if (!hasPermission(auth, "geon:place:read:tenant") && auth.spaceId) {
       searchParams.spaceId = auth.spaceId;
     }
@@ -382,6 +361,8 @@ export class GeonDomainService {
     }
     const searchParams: Partial<SpatialSearchParams> = {
       ...params,
+      limit: resolvePageLimit(params.limit),
+      offset: resolveOffset(params.offset),
       center,
       radius,
       sortBy: "distance",
@@ -399,26 +380,41 @@ export class GeonDomainService {
     }
     const searchParams: Partial<SpatialSearchParams> = {
       ...params,
+      limit: resolvePageLimit(params.limit),
+      offset: resolveOffset(params.offset),
       ...(!hasPermission(auth, "geon:place:read:tenant") && auth.spaceId
         ? { spaceId: auth.spaceId }
         : {}),
     };
-    return this.placeRepo.searchInArea(areaId, searchParams);
+    const places = await this.placeRepo.searchInArea(areaId, searchParams);
+    // Tags post-filter (application policy): applied within the SQL page,
+    // exactly as the repository did before this tranche.
+    return filterByTags(places, params.tags);
   }
 
-  private canReadPlace(place: Place, auth: AuthorizationContext): boolean {
-    switch (place.visibility) {
-      case "public":
-        return true;
-      case "space":
-        return place.spaceId === auth.spaceId || hasPermission(auth, "geon:place:read:tenant");
-      case "private":
-        return place.ownerId === auth.userId || hasPermission(auth, "geon:place:read:tenant");
-      case "unlisted":
-        return place.ownerId === auth.userId || hasPermission(auth, "geon:place:read:tenant");
-      default:
-        return hasPermission(auth, "geon:place:read:tenant");
+  async searchInGeometry(
+    geometry: GeoAreaGeometry,
+    params: Partial<SpatialSearchParams> = {},
+    auth: AuthorizationContext,
+  ): Promise<PlaceWithDistance[]> {
+    if (!hasPermission(auth, "geon:place:read:tenant")) {
+      throw new PermissionDeniedError("place", "read");
     }
+    const limit = resolvePageLimit(params.limit);
+    const offset = resolveOffset(params.offset);
+    const searchParams: Partial<SpatialSearchParams> = {
+      ...params,
+      limit,
+      offset,
+      ...(!hasPermission(auth, "geon:place:read:tenant") && auth.spaceId
+        ? { spaceId: auth.spaceId }
+        : {}),
+    };
+    // Repository returns every geometry match in createdAt DESC order;
+    // the tags post-filter then the [offset, offset+limit) window are
+    // application policy (same window as the former in-repo slice).
+    const places = await this.placeRepo.searchInGeometry(geometry, searchParams);
+    return filterByTags(places, params.tags).slice(offset, offset + limit);
   }
 
   private async enrichPlace(place: Place): Promise<Place> {
@@ -622,7 +618,10 @@ export class GeonDomainService {
     if (!hasPermission(auth, "geon:location:read:tenant")) {
       throw new PermissionDeniedError("location", "read");
     }
-    return this.locationRepo.searchLocationsNearby(center, radius, options);
+    return this.locationRepo.searchLocationsNearby(center, radius, {
+      ...options,
+      limit: resolveClampedLimit(options.limit),
+    });
   }
 
   private async canReadLocation(location: GeoLocation, auth: AuthorizationContext): Promise<boolean> {
@@ -661,8 +660,8 @@ export class GeonDomainService {
       throw new InvalidCoordinatesError(`Type de zone invalide: ${input.type}`);
     }
 
-    // Valider la géométrie
-    this.validateGeometry(input.geometry);
+    // Valider la géométrie (règle pure du domaine)
+    validateAreaGeometry(input.geometry);
 
     const now = new Date().toISOString();
     const areaId = `area-${randomUUID()}` as UUID;
@@ -709,7 +708,7 @@ export class GeonDomainService {
     }
     const area = await this.areaRepo.getArea(id);
     if (!area) return undefined;
-    if (!this.canReadArea(area, auth)) return undefined;
+    if (!canReadArea(area, auth)) return undefined;
     return area;
   }
 
@@ -724,7 +723,7 @@ export class GeonDomainService {
       throw new InvalidCoordinatesError(`Type de zone invalide: ${patch.type}`);
     }
     if (patch.geometry !== undefined) {
-      this.validateGeometry(patch.geometry);
+      validateAreaGeometry(patch.geometry);
     }
 
     const updated = await this.areaRepo.updateArea(id, patch);
@@ -754,7 +753,7 @@ export class GeonDomainService {
     }
     const area = await this.areaRepo.getArea(areaId);
     if (!area) throw new AreaNotFoundError(areaId);
-    if (!this.canReadArea(area, auth)) {
+    if (!canReadArea(area, auth)) {
       throw new PermissionDeniedError("area", "read", { areaId });
     }
     return this.areaRepo.containsPoint(areaId, point);
@@ -771,51 +770,10 @@ export class GeonDomainService {
     if (!hasPermission(auth, "geon:area:read:tenant") && auth.spaceId) {
       options.spaceId = auth.spaceId;
     }
-    return this.areaRepo.findContainingAreas(point, options);
-  }
-
-  private canReadArea(area: GeoArea, auth: AuthorizationContext): boolean {
-    if (!area.spaceId) return true; // Zone globale
-    return area.spaceId === auth.spaceId || hasPermission(auth, "geon:area:read:tenant");
-  }
-
-  private validateGeometry(geometry: GeoAreaGeometry): void {
-    switch (geometry.type) {
-      case "Point":
-        if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length < 2) {
-          throw new InvalidGeometryError("Point doit avoir au moins [longitude, latitude]");
-        }
-        break;
-      case "Polygon":
-        if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length === 0) {
-          throw new InvalidGeometryError("Polygone doit avoir au moins un anneau");
-        }
-        for (const ring of geometry.coordinates) {
-          if (ring.length < 4) throw new InvalidGeometryError("Chaque anneau doit avoir au moins 4 points (fermé)");
-          // Vérifier fermeture
-          const first = ring[0];
-          const last = ring[ring.length - 1];
-          if (first[0] !== last[0] || first[1] !== last[1]) {
-            throw new InvalidGeometryError("Polygone doit être fermé (premier = dernier point)");
-          }
-        }
-        break;
-      case "MultiPolygon":
-        if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length === 0) {
-          throw new InvalidGeometryError("MultiPolygone doit avoir au moins un polygone");
-        }
-        for (const polygon of geometry.coordinates) {
-          this.validateGeometry({ type: "Polygon", coordinates: polygon });
-        }
-        break;
-      case "Circle":
-        if (!geometry.center || geometry.radius === undefined) {
-          throw new InvalidGeometryError("Cercle doit avoir center et radius");
-        }
-        break;
-      default:
-        throw new InvalidGeometryError(`Type de géométrie non supporté: ${(geometry as GeoAreaGeometry).type}`);
-    }
+    return this.areaRepo.findContainingAreas(point, {
+      ...options,
+      limit: resolveAreaLimit(options.limit),
+    });
   }
 
   // ============================================================

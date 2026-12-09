@@ -6,11 +6,11 @@
 
 import { Container, Router, createBoundedAppBootstrap, MosaixApp, RuntimeKernel, type TenantIdentity } from "@mosaix/sdk";
 import type { ApplicationManifest } from "@mosaix/contracts";
-import type { DatabasePort } from "@mosaix/ports-database";
 
 import { GeonServiceProvider } from "./infrastructure/geon-service-provider.js";
-import type { GeonAdapters } from "./domain/ports.js";
-import type { GeonDomainService } from "./domain/geon.service.js";
+import type { GeonAdapters } from "./infrastructure/geon-adapters.js";
+import type { GeonDomainService } from "./application/geon.service.js";
+import { registerGeonRoutes } from "./presentation/http/geon-routes.js";
 import { MANIFEST } from "./manifest.js";
 
 // =============================================================
@@ -46,6 +46,7 @@ export class GeonAppServiceProvider {
 
   async boot(container: Container, router: Router): Promise<MosaixApp> {
     this.innerProvider.boot(container, router);
+    registerGeonRoutes(router, container.resolve<GeonDomainService>("geonService"));
 
     const kernel = container.resolve<RuntimeKernel>("kernel");
     const tenant = container.resolve<TenantIdentity>("tenant");
@@ -266,6 +267,7 @@ export function createGeonComposition(parentContainer?: Container) {
   const provider = new GeonServiceProvider();
   provider.register(container);
   provider.boot(container, router);
+  registerGeonRoutes(router, container.resolve<GeonDomainService>("geonService"));
 
   return {
     container,
@@ -278,5 +280,8 @@ export function createGeonComposition(parentContainer?: Container) {
 // SECTION 5 — DOMAIN EXPORTS
 // =============================================================
 export * from "./domain/index.js";
-export { PostgresGeonRepository } from "./infrastructure/postgres-repository.js";
-export { GeonServiceProvider } from "./infrastructure/geon-service-provider.js";
+export * from "./application/ports/geon-ports.js";
+export * from "./application/geon.service.js";
+// Concrete infrastructure adapters (PostgresGeonRepository,
+// GeonServiceProvider) are intentionally not re-exported here:
+// no shell/server consumer imports them (checked Phase 2).

@@ -4,28 +4,12 @@
  */
 
 import type {
-  UUID,
-  Place,
-  Address,
-  GeoLocation,
-  GeoArea,
-  ExternalReference,
   PlaceType,
   PlaceVisibility,
   PlaceStatus,
   AddressType,
   AreaType,
   Coordinates,
-  StructuredAddress,
-  CreatePlaceInput,
-  CreateAddressInput,
-  CreateLocationInput,
-  CreateAreaInput,
-  CreateExternalReferenceInput,
-  UpdatePlaceInput,
-  UpdateAddressInput,
-  UpdateAreaInput,
-  GeoProvenance,
   ConfidenceLevel,
   PrivacyLevel,
   GeoAreaGeometry,
@@ -34,14 +18,13 @@ import type {
   GeoJSONMultiPolygon,
   DistanceMeters,
   RadiusMeters,
-  GeoJSONLineString,
   GeoPosition,
-  CRS,
 } from "./types.js";
 import {
   createCoordinates,
   DEFAULT_CRS,
   PLACE_TYPES,
+  InvalidGeometryError,
 } from "./types.js";
 
 export { DEFAULT_CRS };
@@ -301,7 +284,7 @@ export function calculateBoundingBox(geometry: GeoAreaGeometry): {
         }
       }
       break;
-    case "Circle":
+    case "Circle": {
       const { center, radius } = geometry;
       const latDeg = radius / 111320;
       const lonDeg = radius / (111320 * Math.cos((center.latitude * Math.PI) / 180));
@@ -310,9 +293,53 @@ export function calculateBoundingBox(geometry: GeoAreaGeometry): {
       minLat = center.latitude - latDeg;
       maxLat = center.latitude + latDeg;
       break;
+    }
   }
 
   return { minLon, minLat, maxLon, maxLat };
+}
+
+/**
+ * Valide la structure d'une géométrie de zone (règle pure du domaine,
+ * extraite du service applicatif qui l'appelait).
+ */
+export function validateAreaGeometry(geometry: GeoAreaGeometry): void {
+  switch (geometry.type) {
+    case "Point":
+      if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length < 2) {
+        throw new InvalidGeometryError("Point doit avoir au moins [longitude, latitude]");
+      }
+      break;
+    case "Polygon":
+      if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length === 0) {
+        throw new InvalidGeometryError("Polygone doit avoir au moins un anneau");
+      }
+      for (const ring of geometry.coordinates) {
+        if (ring.length < 4) throw new InvalidGeometryError("Chaque anneau doit avoir au moins 4 points (fermé)");
+        // Vérifier fermeture
+        const first = ring[0];
+        const last = ring[ring.length - 1];
+        if (first[0] !== last[0] || first[1] !== last[1]) {
+          throw new InvalidGeometryError("Polygone doit être fermé (premier = dernier point)");
+        }
+      }
+      break;
+    case "MultiPolygon":
+      if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length === 0) {
+        throw new InvalidGeometryError("MultiPolygone doit avoir au moins un polygone");
+      }
+      for (const polygon of geometry.coordinates) {
+        validateAreaGeometry({ type: "Polygon", coordinates: polygon });
+      }
+      break;
+    case "Circle":
+      if (!geometry.center || geometry.radius === undefined) {
+        throw new InvalidGeometryError("Cercle doit avoir center et radius");
+      }
+      break;
+    default:
+      throw new InvalidGeometryError(`Type de géométrie non supporté: ${(geometry as GeoAreaGeometry).type}`);
+  }
 }
 
 /**

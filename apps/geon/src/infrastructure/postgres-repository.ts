@@ -1,7 +1,9 @@
 /**
  * @ijideals/geon — PostgreSQL Repository Adapter
  * Implémentation des ports de persistance pour Geon via DatabasePort + Repository (@mosaix/orm).
- * Suit le même patron que PostgresSpaceRepository (raw SQL via db.query/db.execute).
+ * Aucun SQL littéral : CRUD/ANY/EXISTS/agrégats passent par Repository/QueryBuilder ;
+ * seuls la distance haversine et le recouvrement de tags JSONB restent des
+ * fragments `whereExpression`/`selectExpression`/`orderByExpression` paramétrés.
  *
  * Convention de nommage : les colonnes physiques sont en camelCase, identiques
  * aux propriétés des modèles `@mosaix/orm` (aucune conversion à la lecture).
@@ -9,8 +11,8 @@
  * sans quoi PostgreSQL les replierait en minuscules.
  */
 
-import { Repository, type QueryBuilder } from "@mosaix/orm";
-import type { DatabasePort, DatabaseConnection } from "@mosaix/ports-database";
+import { Model, Repository, type QueryBuilder } from "@mosaix/orm";
+import type { DatabasePort } from "@mosaix/ports-database";
 import type {
   UUID,
   Place,
@@ -29,14 +31,14 @@ import type {
   PrivacyLevel,
 } from "../domain/types.js";
 import { createCoordinates } from "../domain/types.js";
-import {
+import type {
   PlaceRepositoryPort,
   AddressRepositoryPort,
   LocationRepositoryPort,
   AreaRepositoryPort,
   ExternalReferenceRepositoryPort,
-  GeonAdapters,
-} from "../domain/ports.js";
+} from "../application/ports/geon-ports.js";
+import type { GeonAdapters } from "./geon-adapters.js";
 import {
   PlaceModel,
   AddressModel,
@@ -57,7 +59,7 @@ import {
   calculateGeodesicDistance,
   toDistanceMeters,
 } from "../domain/models.js";
-import type { PlaceType, AreaType } from "../domain/types.js";
+import type { AreaType } from "../domain/types.js";
 
 /**
  * Configuration du repository PostgreSQL.
@@ -179,6 +181,31 @@ function applyCoordinates(row: Record<string, unknown>, coordinates?: Coordinate
 }
 
 /**
+ * Modèles internes des tables de jointure lieu ↔ entités liées.
+ * Non exportés : ils ne font pas partie de la surface publique du fichier.
+ * Clé composite (placeId + colonne liée) — aucun `id` synthétique, aucune
+ * colonne `createdAt` portée par les insertions (comportement historique).
+ */
+class PlaceAddressModel extends Model {
+  static override tableName = "geon_place_addresses";
+  placeId!: UUID;
+  addressId!: UUID;
+  isPrimary?: boolean;
+}
+
+class PlaceLocationModel extends Model {
+  static override tableName = "geon_place_locations";
+  placeId!: UUID;
+  locationId!: UUID;
+}
+
+class PlaceAreaModel extends Model {
+  static override tableName = "geon_place_areas";
+  placeId!: UUID;
+  areaId!: UUID;
+}
+
+/**
  * Implémentation des ports de persistance pour Geon via DatabasePort.
  * Le schéma physique (tables, index, colonnes) est défini par les migrations.
  */
@@ -193,6 +220,8 @@ export class PostgresGeonRepository
   private readonly locations: Repository<LocationModel>;
   private readonly areas: Repository<AreaModel>;
   private readonly extRefs: Repository<ExternalReferenceModel>;
+  private readonly placeLocations: Repository<PlaceLocationModel>;
+  private readonly placeAreas: Repository<PlaceAreaModel>;
 
   constructor(config: PostgresRepositoryConfig) {
     if (!config.databasePort) {
@@ -206,37 +235,40 @@ export class PostgresGeonRepository
     this.locations = new Repository<LocationModel>(this.db, LocationModel, "geon_locations", "id");
     this.areas = new Repository<AreaModel>(this.db, AreaModel, "geon_areas", "id");
     this.extRefs = new Repository<ExternalReferenceModel>(this.db, ExternalReferenceModel, "geon_external_references", "id");
-  }
-
-  private async tx<R>(fn: (tx: DatabaseConnection) => Promise<R>): Promise<R> {
-    return this.db.transaction(fn);
+    this.placeLocations = new Repository<PlaceLocationModel>(this.db, PlaceLocationModel, "geon_place_locations");
+    this.placeAreas = new Repository<PlaceAreaModel>(this.db, PlaceAreaModel, "geon_place_areas");
   }
 
   /**
    * INSERT générique à partir d'un objet colonne → valeur, routé vers le
-   * Repository composé de la table (génération SQL par le QueryBuilder ORM,
-   * dialecte dérivé du port — remplace l'ancien INSERT manuel en $n).
+   * Repository de la table (dialecte dérivé du port par l'ORM).
    */
-  private repoForInsert(table: string): { query(): QueryBuilder<Record<string, unknown>> } {
+  private async insertRow(table: string, row: Record<string, unknown>): Promise<void> {
     switch (table) {
       case "geon_places":
-        return this.places;
+        await this.places.create(row);
+        return;
       case "geon_addresses":
-        return this.addresses;
+        await this.addresses.create(row);
+        return;
       case "geon_locations":
-        return this.locations;
+        await this.locations.create(row);
+        return;
       case "geon_areas":
-        return this.areas;
+        await this.areas.create(row);
+        return;
       case "geon_external_references":
-        return this.extRefs;
+        await this.extRefs.create(row);
+        return;
       default:
         throw new Error(`insertRow: table inconnue "${table}"`);
     }
   }
 
-  private async insertRow(table: string, row: Record<string, unknown>): Promise<void> {
-    const { sql, params } = this.repoForInsert(table).query().insert(row).toSQL();
-    await this.db.query(sql, params);
+  /** Exécute un QueryBuilder généré par l'ORM et retourne les lignes brutes. */
+  private async queryRows<T = Record<string, unknown>>(qb: QueryBuilder<Record<string, unknown>>): Promise<T[]> {
+    const { sql, params } = qb.toSQL();
+    return this.db.query<T>(sql, params);
   }
 
   // ============================================================
@@ -244,29 +276,50 @@ export class PostgresGeonRepository
   // ============================================================
 
   /**
-   * Expression SQL de distance géodésique (mètres, formule de haversine)
-   * entre le point ($lonIdx, $latIdx) et les colonnes `longitude`/`latitude`
-   * de la table aliasée `alias`.
+   * Template de distance géodésique (mètres, haversine) pour les fragments
+   * `whereExpression`/`selectExpression`/`orderByExpression` de l'ORM.
+   * Les `?` sont liés dans l'ordre textuel d'apparition : latitude (différence),
+   * latitude (cosinus), longitude — voir `haversineParams`. Même formule que
+   * l'ancien helper manuel ($n), seuls les placeholders changent de forme.
    */
-  private haversineMetersSql(lonIdx: number, latIdx: number, alias = "l"): string {
-    return `(6371000 * 2 * asin(sqrt(
-      power(sin(radians(($${latIdx} - ${alias}."latitude") / 2)), 2) +
-      cos(radians($${latIdx})) * cos(radians(${alias}."latitude")) *
-      power(sin(radians(($${lonIdx} - ${alias}."longitude") / 2)), 2)
-    )))`;
+  private haversineTemplate(alias: string): string {
+    return `(6371000 * 2 * asin(sqrt(power(sin(radians((? - ${alias}."latitude") / 2)), 2) + cos(radians(?)) * cos(radians(${alias}."latitude")) * power(sin(radians((? - ${alias}."longitude") / 2)), 2))))`;
+  }
+
+  /** Paramètres liés de `haversineTemplate`, dans l'ordre textuel des `?`. */
+  private haversineParams(center: Coordinates): unknown[] {
+    return [center.latitude, center.latitude, center.longitude];
   }
 
   /**
-   * Prédicat : le lieu possède au moins une position dans le rayon demandé.
-   * Remplace `ST_DWithin` sans dépendre de PostGIS.
+   * Sous-requête EXISTS : le lieu possède au moins une position dans le rayon
+   * demandé. Remplace `ST_DWithin` sans dépendre de PostGIS.
+   * Corrélation lieu ↔ jointure via `whereColumn` (`geon_places.id`).
    */
-  private placeWithinRadiusSql(lonIdx: number, latIdx: number, radiusIdx: number): string {
-    return `EXISTS (
-      SELECT 1 FROM "geon_place_locations" pl
-      JOIN "geon_locations" l ON l."id" = pl."locationId"
-      WHERE pl."placeId" = "geon_places"."id"
-        AND ${this.haversineMetersSql(lonIdx, latIdx)} <= $${radiusIdx}
-    )`;
+  private placeWithinRadiusSubquery(
+    center: Coordinates,
+    radius: RadiusMeters,
+  ): QueryBuilder<Record<string, unknown>> {
+    return this.locations
+      .query()
+      .from("geon_place_locations AS pl")
+      .select("pl.locationId")
+      .join("geon_locations AS l", "l.id", "=", "pl.locationId")
+      .whereColumn("pl.placeId", "=", "geon_places.id")
+      .whereExpression(`${this.haversineTemplate("l")} <= ?`, [...this.haversineParams(center), radius]);
+  }
+
+  /**
+   * Prédicat d'appartenance aux tags JSONB : au moins un tag demandé est
+   * présent dans le tableau `tags` (intersection non vide). PostgreSQL-only,
+   * comme l'ancien `jsonb_array_elements_text(...) = ANY(...)` manuel ;
+   * le tableau reste lié comme UN paramètre.
+   */
+  private applyTagsOverlap(qb: QueryBuilder<Record<string, unknown>>, tags: readonly string[]): void {
+    qb.whereExpression(
+      `EXISTS (SELECT 1 FROM jsonb_array_elements_text("tags") AS tag WHERE tag = ANY(?::text[]))`,
+      [[...tags]],
+    );
   }
 
   /** Charge en un lot les entités liées aux lieux (évite le N+1). */
@@ -284,26 +337,21 @@ export class PostgresGeonRepository
     if (placeIds.length === 0) return { addresses, locations, areas, references };
     const ids = [...placeIds];
 
-    const [addressRows, locationRows, areaRows, referenceRows] = await Promise.all([
-      this.db.query<Record<string, unknown>>(
-        `SELECT * FROM "geon_addresses" WHERE "placeId" = ANY($1::uuid[]) ORDER BY "isPrimary" DESC`,
-        [ids],
+    // ANY(uuid[]) historiques → whereAny (PostgreSQL, tableau lié en un paramètre).
+    const [addressModels, locationModels, areaModels, referenceModels] = await Promise.all([
+      this.addresses.executeQuery(
+        this.addresses.query().whereAny("placeId", ids).orderBy("isPrimary", "DESC"),
       ),
-      this.db.query<Record<string, unknown>>(
-        `SELECT * FROM "geon_locations" WHERE "placeId" = ANY($1::uuid[])`,
-        [ids],
+      this.locations.executeQuery(this.locations.query().whereAny("placeId", ids)),
+      this.areas.executeQuery(
+        this.areas
+          .query()
+          .from("geon_place_areas AS pa")
+          .select("a.*", "pa.placeId AS linkPlaceId")
+          .join("geon_areas AS a", "a.id", "=", "pa.areaId")
+          .whereAny("pa.placeId", ids),
       ),
-      this.db.query<Record<string, unknown>>(
-        `SELECT a.*, pa."placeId" AS "linkPlaceId"
-           FROM "geon_place_areas" pa
-           JOIN "geon_areas" a ON a."id" = pa."areaId"
-          WHERE pa."placeId" = ANY($1::uuid[])`,
-        [ids],
-      ),
-      this.db.query<Record<string, unknown>>(
-        `SELECT * FROM "geon_external_references" WHERE "placeId" = ANY($1::uuid[])`,
-        [ids],
-      ),
+      this.extRefs.executeQuery(this.extRefs.query().whereAny("placeId", ids)),
     ]);
 
     const push = <T>(map: Map<UUID, T[]>, key: UUID, value: T): void => {
@@ -312,23 +360,21 @@ export class PostgresGeonRepository
       else map.set(key, [value]);
     };
 
-    for (const row of addressRows) {
-      const address = addressModelToDomain(AddressModel.hydrate<AddressModel>(row));
+    for (const model of addressModels) {
+      const address = addressModelToDomain(model);
       if (address.placeId) push(addresses, String(address.placeId), address);
     }
-    for (const row of locationRows) {
-      const location = locationModelToDomain(LocationModel.hydrate<LocationModel>(row));
+    for (const model of locationModels) {
+      const location = locationModelToDomain(model);
       if (location.placeId) push(locations, String(location.placeId), location);
     }
-    for (const row of areaRows) {
-      const placeId = String(row.linkPlaceId);
-      push(areas, placeId, areaModelToDomain(AreaModel.hydrate<AreaModel>(row)));
+    for (const model of areaModels) {
+      const placeId = String(model.toObject().linkPlaceId);
+      push(areas, placeId, areaModelToDomain(model));
     }
-    for (const row of referenceRows) {
-      const reference = externalReferenceModelToDomain(
-        ExternalReferenceModel.hydrate<ExternalReferenceModel>(row),
-      );
-      push(references, String(row.placeId), reference);
+    for (const model of referenceModels) {
+      const reference = externalReferenceModelToDomain(model);
+      push(references, String(model.placeId), reference);
     }
 
     return { addresses, locations, areas, references };
@@ -390,26 +436,24 @@ export class PostgresGeonRepository
   // ============================================================
 
   async createPlace(place: Place): Promise<void> {
-    await this.tx(async () => {
-      await this.insertRow("geon_places", {
-        id: place.id,
-        name: place.name,
-        slug: place.slug,
-        description: place.description ?? null,
-        type: place.type,
-        customType: place.customType ?? null,
-        status: place.status,
-        visibility: place.visibility,
-        primaryAddressId: place.primaryAddressId ?? null,
-        primaryLocationId: place.primaryLocationId ?? null,
-        spaceId: place.spaceId ?? null,
-        ownerId: place.ownerId ?? null,
-        metadata: JSON.stringify(place.metadata ?? {}),
-        tags: JSON.stringify(place.tags ?? []),
-        createdAt: place.createdAt,
-        updatedAt: place.updatedAt,
-        archivedAt: place.archivedAt ?? null,
-      });
+    await this.insertRow("geon_places", {
+      id: place.id,
+      name: place.name,
+      slug: place.slug,
+      description: place.description ?? null,
+      type: place.type,
+      customType: place.customType ?? null,
+      status: place.status,
+      visibility: place.visibility,
+      primaryAddressId: place.primaryAddressId ?? null,
+      primaryLocationId: place.primaryLocationId ?? null,
+      spaceId: place.spaceId ?? null,
+      ownerId: place.ownerId ?? null,
+      metadata: JSON.stringify(place.metadata ?? {}),
+      tags: JSON.stringify(place.tags ?? []),
+      createdAt: place.createdAt,
+      updatedAt: place.updatedAt,
+      archivedAt: place.archivedAt ?? null,
     });
   }
 
@@ -421,12 +465,9 @@ export class PostgresGeonRepository
   }
 
   async getPlaceBySlug(slug: string, spaceId?: UUID): Promise<Place | undefined> {
-    const qb = this.places.query().where("slug", "=", slug).limit(1);
-    if (spaceId) qb.where("spaceId", "=", spaceId);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    if (rows.length === 0) return undefined;
-    const [place] = await this.hydratePlaces(rows);
+    const row = await this.places.firstWhere(spaceId ? { slug, spaceId } : { slug });
+    if (!row) return undefined;
+    const [place] = await this.hydratePlaces([row as unknown as Record<string, unknown>]);
     return place;
   }
 
@@ -456,76 +497,67 @@ export class PostgresGeonRepository
     return place ?? null;
   }
 
+  /**
+   * Filtres communs `listPlaces`/`countPlaces` sur un QueryBuilder lieux
+   * frais : égalités, ANY(text[]) et EXISTS (tags JSONB, rayon haversine).
+   */
+  private applyPlaceFilters(
+    qb: QueryBuilder<Record<string, unknown>>,
+    filters: {
+      spaceId?: UUID;
+      placeTypes?: readonly string[];
+      visibility?: readonly string[];
+      tags?: readonly string[];
+      center?: Coordinates;
+      radius?: RadiusMeters;
+    },
+  ): void {
+    if (filters.spaceId) qb.where("spaceId", "=", filters.spaceId);
+    if (filters.placeTypes?.length) qb.whereAny("type", [...filters.placeTypes]);
+    if (filters.visibility?.length) qb.whereAny("visibility", [...filters.visibility]);
+    if (filters.tags?.length) this.applyTagsOverlap(qb, filters.tags);
+    if (filters.center && filters.radius !== undefined) {
+      qb.whereExists(this.placeWithinRadiusSubquery(filters.center, filters.radius));
+    }
+  }
+
   async listPlaces(params: SpatialSearchParams): Promise<SpatialSearchResult> {
-    const limit = params.limit ?? 50;
+    // Pagination policy (defaults) is resolved by the application layer
+    // and passed in; the repository only executes the given window.
+    // An undefined limit means "no LIMIT clause" for direct callers.
+    const limit = params.limit;
     const offset = params.offset ?? 0;
 
-    const where: string[] = [];
-    const qParams: unknown[] = [];
-    let pIdx = 0;
+    const filtered = this.places.query();
+    this.applyPlaceFilters(filtered, params);
 
-    if (params.spaceId) {
-      pIdx++; where.push(`"spaceId" = $${pIdx}::uuid`); qParams.push(params.spaceId);
-    }
-    if (params.placeTypes?.length) {
-      pIdx++; where.push(`"type" = ANY($${pIdx}::text[])`); qParams.push([...params.placeTypes]);
-    }
-    if (params.visibility?.length) {
-      pIdx++; where.push(`"visibility" = ANY($${pIdx}::text[])`); qParams.push([...params.visibility]);
-    }
-    if (params.tags?.length) {
-      pIdx++;
-      where.push(
-        `EXISTS (SELECT 1 FROM jsonb_array_elements_text("tags") AS tag WHERE tag = ANY($${pIdx}::text[]))`,
-      );
-      qParams.push([...params.tags]);
-    }
-    if (params.center && params.radius !== undefined) {
-      const lonIdx = ++pIdx;
-      qParams.push(params.center.longitude);
-      const latIdx = ++pIdx;
-      qParams.push(params.center.latitude);
-      const radiusIdx = ++pIdx;
-      qParams.push(params.radius);
-      where.push(this.placeWithinRadiusSql(lonIdx, latIdx, radiusIdx));
-    }
-
-    const whereSql = where.length > 0 ? ` WHERE ${where.join(" AND ")}` : "";
-
-    // Colonne calculée de distance (uniquement pour une recherche par proximité).
-    const selectParams: unknown[] = [];
-    let distanceColumn = "";
+    // Colonne calculée de distance (uniquement pour une recherche par proximité) :
+    // scalaire MIN(haversine) corrélé au lieu, exposée via selectExpression.
+    const dataQb = filtered.clone();
     if (params.center) {
-      const lonIdx = qParams.length + selectParams.length + 1;
-      selectParams.push(params.center.longitude);
-      const latIdx = qParams.length + selectParams.length + 1;
-      selectParams.push(params.center.latitude);
-      distanceColumn =
-        `, (SELECT MIN(${this.haversineMetersSql(lonIdx, latIdx)})` +
-        ` FROM "geon_place_locations" pl2 JOIN "geon_locations" l ON l."id" = pl2."locationId"` +
-        ` WHERE pl2."placeId" = "geon_places"."id") AS "distanceM"`;
+      dataQb.selectExpression(
+        "distanceM",
+        `SELECT MIN(${this.haversineTemplate("l")}) FROM "geon_place_locations" AS pl2 JOIN "geon_locations" AS l ON l."id" = pl2."locationId" WHERE pl2."placeId" = "geon_places"."id"`,
+        this.haversineParams(params.center),
+      );
     }
 
-    const orderBy =
+    const orderColumn =
       params.sortBy === "name"
-        ? `"name"`
+        ? "name"
         : params.sortBy === "distance" && params.center
-          ? `"distanceM"`
-          : `"createdAt"`;
+          ? "distanceM"
+          : "createdAt";
     const orderDir = params.sortOrder === "desc" ? "DESC" : params.sortOrder === "asc" ? "ASC" : "DESC";
+    dataQb.orderBy(orderColumn, orderDir);
+    if (limit !== undefined) dataQb.limit(limit);
+    if (params.offset !== undefined) dataQb.offset(offset);
 
-    const nextIdx = qParams.length + selectParams.length;
-    const sql = `SELECT "geon_places".*${distanceColumn} FROM "geon_places"${whereSql} ORDER BY ${orderBy} ${orderDir} LIMIT $${nextIdx + 1} OFFSET $${nextIdx + 2}`;
+    const models = await this.places.executeQuery(dataQb);
+    const rows = models.map((model) => model.toObject());
 
-    const rows = await this.db.query<Record<string, unknown>>(sql, [
-      ...qParams,
-      ...selectParams,
-      limit,
-      offset,
-    ]);
-
-    const countSql = `SELECT COUNT(*) AS cnt FROM "geon_places"${whereSql}`;
-    const countRows = await this.db.query<{ cnt: string }>(countSql, qParams);
+    // total indépendant de la projection/tri/pagination (agrégat ORM sur clone).
+    const countRows = await this.queryRows<{ cnt: string }>(filtered.clone().count("*", "cnt"));
     const total = Number(countRows[0]?.cnt ?? 0);
 
     const places = await this.hydratePlaces(rows, params.center);
@@ -533,7 +565,7 @@ export class PostgresGeonRepository
     return {
       places,
       total,
-      limit,
+      limit: limit ?? rows.length,
       offset,
       hasMore: offset + rows.length < total,
     };
@@ -558,27 +590,21 @@ export class PostgresGeonRepository
     params?: Partial<SpatialSearchParams>,
   ): Promise<PlaceWithDistance[]> {
     // Récupérer les placeId associés à l'area via la table de jointure
-    const areaRows = await this.db.query<{ placeId: UUID }>(
-      `SELECT "placeId" FROM "geon_place_areas" WHERE "areaId" = $1`,
-      [areaId],
-    );
-    const placeIds = areaRows.map((r) => r.placeId);
+    const areaLinks = await this.placeAreas.findWhere({ areaId });
+    const placeIds = areaLinks.map((link) => link.placeId).filter((id): id is UUID => id != null);
     if (placeIds.length === 0) return [];
 
     const qb = this.places.query().whereIn("id", placeIds);
     if (params?.spaceId) qb.where("spaceId", "=", params.spaceId);
-    if (params?.placeTypes?.length) qb.where("type", "IN", params.placeTypes);
-    if (params?.visibility?.length) qb.where("visibility", "IN", params.visibility);
-    qb.limit(params?.limit ?? 50);
-    qb.offset(params?.offset ?? 0);
+    if (params?.placeTypes?.length) qb.whereIn("type", [...params.placeTypes]);
+    if (params?.visibility?.length) qb.whereIn("visibility", [...params.visibility]);
+    if (params?.limit !== undefined) qb.limit(params.limit);
+    if (params?.offset !== undefined) qb.offset(params.offset);
 
-    const { sql, params: qParams } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, qParams);
-    const places = await this.hydratePlaces(rows, params?.center);
-
-    if (!params?.tags?.length) return places;
-    const tags = params.tags;
-    return places.filter((place) => (place.tags ?? []).some((tag) => tags.includes(tag)));
+    const models = await this.places.executeQuery(qb);
+    // The tags post-filter within the page is application policy
+    // (GeonDomainService.searchInArea); the repository executes the SQL page.
+    return this.hydratePlaces(models.map((model) => model.toObject()), params?.center);
   }
 
   async searchInGeometry(
@@ -590,17 +616,18 @@ export class PostgresGeonRepository
     // Pré-filtre SQL par boîte englobante, puis test exact en mémoire sur les
     // géométries JSON (pas de colonne PostGIS).
     const box = calculateBoundingBox(geometry);
-    const locationRows = await this.db.query<{ placeId: UUID; longitude: number; latitude: number }>(
-      `SELECT pl."placeId", l."longitude", l."latitude"
-         FROM "geon_place_locations" pl
-         JOIN "geon_locations" l ON l."id" = pl."locationId"
-        WHERE l."longitude" BETWEEN $1 AND $2
-          AND l."latitude" BETWEEN $3 AND $4`,
-      [box.minLon, box.maxLon, box.minLat, box.maxLat],
+    const locationModels = await this.locations.executeQuery(
+      this.locations
+        .query()
+        .from("geon_place_locations AS pl")
+        .select("pl.placeId", "l.longitude", "l.latitude")
+        .join("geon_locations AS l", "l.id", "=", "pl.locationId")
+        .whereBetween("l.longitude", [box.minLon, box.maxLon])
+        .whereBetween("l.latitude", [box.minLat, box.maxLat]),
     );
 
     const matching = new Set<UUID>();
-    for (const row of locationRows) {
+    for (const row of locationModels) {
       const point = createCoordinates(Number(row.longitude), Number(row.latitude));
       if (isPointInAreaGeometry(point, geometry)) matching.add(String(row.placeId));
     }
@@ -608,64 +635,39 @@ export class PostgresGeonRepository
 
     const qb = this.places.query().whereIn("id", [...matching]);
     if (params?.spaceId) qb.where("spaceId", "=", params.spaceId);
-    if (params?.placeTypes?.length) qb.where("type", "IN", params.placeTypes);
-    if (params?.visibility?.length) qb.where("visibility", "IN", params.visibility);
+    if (params?.placeTypes?.length) qb.whereIn("type", [...params.placeTypes]);
+    if (params?.visibility?.length) qb.whereIn("visibility", [...params.visibility]);
     qb.orderBy("createdAt", "DESC");
 
-    const { sql, params: qParams } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, qParams);
-    let places = await this.hydratePlaces(rows, params?.center);
-
-    if (params?.tags?.length) {
-      const tags = params.tags;
-      places = places.filter((place) => (place.tags ?? []).some((tag) => tags.includes(tag)));
-    }
-
-    const offset = params?.offset ?? 0;
-    return places.slice(offset, offset + (params?.limit ?? 50));
+    const models = await this.places.executeQuery(qb);
+    // Tags post-filter + [offset, offset+limit) window are application
+    // policy (GeonDomainService.searchInGeometry); the repository
+    // returns every geometry match in createdAt DESC order.
+    return this.hydratePlaces(models.map((model) => model.toObject()), params?.center);
   }
 
   async countPlaces(filters: GeoFilters): Promise<number> {
-    const where: string[] = [];
-    const qParams: unknown[] = [];
-    let pIdx = 0;
-
-    if (filters.spaceId) {
-      pIdx++; where.push(`"spaceId" = $${pIdx}::uuid`); qParams.push(filters.spaceId);
-    }
-    if (filters.placeTypes?.length) {
-      pIdx++; where.push(`"type" = ANY($${pIdx}::text[])`); qParams.push([...filters.placeTypes]);
-    }
-    if (filters.tags?.length) {
-      pIdx++;
-      where.push(
-        `EXISTS (SELECT 1 FROM jsonb_array_elements_text("tags") AS tag WHERE tag = ANY($${pIdx}::text[]))`,
-      );
-      qParams.push([...filters.tags]);
-    }
-    if (filters.visibility?.length) {
-      pIdx++; where.push(`"visibility" = ANY($${pIdx}::text[])`); qParams.push([...filters.visibility]);
-    }
-    if (filters.withinRadius) {
-      const lonIdx = ++pIdx;
-      qParams.push(filters.withinRadius.center.longitude);
-      const latIdx = ++pIdx;
-      qParams.push(filters.withinRadius.center.latitude);
-      const radiusIdx = ++pIdx;
-      qParams.push(filters.withinRadius.radius);
-      where.push(this.placeWithinRadiusSql(lonIdx, latIdx, radiusIdx));
-    }
+    const qb = this.places.query();
+    this.applyPlaceFilters(qb, {
+      spaceId: filters.spaceId,
+      placeTypes: filters.placeTypes,
+      visibility: filters.visibility,
+      tags: filters.tags,
+      center: filters.withinRadius?.center,
+      radius: filters.withinRadius?.radius,
+    });
     if (filters.withinArea) {
-      pIdx++;
-      where.push(
-        `EXISTS (SELECT 1 FROM "geon_place_areas" pa WHERE pa."placeId" = "geon_places"."id" AND pa."areaId" = $${pIdx}::uuid)`,
+      const areaId = filters.withinArea;
+      qb.whereExists(
+        this.placeAreas
+          .query()
+          .from("geon_place_areas AS pa")
+          .select("pa.placeId")
+          .whereColumn("pa.placeId", "=", "geon_places.id")
+          .where("pa.areaId", "=", areaId),
       );
-      qParams.push(filters.withinArea);
     }
-
-    const whereSql = where.length > 0 ? ` WHERE ${where.join(" AND ")}` : "";
-    const sql = `SELECT COUNT(*) AS cnt FROM "geon_places"${whereSql}`;
-    const rows = await this.db.query<{ cnt: string }>(sql, qParams);
+    const rows = await this.queryRows<{ cnt: string }>(qb.count("*", "cnt"));
     return Number(rows[0]?.cnt ?? 0);
   }
 
@@ -673,85 +675,70 @@ export class PostgresGeonRepository
     const qb = this.places.query().where("slug", "=", slug).limit(1);
     if (spaceId) qb.where("spaceId", "=", spaceId);
     if (excludeId) qb.where("id", "!=", excludeId);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.length === 0;
+    const models = await this.places.executeQuery(qb);
+    return models.length === 0;
   }
 
   async addAddressToPlace(placeId: UUID, addressId: UUID, isPrimary?: boolean): Promise<void> {
-    await this.tx(async (tx) => {
-      await tx.query(
-        `INSERT INTO "geon_place_addresses" ("placeId", "addressId", "isPrimary")
-         VALUES ($1, $2, $3)
-         ON CONFLICT ("placeId", "addressId") DO UPDATE SET "isPrimary" = EXCLUDED."isPrimary"`,
-        [placeId, addressId, isPrimary ?? false],
+    // Jointure + lieu primaire dans la même transaction (repoFor transactionnel).
+    await this.places.transactionWith(async (repoFor) => {
+      await repoFor(PlaceAddressModel).upsert(
+        { placeId, addressId, isPrimary: isPrimary ?? false },
+        { conflictColumns: ["placeId", "addressId"], updateColumns: ["isPrimary"] },
       );
       if (isPrimary) {
-        await tx.query(
-          `UPDATE "geon_places" SET "primaryAddressId" = $1, "updatedAt" = $2 WHERE "id" = $3`,
-          [addressId, new Date().toISOString(), placeId],
-        );
+        await repoFor(PlaceModel).update(placeId, {
+          primaryAddressId: addressId,
+          updatedAt: new Date().toISOString(),
+        });
       }
     });
   }
 
   async removeAddressFromPlace(placeId: UUID, addressId: UUID): Promise<void> {
-    await this.tx(async (tx) => {
-      await tx.query(
-        `DELETE FROM "geon_place_addresses" WHERE "placeId" = $1 AND "addressId" = $2`,
-        [placeId, addressId],
-      );
-      await tx.query(
-        `UPDATE "geon_places" SET "primaryAddressId" = NULL, "updatedAt" = $2 WHERE "id" = $1 AND "primaryAddressId" = $3`,
-        [placeId, new Date().toISOString(), addressId],
+    await this.places.transactionWith(async (repoFor) => {
+      await repoFor(PlaceAddressModel).deleteWhere({ placeId, addressId });
+      await repoFor(PlaceModel).updateWhere(
+        { id: placeId, primaryAddressId: addressId },
+        { primaryAddressId: null, updatedAt: new Date().toISOString() },
       );
     });
   }
 
   async setPrimaryAddress(placeId: UUID, addressId: UUID): Promise<void> {
-    await this.db.query(
-      `UPDATE "geon_places" SET "primaryAddressId" = $1, "updatedAt" = $2 WHERE "id" = $3`,
-      [addressId, new Date().toISOString(), placeId],
-    );
+    await this.places.update(placeId, {
+      primaryAddressId: addressId,
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   async addLocationToPlace(placeId: UUID, locationId: UUID): Promise<void> {
-    await this.db.query(
-      `INSERT INTO "geon_place_locations" ("placeId", "locationId")
-       VALUES ($1, $2)
-       ON CONFLICT ("placeId", "locationId") DO NOTHING`,
-      [placeId, locationId],
+    await this.placeLocations.upsert(
+      { placeId, locationId },
+      { conflictColumns: ["placeId", "locationId"], updateColumns: [] },
     );
   }
 
   async removeLocationFromPlace(placeId: UUID, locationId: UUID): Promise<void> {
-    await this.db.query(
-      `DELETE FROM "geon_place_locations" WHERE "placeId" = $1 AND "locationId" = $2`,
-      [placeId, locationId],
-    );
+    await this.placeLocations.deleteWhere({ placeId, locationId });
   }
 
   async setPrimaryLocation(placeId: UUID, locationId: UUID): Promise<void> {
-    await this.db.query(
-      `UPDATE "geon_places" SET "primaryLocationId" = $1, "updatedAt" = $2 WHERE "id" = $3`,
-      [locationId, new Date().toISOString(), placeId],
-    );
+    await this.places.update(placeId, {
+      primaryLocationId: locationId,
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   async addAreaToPlace(placeId: UUID, areaId: UUID): Promise<void> {
-    await this.db.query(
-      `INSERT INTO "geon_place_areas" ("placeId", "areaId")
-       VALUES ($1, $2)
-       ON CONFLICT ("placeId", "areaId") DO NOTHING`,
-      [placeId, areaId],
+    await this.placeAreas.upsert(
+      { placeId, areaId },
+      { conflictColumns: ["placeId", "areaId"], updateColumns: [] },
     );
   }
 
   async removeAreaFromPlace(placeId: UUID, areaId: UUID): Promise<void> {
-    await this.db.query(
-      `DELETE FROM "geon_place_areas" WHERE "placeId" = $1 AND "areaId" = $2`,
-      [placeId, areaId],
-    );
+    await this.placeAreas.deleteWhere({ placeId, areaId });
   }
 
   async addExternalReference(placeId: UUID, reference: ExternalReference): Promise<void> {
@@ -769,10 +756,7 @@ export class PostgresGeonRepository
   }
 
   async removeExternalReference(placeId: UUID, referenceId: UUID): Promise<void> {
-    await this.db.query(
-      `DELETE FROM "geon_external_references" WHERE "id" = $1 AND "placeId" = $2`,
-      [referenceId, placeId],
-    );
+    await this.extRefs.deleteWhere({ id: referenceId, placeId });
   }
 
   // ============================================================
@@ -827,10 +811,11 @@ export class PostgresGeonRepository
   }
 
   async getAddressesByPlace(placeId: UUID): Promise<Address[]> {
-    const qb = this.addresses.query().where("placeId", "=", placeId).orderBy("isPrimary", "DESC");
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => addressModelToDomain(AddressModel.hydrate<AddressModel>(r)));
+    const models = await this.addresses.findWhere(
+      { placeId },
+      { orderBy: [{ column: "isPrimary", direction: "DESC" }] },
+    );
+    return models.map((model) => addressModelToDomain(model));
   }
 
   async updateAddress(id: UUID, patch: Record<string, unknown>): Promise<Address | null> {
@@ -877,18 +862,17 @@ export class PostgresGeonRepository
     limit?: number;
     offset?: number;
   }): Promise<Address[]> {
-    const qb = this.addresses.query();
-    if (filters.placeId) qb.where("placeId", "=", filters.placeId);
-    if (filters.type) qb.where("type", "=", filters.type);
-    if (filters.status) qb.where("status", "=", filters.status);
-    if (filters.countryCode) qb.where("countryCode", "=", filters.countryCode);
-    if (filters.postalCode) qb.where("postalCode", "=", filters.postalCode);
-    qb.limit(filters.limit ?? 50);
-    qb.offset(filters.offset ?? 0);
-
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => addressModelToDomain(AddressModel.hydrate<AddressModel>(r)));
+    const where: Record<string, unknown> = {};
+    if (filters.placeId) where.placeId = filters.placeId;
+    if (filters.type) where.type = filters.type;
+    if (filters.status) where.status = filters.status;
+    if (filters.countryCode) where.countryCode = filters.countryCode;
+    if (filters.postalCode) where.postalCode = filters.postalCode;
+    const models = await this.addresses.findWhere(where, {
+      ...(filters.limit !== undefined ? { limit: filters.limit } : {}),
+      ...(filters.offset !== undefined ? { offset: filters.offset } : {}),
+    });
+    return models.map((model) => addressModelToDomain(model));
   }
 
   // ============================================================
@@ -926,20 +910,16 @@ export class PostgresGeonRepository
   }
 
   async getLocationsByPlace(placeId: UUID): Promise<GeoLocation[]> {
-    const qb = this.locations.query().where("placeId", "=", placeId);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => locationModelToDomain(LocationModel.hydrate<LocationModel>(r)));
+    const models = await this.locations.findWhere({ placeId });
+    return models.map((model) => locationModelToDomain(model));
   }
 
   async getExpiredTemporaryLocations(): Promise<GeoLocation[]> {
     const now = new Date().toISOString();
-    const qb = this.locations.query()
-      .where("privacyLevel", "=", "ephemeral")
-      .where("validUntil", "<", now);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => locationModelToDomain(LocationModel.hydrate<LocationModel>(r)));
+    const models = await this.locations.executeQuery(
+      this.locations.query().where("privacyLevel", "=", "ephemeral").where("validUntil", "<", now),
+    );
+    return models.map((model) => locationModelToDomain(model));
   }
 
   async updateLocation(id: UUID, patch: Partial<GeoLocation>): Promise<GeoLocation | null> {
@@ -963,19 +943,18 @@ export class PostgresGeonRepository
     radius: RadiusMeters,
     options?: { privacyLevel?: PrivacyLevel[]; limit?: number },
   ): Promise<GeoLocation[]> {
-    const distanceExpr = this.haversineMetersSql(1, 2, "geon_locations");
-    const qParams: unknown[] = [center.longitude, center.latitude, radius];
-    const where: string[] = [`${distanceExpr} <= $3`];
+    const template = this.haversineTemplate("geon_locations");
+    const qb = this.locations
+      .query()
+      .whereExpression(`${template} <= ?`, [...this.haversineParams(center), radius]);
+    if (options?.privacyLevel?.length) qb.whereAny("privacyLevel", [...options.privacyLevel]);
+    qb.orderByExpression(`${template} ASC`, this.haversineParams(center));
+    // Clamp/default policy lives in the application layer
+    // (resolveClampedLimit); the repository executes the given limit.
+    if (options?.limit !== undefined) qb.limit(options.limit);
 
-    if (options?.privacyLevel?.length) {
-      qParams.push([...options.privacyLevel]);
-      where.push(`"privacyLevel" = ANY($4::text[])`);
-    }
-
-    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 500);
-    const sql = `SELECT * FROM "geon_locations" WHERE ${where.join(" AND ")} ORDER BY ${distanceExpr} ASC LIMIT ${limit}`;
-    const rows = await this.db.query<Record<string, unknown>>(sql, qParams);
-    return rows.map((r) => locationModelToDomain(LocationModel.hydrate<LocationModel>(r)));
+    const models = await this.locations.executeQuery(qb);
+    return models.map((model) => locationModelToDomain(model));
   }
 
   async cleanupExpiredTemporaryLocations(): Promise<number> {
@@ -991,32 +970,30 @@ export class PostgresGeonRepository
   // ============================================================
 
   async createArea(area: GeoArea): Promise<void> {
-    await this.tx(async () => {
-      await this.insertRow("geon_areas", {
-        id: area.id,
-        name: area.name,
-        description: area.description ?? null,
-        type: area.type,
-        customType: area.customType ?? null,
-        geometryType: area.geometry.type,
-        geometryCoordinates: JSON.stringify(
-          area.geometry.type === "Circle"
-            ? { center: area.geometry.center, radius: area.geometry.radius }
-            : area.geometry.coordinates,
-        ),
-        geometryCrs:
-          area.geometry.type === "Circle"
-            ? "EPSG:4326"
-            : (area.geometry.crs?.properties?.name ?? "EPSG:4326"),
-        spaceId: area.spaceId ?? null,
-        ownerId: area.ownerId ?? null,
-        metadata: JSON.stringify(area.metadata ?? {}),
-        tags: JSON.stringify(area.tags ?? []),
-        validFrom: area.validFrom ?? null,
-        validUntil: area.validUntil ?? null,
-        createdAt: area.createdAt,
-        updatedAt: area.updatedAt,
-      });
+    await this.insertRow("geon_areas", {
+      id: area.id,
+      name: area.name,
+      description: area.description ?? null,
+      type: area.type,
+      customType: area.customType ?? null,
+      geometryType: area.geometry.type,
+      geometryCoordinates: JSON.stringify(
+        area.geometry.type === "Circle"
+          ? { center: area.geometry.center, radius: area.geometry.radius }
+          : area.geometry.coordinates,
+      ),
+      geometryCrs:
+        area.geometry.type === "Circle"
+          ? "EPSG:4326"
+          : (area.geometry.crs?.properties?.name ?? "EPSG:4326"),
+      spaceId: area.spaceId ?? null,
+      ownerId: area.ownerId ?? null,
+      metadata: JSON.stringify(area.metadata ?? {}),
+      tags: JSON.stringify(area.tags ?? []),
+      validFrom: area.validFrom ?? null,
+      validUntil: area.validUntil ?? null,
+      createdAt: area.createdAt,
+      updatedAt: area.updatedAt,
     });
   }
 
@@ -1027,17 +1004,13 @@ export class PostgresGeonRepository
   }
 
   async getAreasBySpace(spaceId: UUID): Promise<GeoArea[]> {
-    const qb = this.areas.query().where("spaceId", "=", spaceId);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => areaModelToDomain(AreaModel.hydrate<AreaModel>(r)));
+    const models = await this.areas.findWhere({ spaceId });
+    return models.map((model) => areaModelToDomain(model));
   }
 
   async getAreasByOwner(ownerId: UUID): Promise<GeoArea[]> {
-    const qb = this.areas.query().where("ownerId", "=", ownerId);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => areaModelToDomain(AreaModel.hydrate<AreaModel>(r)));
+    const models = await this.areas.findWhere({ ownerId });
+    return models.map((model) => areaModelToDomain(model));
   }
 
   async updateArea(id: UUID, patch: Record<string, unknown>): Promise<GeoArea | null> {
@@ -1083,15 +1056,15 @@ export class PostgresGeonRepository
     // mémoire après un pré-filtre SQL (espace, type).
     const qb = this.areas.query();
     if (options?.spaceId) qb.where("spaceId", "=", options.spaceId);
-    if (options?.type?.length) qb.where("type", "IN", options.type);
+    if (options?.type?.length) qb.whereIn("type", [...options.type]);
 
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    const limit = options?.limit ?? 100;
-    return rows
-      .map((r) => areaModelToDomain(AreaModel.hydrate<AreaModel>(r)))
-      .filter((area) => isPointInAreaGeometry(point, area.geometry))
-      .slice(0, limit);
+    const models = await this.areas.executeQuery(qb);
+    const containing = models
+      .map((model) => areaModelToDomain(model))
+      .filter((area) => isPointInAreaGeometry(point, area.geometry));
+    // Default limit (100) is application policy, passed in by the
+    // caller; undefined means "no slice" for direct repository callers.
+    return options?.limit === undefined ? containing : containing.slice(0, options.limit);
   }
 
   async findIntersectingAreas(
@@ -1101,15 +1074,13 @@ export class PostgresGeonRepository
     if (!geometry) return [];
     const qb = this.areas.query();
     if (options?.spaceId) qb.where("spaceId", "=", options.spaceId);
-    if (options?.type?.length) qb.where("type", "IN", options.type);
+    if (options?.type?.length) qb.whereIn("type", [...options.type]);
 
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    const limit = options?.limit ?? 100;
-    return rows
-      .map((r) => areaModelToDomain(AreaModel.hydrate<AreaModel>(r)))
-      .filter((area) => this.geometriesIntersect(geometry, area.geometry))
-      .slice(0, limit);
+    const models = await this.areas.executeQuery(qb);
+    const intersecting = models
+      .map((model) => areaModelToDomain(model))
+      .filter((area) => this.geometriesIntersect(geometry, area.geometry));
+    return options?.limit === undefined ? intersecting : intersecting.slice(0, options.limit);
   }
 
   async listAreas(filters: {
@@ -1121,42 +1092,25 @@ export class PostgresGeonRepository
     limit?: number;
     offset?: number;
   }): Promise<GeoArea[]> {
-    const where: string[] = [];
-    const qParams: unknown[] = [];
-    let pIdx = 0;
-
-    if (filters.spaceId) {
-      pIdx++; where.push(`"spaceId" = $${pIdx}::uuid`); qParams.push(filters.spaceId);
-    }
-    if (filters.ownerId) {
-      pIdx++; where.push(`"ownerId" = $${pIdx}::uuid`); qParams.push(filters.ownerId);
-    }
-    if (filters.type?.length) {
-      pIdx++; where.push(`"type" = ANY($${pIdx}::text[])`); qParams.push([...filters.type]);
-    }
-    if (filters.tags?.length) {
-      pIdx++;
-      where.push(
-        `EXISTS (SELECT 1 FROM jsonb_array_elements_text("tags") AS tag WHERE tag = ANY($${pIdx}::text[]))`,
-      );
-      qParams.push([...filters.tags]);
-    }
+    const qb = this.areas.query();
+    if (filters.spaceId) qb.where("spaceId", "=", filters.spaceId);
+    if (filters.ownerId) qb.where("ownerId", "=", filters.ownerId);
+    if (filters.type?.length) qb.whereAny("type", [...filters.type]);
+    if (filters.tags?.length) this.applyTagsOverlap(qb, filters.tags);
     if (filters.validAt) {
-      pIdx++;
-      where.push(`("validFrom" IS NULL OR "validFrom" <= $${pIdx})`);
-      qParams.push(filters.validAt);
-      pIdx++;
-      where.push(`("validUntil" IS NULL OR "validUntil" >= $${pIdx})`);
-      qParams.push(filters.validAt);
+      const validAt = filters.validAt;
+      qb.whereGroup((g) => g.whereNull("validFrom").orWhere("validFrom", "<=", validAt));
+      qb.whereGroup((g) => g.whereNull("validUntil").orWhere("validUntil", ">=", validAt));
     }
+    // Clamp/default policy is application-side (application/pagination.ts);
+    // no application use case calls listAreas yet, so direct callers pass
+    // their window explicitly (undefined = no LIMIT/OFFSET clause).
+    qb.orderBy("createdAt", "DESC");
+    if (filters.limit !== undefined) qb.limit(filters.limit);
+    if (filters.offset !== undefined) qb.offset(filters.offset);
 
-    const whereSql = where.length > 0 ? ` WHERE ${where.join(" AND ")}` : "";
-    const limit = Math.min(Math.max(filters.limit ?? 50, 1), 500);
-    const offset = Math.max(filters.offset ?? 0, 0);
-    const sql = `SELECT * FROM "geon_areas"${whereSql} ORDER BY "createdAt" DESC LIMIT ${limit} OFFSET ${offset}`;
-
-    const rows = await this.db.query<Record<string, unknown>>(sql, qParams);
-    return rows.map((r) => areaModelToDomain(AreaModel.hydrate<AreaModel>(r)));
+    const models = await this.areas.executeQuery(qb);
+    return models.map((model) => areaModelToDomain(model));
   }
 
   // ============================================================
@@ -1184,33 +1138,37 @@ export class PostgresGeonRepository
   }
 
   async getReferencesByPlace(placeId: UUID): Promise<ExternalReference[]> {
-    const qb = this.extRefs.query().where("placeId", "=", placeId);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => externalReferenceModelToDomain(ExternalReferenceModel.hydrate<ExternalReferenceModel>(r)));
+    const models = await this.extRefs.findWhere({ placeId });
+    return models.map((model) => externalReferenceModelToDomain(model));
   }
 
   async getReferencesByArea(areaId: UUID): Promise<ExternalReference[]> {
-    const qb = this.extRefs.query().where("areaId", "=", areaId);
-    const { sql, params } = qb.toSQL();
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
-    return rows.map((r) => externalReferenceModelToDomain(ExternalReferenceModel.hydrate<ExternalReferenceModel>(r)));
+    const models = await this.extRefs.findWhere({ areaId });
+    return models.map((model) => externalReferenceModelToDomain(model));
   }
 
   async findPlacesByEntity(entityType: string, entityId: UUID): Promise<UUID[]> {
-    const rows = await this.db.query<{ placeId: UUID }>(
-      `SELECT "placeId" FROM "geon_external_references" WHERE "entityType" = $1 AND "entityId" = $2 AND "placeId" IS NOT NULL`,
-      [entityType, entityId],
+    const models = await this.extRefs.executeQuery(
+      this.extRefs
+        .query()
+        .select("placeId")
+        .where("entityType", "=", entityType)
+        .where("entityId", "=", entityId)
+        .whereNotNull("placeId"),
     );
-    return rows.map((r) => r.placeId);
+    return models.map((model) => model.placeId as UUID);
   }
 
   async findAreasByEntity(entityType: string, entityId: UUID): Promise<UUID[]> {
-    const rows = await this.db.query<{ areaId: UUID }>(
-      `SELECT "areaId" FROM "geon_external_references" WHERE "entityType" = $1 AND "entityId" = $2 AND "areaId" IS NOT NULL`,
-      [entityType, entityId],
+    const models = await this.extRefs.executeQuery(
+      this.extRefs
+        .query()
+        .select("areaId")
+        .where("entityType", "=", entityType)
+        .where("entityId", "=", entityId)
+        .whereNotNull("areaId"),
     );
-    return rows.map((r) => r.areaId);
+    return models.map((model) => model.areaId as UUID);
   }
 
   async deleteReference(id: UUID): Promise<boolean> {

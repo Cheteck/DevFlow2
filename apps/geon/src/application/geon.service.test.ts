@@ -9,7 +9,7 @@ import type {
   GeocodingProviderPort,
   RoutingProviderPort,
   DomainEventPort,
-} from "./ports.js";
+} from "./ports/geon-ports.js";
 import type {
   UUID,
   Place,
@@ -31,7 +31,6 @@ import type {
   ReverseGeocodingResult,
   AddressSuggestion,
   NormalizedAddressResult,
-  RoutingParams,
   RouteResult,
   DistanceCalculationParams,
   DistanceResult,
@@ -39,7 +38,7 @@ import type {
   DistanceMatrixResult,
   GeoFilters,
   AreaType,
-} from "./types.js";
+} from "../domain/types.js";
 import {
   PlaceNotFoundError,
   PermissionDeniedError,
@@ -47,8 +46,8 @@ import {
   InvalidCoordinatesError,
   InvalidGeometryError,
   RoutingError,
-} from "./types.js";
-import { calculateGeodesicDistance } from "./models.js";
+} from "../domain/types.js";
+import { calculateGeodesicDistance } from "../domain/models.js";
 
 // ============================================================
 // In-memory repository implementing all five ports
@@ -356,7 +355,8 @@ class InMemoryGeonRepository
     return result;
   }
 
-  async findIntersectingAreas(_geometry: GeoFilters["withinGeometry"]): Promise<GeoArea[]> {
+  async findIntersectingAreas(geometry: GeoFilters["withinGeometry"]): Promise<GeoArea[]> {
+    void geometry;
     return [...this.areas.values()];
   }
 
@@ -520,7 +520,7 @@ const ALL_PERMISSIONS = [
   "geon:place:read:tenant",
   "geon:place:update:tenant",
   "geon:place:archive:tenant",
-  "geon:place:manage",
+  "geon:place:manage:tenant",
   "geon:place:manage:tenant",
   "geon:address:create:tenant",
   "geon:address:read:tenant",

@@ -329,12 +329,12 @@ export interface Address extends StructuredAddress {
 /**
  * Entrée pour création d'adresse.
  */
-export interface CreateAddressInput extends Omit<Address, "id" | "createdAt" | "updatedAt" | "verifiedAt"> {}
+export type CreateAddressInput = Omit<Address, "id" | "createdAt" | "updatedAt" | "verifiedAt">;
 
 /**
  * Entrée pour mise à jour d'adresse.
  */
-export interface UpdateAddressInput extends Partial<Omit<Address, "id" | "createdAt" | "updatedAt" | "verifiedAt">> {}
+export type UpdateAddressInput = Partial<Omit<Address, "id" | "createdAt" | "updatedAt" | "verifiedAt">>;
 
 /**
  * Résultat de normalisation d'adresse.
@@ -396,7 +396,7 @@ export interface CreatePlaceInput {
 /**
  * Entrée pour mise à jour de lieu.
  */
-export interface UpdatePlaceInput extends Partial<Omit<Place, "id" | "createdAt" | "updatedAt" | "archivedAt" | "slug">> {}
+export type UpdatePlaceInput = Partial<Omit<Place, "id" | "createdAt" | "updatedAt" | "archivedAt" | "slug">>;
 
 /**
  * Position géographique ponctuelle.
@@ -425,7 +425,7 @@ export interface GeoLocation {
 /**
  * Entrée pour création de position.
  */
-export interface CreateLocationInput extends Omit<GeoLocation, "id" | "createdAt" | "updatedAt"> {}
+export type CreateLocationInput = Omit<GeoLocation, "id" | "createdAt" | "updatedAt">;
 
 /**
  * Zone géographique (surface, périmètre).
@@ -464,12 +464,12 @@ export interface GeoArea {
 /**
  * Entrée pour création de zone.
  */
-export interface CreateAreaInput extends Omit<GeoArea, "id" | "createdAt" | "updatedAt"> {}
+export type CreateAreaInput = Omit<GeoArea, "id" | "createdAt" | "updatedAt">;
 
 /**
  * Entrée pour mise à jour de zone.
  */
-export interface UpdateAreaInput extends Partial<Omit<GeoArea, "id" | "createdAt" | "updatedAt">> {}
+export type UpdateAreaInput = Partial<Omit<GeoArea, "id" | "createdAt" | "updatedAt">>;
 
 /**
  * Référence vers une entité métier externe ou source externe.
@@ -489,7 +489,7 @@ export interface ExternalReference {
 /**
  * Entrée pour création de référence externe.
  */
-export interface CreateExternalReferenceInput extends Omit<ExternalReference, "id" | "createdAt"> {}
+export type CreateExternalReferenceInput = Omit<ExternalReference, "id" | "createdAt">;
 
 /**
  * Résultat issu d'un fournisseur géographique, avec provenance et confiance.
@@ -511,12 +511,12 @@ export interface GeoProviderResult<T = unknown> {
 /**
  * Résultat de géocodage direct (adresse → coordonnées).
  */
-export interface ForwardGeocodingResult extends GeoProviderResult<GeocodingMatch[]> {}
+export type ForwardGeocodingResult = GeoProviderResult<GeocodingMatch[]>;
 
 /**
  * Résultat de géocodage inverse (coordonnées → adresse).
  */
-export interface ReverseGeocodingResult extends GeoProviderResult<GeocodingMatch[]> {}
+export type ReverseGeocodingResult = GeoProviderResult<GeocodingMatch[]>;
 
 /**
  * Correspondance de géocodage.

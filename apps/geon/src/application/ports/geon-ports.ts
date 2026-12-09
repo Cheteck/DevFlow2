@@ -1,6 +1,9 @@
 /**
- * @ijideals/geon — Repository Ports
- * Interfaces for data persistence (DatabasePort adapters implement these).
+ * @ijideals/geon — Application ports
+ * Outgoing ports consumed by the application service; infrastructure
+ * repositories implement them. (Formerly domain/ports.ts — moved here
+ * in the hexagonal Phase 2 tranche; the `GeonAdapters` bag, which
+ * carries a DatabasePort, now lives in infrastructure/geon-adapters.ts.)
  */
 
 import type {
@@ -10,11 +13,6 @@ import type {
   GeoLocation,
   GeoArea,
   ExternalReference,
-  CreatePlaceInput,
-  CreateAddressInput,
-  CreateLocationInput,
-  CreateAreaInput,
-  CreateExternalReferenceInput,
   UpdatePlaceInput,
   UpdateAddressInput,
   UpdateAreaInput,
@@ -24,9 +22,8 @@ import type {
   GeoFilters,
   Coordinates,
   RadiusMeters,
-  DistanceMeters,
   StructuredAddress,
-} from "./types.js";
+} from "../../domain/types.js";
 
 /**
  * Port pour la persistance des lieux.
@@ -251,13 +248,13 @@ export interface GeocodingProviderPort {
     language?: string;
     countryCode?: string;
     limit?: number;
-  }): Promise<import("./types.js").ForwardGeocodingResult>;
+  }): Promise<import("../../domain/types.js").ForwardGeocodingResult>;
 
   /** Géocodage inverse : coordonnées → adresse structurée. */
   reverseGeocode(coordinates: Coordinates, options?: {
     language?: string;
     limit?: number;
-  }): Promise<import("./types.js").ReverseGeocodingResult>;
+  }): Promise<import("../../domain/types.js").ReverseGeocodingResult>;
 
   /** Suggestions d'adresses (autocomplétion). */
   suggestAddresses(query: string, options?: {
@@ -266,10 +263,10 @@ export interface GeocodingProviderPort {
     limit?: number;
     center?: Coordinates;
     radius?: RadiusMeters;
-  }): Promise<import("./types.js").AddressSuggestion[]>;
+  }): Promise<import("../../domain/types.js").AddressSuggestion[]>;
 
   /** Normalise une adresse. */
-  normalizeAddress(address: StructuredAddress): Promise<import("./types.js").NormalizedAddressResult>;
+  normalizeAddress(address: StructuredAddress): Promise<import("../../domain/types.js").NormalizedAddressResult>;
 
   /** Vérifie la santé du fournisseur. */
   healthCheck(): Promise<{ healthy: boolean; latencyMs?: number; quotaRemaining?: number }>;
@@ -283,13 +280,13 @@ export interface RoutingProviderPort {
   readonly providerName: string;
 
   /** Calcule un itinéraire entre plusieurs waypoints. */
-  getRoute(params: import("./types.js").RoutingParams): Promise<import("./types.js").RouteResult>;
+  getRoute(params: import("../../domain/types.js").RoutingParams): Promise<import("../../domain/types.js").RouteResult>;
 
   /** Calcule une distance (géodésique ou routière). */
-  calculateDistance(params: import("./types.js").DistanceCalculationParams): Promise<import("./types.js").DistanceResult>;
+  calculateDistance(params: import("../../domain/types.js").DistanceCalculationParams): Promise<import("../../domain/types.js").DistanceResult>;
 
   /** Calcule une matrice de distances. */
-  calculateMatrix(params: import("./types.js").DistanceMatrixParams): Promise<import("./types.js").DistanceMatrixResult>;
+  calculateMatrix(params: import("../../domain/types.js").DistanceMatrixParams): Promise<import("../../domain/types.js").DistanceMatrixResult>;
 
   /** Vérifie la santé du fournisseur. */
   healthCheck(): Promise<{ healthy: boolean; latencyMs?: number; quotaRemaining?: number }>;
@@ -311,13 +308,7 @@ export interface DomainEventPort {
 }
 
 /**
- * Configuration des adaptateurs pour le BAC geon.
+ * Note: the former `GeonAdapters` bag (which referenced `DatabasePort`)
+ * moved to `infrastructure/geon-adapters.ts` — domain/application port
+ * files must not import `@mosaix/ports-database`.
  */
-export interface GeonAdapters {
-  databasePort?: import("@mosaix/ports-database").DatabasePort;
-  geocodingProviders?: GeocodingProviderPort[];
-  routingProviders?: RoutingProviderPort[];
-  defaultGeocodingProvider?: string;
-  defaultRoutingProvider?: string;
-  eventPort?: DomainEventPort;
-}
