@@ -73,8 +73,6 @@ export async function createPortfolioCapabilityKernel(
     createPortfolioApp,
     OrmVendableRepository,
     OrmProposalRepository,
-    PostgresVendableRepository,
-    PostgresProposalRepository,
   } = await import("../../apps/portfolio/src/index.js");
   const { applyCapabilityGrants } = await import("@mosaix/server");
 
@@ -95,20 +93,15 @@ export async function createPortfolioCapabilityKernel(
       tracer: new InMemoryTracer(),
     },
   });
-  // The BAC provider defaults to the ORM adapters, which are only safe on
-  // SQLite: their raw statements keep camelCase identifiers unquoted, which
-  // PostgreSQL folds to lowercase (`shortdescription does not exist`). Mirror
-  // the BAC's own selector (`createVendableRepositoryFor`) so the pilot reads
-  // the same rows as the rest of the platform.
-  const isPostgres = db.capabilities.dialect === "postgres";
-
+  // Mirror the BAC's own selector (`createVendableRepositoryFor`): the ORM
+  // adapters are the single persistence implementation behind DatabasePort and
+  // absorb dialect differences (PostgreSQL identifier folding included), so the
+  // pilot reads the same rows as the rest of the platform.
   // Registration tenant is neutral: the kernel authorizes against the
   // per-request tenant supplied by the HTTP surface, never this one.
   await createPortfolioApp(kernel, { organizationId: "default" }, {
-    vendableRepository: () =>
-      isPostgres ? new PostgresVendableRepository(db) : new OrmVendableRepository(db),
-    proposalRepository: () =>
-      isPostgres ? new PostgresProposalRepository(db) : new OrmProposalRepository(db),
+    vendableRepository: () => new OrmVendableRepository(db),
+    proposalRepository: () => new OrmProposalRepository(db),
   });
   applyCapabilityGrants(kernel.permissions, grants);
   return kernel;

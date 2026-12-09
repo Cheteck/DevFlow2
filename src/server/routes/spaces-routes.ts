@@ -549,3 +549,167 @@ export async function handleSpacesProfileRoutes(
     return true;
   }
 }
+
+// ─── Space module toggle (POST /api/spaces/:spaceId/capabilities) ───────────
+// Bascule d'un module du Space depuis le dashboard (formulaire) ou en JSON.
+// L'autorisation est revérifiée ici (tenant de session + gestionnaire via la
+// règle domaine) avant délégation au toggle persisté du BAC ; l'action
+// explicite `enabled` est requise sur cette route (le bouton l'envoie
+// toujours). La surface JSON `/api/spaces/capabilities` (capability
+// `spaces.module.toggle`) reste l'équivalent API machine.
+
+/** Projection minimale pour autoriser la bascule (tenant inclus). */
+export interface SpaceModuleSubject {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly ownerId: string;
+  readonly team: ReadonlyArray<{ readonly userId: string; readonly role: string }>;
+}
+
+/** Narrow port implemented by the Spaces domain (composition root adapter). */
+export interface SpaceModuleToggleService {
+  getSpaceAsync(spaceId: string): Promise<SpaceModuleSubject | undefined>;
+  toggleCapability(
+    spaceId: string,
+    capability: string,
+    enabled: boolean,
+  ): Promise<{ id: string; enabledCapabilities: readonly string[] }>;
+}
+
+export interface SpacesModuleToggleRouteDeps {
+  currentUser?: {
+    readonly id: string;
+    readonly roles?: readonly string[];
+    readonly permissions?: readonly string[];
+  };
+  /** Tenant de session serveur ; un Space d'un autre tenant est refusé. */
+  tenantId?: string;
+  spaceService?: SpaceModuleToggleService;
+  /** Autorisation centralisée dans le domaine (`isSpaceManager`). */
+  canManage?: (
+    space: SpaceModuleSubject,
+    viewer: {
+      readonly userId: string;
+      readonly roles?: readonly string[];
+      readonly permissions?: readonly string[];
+    },
+  ) => boolean;
+}
+
+const MODULES_PATH_RE = /^\/api\/spaces\/([^/]+)\/capabilities$/;
+
+function parseModuleBody(
+  raw: string,
+  contentType: string,
+): Record<string, unknown> {
+  if (contentType.includes("application/x-www-form-urlencoded")) {
+    const params = new URLSearchParams(raw);
+    const out: Record<string, unknown> = {};
+    for (const key of ["capability", "enabled"]) {
+      const value = params.get(key);
+      if (value !== null) out[key] = value;
+    }
+    return out;
+  }
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+export async function handleSpacesModuleToggleRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  parsedUrl: URL,
+  deps: SpacesModuleToggleRouteDeps = {},
+): Promise<boolean> {
+  const match = MODULES_PATH_RE.exec(parsedUrl.pathname);
+  if (!match) return false;
+  const spaceId = (match[1] ?? "").trim();
+  if (!spaceId) return false;
+
+  const modulesPath = `/spaces?view=dashboard&page=modules&space=${encodeURIComponent(spaceId)}`;
+  const fail = (statusCode: number, code: string, error: string): true => {
+    if (wantsHtml(req)) {
+      redirect(res, `${modulesPath}&error=${encodeURIComponent(code)}`);
+      return true;
+    }
+    json(res, statusCode, { error, code });
+    return true;
+  };
+
+  if (req.method !== "POST") {
+    json(res, 405, { error: "Method not allowed, use POST to toggle a module." });
+    return true;
+  }
+
+  const userId = (deps.currentUser?.id ?? "").trim();
+  if (!userId || userId === "guest") {
+    if (wantsHtml(req)) {
+      redirect(res, `/login?next=${encodeURIComponent(modulesPath)}`);
+      return true;
+    }
+    json(res, 401, { error: "Authentication required to toggle a space module." });
+    return true;
+  }
+
+  const spaceService = deps.spaceService;
+  const canManage = deps.canManage;
+  if (!spaceService || !canManage) {
+    json(res, 503, { error: "Space service unavailable." });
+    return true;
+  }
+
+  const space = await spaceService.getSpaceAsync(spaceId);
+  if (!space) {
+    return fail(404, "not_found", "Space not found.");
+  }
+  const sessionTenant = (deps.tenantId ?? "").trim();
+  if (sessionTenant !== "" && space.tenantId !== sessionTenant) {
+    return fail(403, "forbidden", "Your role cannot manage this space.");
+  }
+
+  const viewer = {
+    userId,
+    roles: deps.currentUser?.roles ?? [],
+    permissions: deps.currentUser?.permissions ?? [],
+  };
+  if (!canManage(space, viewer)) {
+    return fail(403, "forbidden", "Your role cannot manage this space.");
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = parseModuleBody(await readBody(req), req.headers["content-type"] ?? "");
+  } catch {
+    return fail(400, "bad_body", "Malformed body (JSON or urlencoded expected).");
+  }
+
+  const capability =
+    typeof body.capability === "string" ? body.capability.trim() : "";
+  if (capability.length === 0) {
+    return fail(400, "invalid_capability", "Field 'capability' is required.");
+  }
+  const enabledRaw = body.enabled;
+  const enabled =
+    enabledRaw === true || enabledRaw === "true"
+      ? true
+      : enabledRaw === false || enabledRaw === "false"
+        ? false
+        : undefined;
+  if (enabled === undefined) {
+    return fail(400, "invalid_enabled", "Field 'enabled' must be a boolean.");
+  }
+
+  try {
+    const updated = await spaceService.toggleCapability(spaceId, capability, enabled);
+    if (wantsHtml(req)) {
+      redirect(res, `${modulesPath}&saved=1`);
+      return true;
+    }
+    json(res, 200, { id: updated.id, enabledCapabilities: updated.enabledCapabilities });
+    return true;
+  } catch (err) {
+    json(res, 500, {
+      error: err instanceof Error ? err.message : "Module toggle failed.",
+    });
+    return true;
+  }
+}

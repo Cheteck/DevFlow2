@@ -150,17 +150,18 @@ describe("capability kernel adapters (dialect parity with the BAC)", () => {
     return call?.[2];
   }
 
-  it("selects the PostgreSQL repositories when the port is PostgreSQL", async () => {
+  it("selects the ORM repositories when the port is PostgreSQL (single implementation)", async () => {
     await createPortfolioCapabilityKernel(
       { capabilities: { dialect: "postgres" } } as never,
       [],
     );
 
     const adapters = adaptersPassedToPortfolioApp();
-    // The BAC's ORM adapters fold camelCase identifiers on PostgreSQL; the
-    // pilot must read the same rows as the rest of the platform.
-    expect(adapters?.vendableRepository?.()).toEqual({ kind: "pg-vendable" });
-    expect(adapters?.proposalRepository?.()).toEqual({ kind: "pg-proposal" });
+    // The ORM adapters are the single persistence implementation behind
+    // DatabasePort and absorb dialect differences, so the pilot reads the
+    // same rows as the rest of the platform on PostgreSQL too.
+    expect(adapters?.vendableRepository?.()).toEqual({ kind: "orm-vendable" });
+    expect(adapters?.proposalRepository?.()).toEqual({ kind: "orm-proposal" });
   });
 
   it("keeps the ORM repositories on SQLite", async () => {
