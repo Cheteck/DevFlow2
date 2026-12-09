@@ -10,10 +10,12 @@ import {
   renderMobileNotificationsSheet,
   renderMobileBottomNav,
   renderPrimarySidebar,
+  renderSecondaryNavFromViewModel,
   renderSecondarySidebar,
   renderUserMenuDrawer,
   PRIMARY_RAIL_SHARED_CSS,
 } from "./renderer.js";
+import type { ShellSecondaryNavViewModel } from "./config/view-models.js";
 import { getShellClientScripts } from "./client/shell-client-scripts.js";
 import { ANONYMOUS_NAV_PROFILE } from "./bac-access.js";
 import { buildNavProfile } from "./bac-access.js";
@@ -119,6 +121,40 @@ describe("mobile bottom nav", () => {
 
     const profile = renderMobileBottomNav("/solara?view=profile", MEMBER, null);
     expect(profile).toMatch(/data-mobile-index="4"[^>]*aria-current="page"/);
+  });
+
+  it("renders the space switcher only when the view model carries spaces", () => {
+    const base: ShellSecondaryNavViewModel = {
+      bacId: "spaces",
+      bacName: "Espaces",
+      bacRoute: "/spaces",
+      contextTitle: "Espaces",
+      actions: [{ id: "a", label: "Aperçu", route: "/spaces", type: "navigate" }],
+    };
+
+    const withSpaces = renderSecondaryNavFromViewModel(
+      {
+        ...base,
+        spaces: [
+          { id: "s1", name: "Atelier", active: true },
+          { id: "s2", name: "Boutique", active: false },
+        ],
+      },
+      null,
+      "/spaces?view=dashboard",
+    );
+    expect(withSpaces).toContain("Espace actif");
+    expect(withSpaces).toContain('onchange="switchActiveSpace(this.value)"');
+    expect(withSpaces).toContain('<option value="s1" selected>Atelier</option>');
+    expect(withSpaces).toContain('<option value="s2">Boutique</option>');
+    expect(withSpaces).toContain('<option value="none">Compte personnel</option>');
+
+    const withoutSpaces = renderSecondaryNavFromViewModel(
+      base,
+      null,
+      "/spaces?view=dashboard",
+    );
+    expect(withoutSpaces).not.toContain("switchActiveSpace(this.value)");
   });
 
   it("points the Compte item at the acting-as Space profile", () => {

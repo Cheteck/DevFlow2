@@ -52,6 +52,7 @@ import { DynamicBacRegistry } from "./dynamic-bac-registry.js";
 import {
   getActiveUserProfile,
   resolveActiveSpaceContext,
+  type SpaceProfile,
   type UserProfile,
 } from "./profiles.js";
 import {
@@ -638,6 +639,10 @@ async function resolveSecondaryNavViewModel(
   visiblePermissions: readonly string[],
   principalId?: string,
   experienceState?: ShellExperienceContext,
+  spacesContext?: {
+    availableSpaces: readonly SpaceProfile[];
+    activeSpaceId?: string;
+  },
 ): Promise<ShellSecondaryNavViewModel | undefined> {
   const fallback = config
     ? buildSecondaryNavViewModelFromConfig(config, bac.id, url)
@@ -653,8 +658,9 @@ async function resolveSecondaryNavViewModel(
   // de contexte les fournit déjà aux requêtes anonymes, sans principal).
   // On conserve donc les capacités du port de contexte pour cette surface,
   // sans affaiblir le filtre strict des surfaces de gestion (dashboard).
-  const isPublicProfileSurface =
-    experienceSurfaceRegistry.matchRoute(url)?.surface.id === "spaces.profile";
+  const matchedSurfaceId =
+    experienceSurfaceRegistry.matchRoute(url)?.surface.id;
+  const isPublicProfileSurface = matchedSurfaceId === "spaces.profile";
   let enabledCapabilities: readonly string[] | undefined =
     context?.enabledCapabilities;
   if (spaceId && principalId && hasSpaceContextPort() && !isPublicProfileSurface) {
@@ -673,7 +679,7 @@ async function resolveSecondaryNavViewModel(
         ? []
         : experienceState.experience.composition.activeContributions;
 
-  return buildExperienceSecondaryNav({
+  const viewModel = buildExperienceSecondaryNav({
     url,
     bacId: bac.id,
     bacName: bac.name,
@@ -683,6 +689,31 @@ async function resolveSecondaryNavViewModel(
     ...(activeContributions !== undefined ? { activeContributions } : {}),
     ...(fallback !== undefined ? { fallback } : {}),
   });
+
+  // Switcher d'espace (acting-as) : uniquement sur le cadre du dashboard
+  // Spaces, pendant la navigation dans le dashboard. Les espaces listés sont
+  // ceux déjà filtrés pour le principal (`availableSpaces` du port Spaces) ;
+  // aucun autre Space n'est révélé. Sans surface dashboard ou sans espace
+  // accessible, la sidebar reste inchangée.
+  if (viewModel === undefined || matchedSurfaceId !== "spaces.dashboard") {
+    return viewModel;
+  }
+  const availableSpaces = spacesContext?.availableSpaces ?? [];
+  if (availableSpaces.length === 0) return viewModel;
+  const targetedSpace = spaceId
+    ? availableSpaces.find(
+        (space) => space.id === spaceId || space.handle === `@${spaceId}`,
+      )
+    : undefined;
+  const activeSpaceId = targetedSpace?.id ?? spacesContext?.activeSpaceId;
+  return {
+    ...viewModel,
+    spaces: availableSpaces.map((space) => ({
+      id: space.id,
+      name: space.name,
+      active: space.id === activeSpaceId,
+    })),
+  };
 }
 
 async function handleRequest(
@@ -981,6 +1012,7 @@ async function handleRequest(
           currentUser.permissions,
           activePrincipalId,
           experienceState,
+          { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
         );
         const html = renderBacPage({
           activeMode: currentThemeMode,
@@ -1136,6 +1168,7 @@ async function handleRequest(
         currentUser.permissions,
         activePrincipalId,
         experienceState,
+        { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
       );
 
       const html = renderBacPage({
@@ -1235,6 +1268,7 @@ async function handleRequest(
         currentUser.permissions,
         activePrincipalId,
         experienceState,
+        { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
       );
 
       const html = renderBacPage({

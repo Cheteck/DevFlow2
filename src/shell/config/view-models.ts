@@ -114,6 +114,19 @@ export interface ShellSecondaryNavViewModel {
    */
   groups?: ShellActionGroupViewModel[];
   cta?: ShellActionViewModel; // Call-to-action principal
+  /**
+   * Switcher d'espace (acting-as) en tête de sidebar, présent uniquement
+   * sur les surfaces dashboard de Space : espaces accessibles au principal
+   * (déjà filtrés par le port Spaces côté pipeline), exactement un actif.
+   */
+  spaces?: readonly ShellSecondaryNavSpaceViewModel[];
+}
+
+/** Un espace du switcher de sidebar (nom d'affichage + état actif). */
+export interface ShellSecondaryNavSpaceViewModel {
+  id: string;
+  name: string;
+  active: boolean;
 }
 
 /** A labelled group of secondary-nav actions. */

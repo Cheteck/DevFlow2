@@ -317,6 +317,32 @@ export function getCtaConfig(bacId: string, customLabel?: string): CtaConfig {
  * Aucune branche BAC spécifique n'est codée en dur : les actions, titres et
  * libellés viennent entièrement de la configuration du projet.
  */
+/**
+ * Switcher d'espace (acting-as) en tête de sidebar : présent uniquement
+ * quand le ViewModel porte des espaces (surface dashboard Spaces). Le
+ * changement délègue à `switchActiveSpace` (cookie de sélection + reload),
+ * exactement comme le sélecteur du tiroir utilisateur.
+ */
+function renderSpaceSwitcher(
+  spaces: ShellSecondaryNavViewModel["spaces"],
+): string {
+  if (!spaces || spaces.length === 0) return "";
+  const hasActive = spaces.some((space) => space.active);
+  return `
+        <div class="px-0.5 pb-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant px-2">Espace actif</span>
+          <select onchange="switchActiveSpace(this.value)" aria-label="Changer d'espace actif" class="mt-1 w-full bg-surface-container/60 hover:bg-surface-container focus:bg-surface-container border border-outline-variant/20 rounded-xl px-3 py-2 text-xs font-semibold text-on-surface cursor-pointer transition focus:outline-none">
+            <option value="none"${hasActive ? "" : " selected"}>Compte personnel</option>
+            ${spaces
+              .map(
+                (space) =>
+                  `<option value="${escapeHtml(space.id)}"${space.active ? " selected" : ""}>${escapeHtml(space.name)}</option>`,
+              )
+              .join("")}
+          </select>
+        </div>`;
+}
+
 export function renderSecondaryNavFromViewModel(
   secondaryNav: ShellSecondaryNavViewModel,
   // `activeSpace` reste accepté pour compatibilité d'appel : l'indicateur
@@ -405,6 +431,7 @@ export function renderSecondaryNavFromViewModel(
         >&times;</button>
       </div>
 
+      ${renderSpaceSwitcher(secondaryNav.spaces)}
       <!-- Contextual Action Items (déclaratifs, provenant de la configuration du projet) -->
       <div id="mosaix-slot-shell-sidebar-secondary" data-mosaix-slot="shell.sidebar.secondary" class="flex flex-col gap-0.5 flex-grow overflow-y-auto pr-1 secondary-sidebar-scroll transition-all">
         <div class="flex items-center justify-between px-2 pt-0.5 mb-0.5">
@@ -792,6 +819,7 @@ export function renderMobileSecondaryNav(
             <span class="material-symbols-outlined text-xl" aria-hidden="true">close</span>
           </button>
         </header>
+        ${renderSpaceSwitcher(secondaryNav.spaces)}
         <nav aria-label="Navigation contextuelle" class="flex flex-col gap-1">${body}</nav>
       </aside>
     </div>`;
