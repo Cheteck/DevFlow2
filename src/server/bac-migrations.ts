@@ -1,5 +1,7 @@
 /**
- * @shell ÔÇö Phase-0 BAC migration aggregation (transverse wiring, PRD-0006 R7).
+ * @server — Composition-root module: imports every BAC migration provider
+ * (the Shell layer must never import applications; the shell registry
+ * receives these providers through an injected registration callback). ÔÇö Phase-0 BAC migration aggregation (transverse wiring, PRD-0006 R7).
  *
  * The shell `MigrationRegistry` is the single aggregation point for every
  * migration provider (PRD-0006 ┬º"le Registry est un agr├®gateur de providers").

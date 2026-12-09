@@ -13,7 +13,6 @@ import { ShellCoreMigrationProvider } from "./database/core-migration.js";
 import { MinimalCoreMigrationProvider } from "./database/minimal-core-migration.js";
 import { MobileBridgeMigrationProvider } from "./database/mobile-bridge-migration.js";
 import { FeatureFlagsMigrationProvider } from "./database/feature-flags-migration.js";
-import { registerBacMigrations } from "./bac-migrations.js";
 
 /**
  * Builds the shell registry, optionally with the PostgreSQL-only follow-up
@@ -24,6 +23,7 @@ import { registerBacMigrations } from "./bac-migrations.js";
  */
 export function createShellMigrationRegistry(
   dialect: "sqlite" | "postgres" = "sqlite",
+  registerAdditionalMigrations?: (registry: MigrationRegistry) => void,
 ): MigrationRegistry {
   const registry = new MigrationRegistry();
   if (dialect === "postgres") {
@@ -35,7 +35,9 @@ export function createShellMigrationRegistry(
     registry.register(new ShellThemeMigrationProvider());
     registry.register(new MobileBridgeMigrationProvider());
     registry.register(new FeatureFlagsMigrationProvider());
-    registerBacMigrations(registry);
+    // BAC providers are registered by the composition root (src/server)
+    // through this callback: the Shell layer never imports applications.
+    registerAdditionalMigrations?.(registry);
   } else {
     // SQLite (tests, local dev): keep full shell core for compatibility.
     registry.register(new ShellCoreMigrationProvider());
