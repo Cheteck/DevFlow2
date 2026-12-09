@@ -1,65 +1,37 @@
 /**
- * @server/routes — Shell Realtime Feed API Routes
+ * @server/routes — Shell Realtime Feed API Routes (lecture legacy)
+ *
+ * DEC-14 convergence : la publication passe par `POST /api/solara/posts`
+ * (surface capability Solara, ADR-0047). `POST /api/feed` est retiré (405) ;
+ * seule la lecture du feed historique du Shell subsiste.
  */
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
-import { escapeHtml } from "@mosaix/support";
-import { type FeedPost } from "../../shell/feed-store.js";
 import type { FeedService } from "../../shell/feed-service.js";
 import type { DistributedEventBackplane } from "../../shell/event-backplane.js";
 import type { UserProfile } from "../../shell/profiles.js";
-import { readLimitedJson } from "../utils/safe-body-parser.js";
 
 export async function handleFeedRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   parsedUrl: URL,
-  currentUser: UserProfile,
+  _currentUser: UserProfile,
   feedService: FeedService,
-  eventBackplane: DistributedEventBackplane
+  _eventBackplane: DistributedEventBackplane
 ): Promise<boolean> {
   const pathname = parsedUrl.pathname;
 
   if (pathname === "/api/feed") {
     if (req.method === "POST") {
-      try {
-        const data = await readLimitedJson<{ content?: string }>(req);
-        if (data.content && typeof data.content === "string" && data.content.trim()) {
-          const newPost: FeedPost = {
-            id: `post-${Date.now()}`,
-            author: escapeHtml(currentUser.name),
-            authorRole: escapeHtml(currentUser.roleLabel),
-            authorAvatar: currentUser.avatar,
-            bacSource: "solara",
-            content: escapeHtml(data.content.trim()),
-            timestamp: "À l'instant",
-            likes: 0,
-          };
-          // Persist with FeedService
-          await feedService
-            .addItem({
-              type: "post",
-              author: currentUser.name,
-              content: data.content.trim(),
-              category: "solara",
-              likes: 0,
-            })
-            .catch((err) => { console.warn("[Feed] Persist post error:", err); });
-
-          // Broadcast via distributed event backplane
-          eventBackplane.publish("solara.post.published", { post: newPost });
-
-          res.writeHead(201, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ success: true, post: newPost }));
-          return true;
-        }
-      } catch {
-        // ignore
-      }
-
-      res.writeHead(400, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ success: false, error: "Contenu invalide" }));
+      res.writeHead(405, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          success: false,
+          code: "feed_post_removed",
+          error: "Use POST /api/solara/posts",
+        }),
+      );
       return true;
     }
 

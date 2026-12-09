@@ -10,6 +10,7 @@ import type { DatabasePort } from "@mosaix/ports-database";
 import {
   createSpacesService,
   createSpacesProfileService,
+  createSpacesModuleToggleService,
   canManageSpaceProfile,
 } from "../../apps/spaces/src/composition-root.js";
 import type { SpaceCreationServices } from "./api-dispatcher.js";
@@ -18,6 +19,7 @@ export function buildSpaceServices(db: DatabasePort): SpaceCreationServices {
   return {
     spaceService: createSpacesService(db),
     spaceProfileService: createSpacesProfileService(db),
+    spaceModuleService: createSpacesModuleToggleService(db),
     canManageSpace: canManageSpaceProfile,
   };
 }

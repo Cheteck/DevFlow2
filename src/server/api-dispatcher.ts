@@ -27,6 +27,10 @@ import {
 import { sendProblemResponse } from "../shell/http-errors.js";
 
 import { handleMaintenanceRoutes } from "./routes/maintenance-routes.js";
+import type { UserService } from "../../apps/citadelle/src/composition-root.js";
+import type { ImperiaGovernanceController } from "../../apps/imperia/src/composition-root.js";
+import { buildCitadelleServices } from "./citadelle-api-wiring.js";
+import { handleImperiaRoutes } from "./routes/imperia-routes.js";
 import { handleThemeRoutes } from "./routes/theme-routes.js";
 import { handleThemePaletteRoutes } from "./routes/theme-palette-routes.js";
 import { handleProfileRoutes } from "./routes/profile-routes.js";
@@ -36,13 +40,16 @@ import { handleUserAndSpaceRoutes } from "./routes/user-routes.js";
 import { handleFeatureFlagRoutes } from "./routes/feature-flag-routes.js";
 import { handleCompositionRoutes } from "./routes/composition-routes.js";
 import { handleAuthRoutes } from "./routes/auth-routes.js";
+import { createAdminUserRoutes } from "../../apps/citadelle/src/composition-root.js";
 import {
   handleSpacesProposalRoutes,
   handleSpacesCreateRoutes,
   handleSpacesProfileRoutes,
+  handleSpacesModuleToggleRoutes,
   type ProposalDraftService,
   type SpaceCreationService,
   type SpaceProfileService,
+  type SpaceModuleToggleService,
   type SpacesProfileRouteDeps,
 } from "./routes/spaces-routes.js";
 import { handleMcpRoutes } from "./routes/mcp-routes.js";
@@ -56,10 +63,9 @@ import {
 } from "./routes/reload-routes.js";
 import { handleMobileRoutes } from "./routes/mobile-routes.js";
 import { handleMetricsRoute } from "./routes/metrics-route.js";
-import {
-  handlePreviewPost,
-  handleProfilesGet,
-} from "../../apps/experience-manager/src/routes/profiles.get.js";
+import { prefersHtml, renderHealthPage } from "./routes/health-page.js";
+import { handleProfilesGet } from "./experience/profiles.get.js";
+import { handlePreviewPost } from "./experience/preview.post.js";
 
 /* AUDIT-RESET a055b8e (2026-10-13) — PERTE CONFIRMÉE PUIS RESTAURÉE (V1.3, voir git log).
  * Le wiring SELL-FLOW-02 manquait (spaces-routes.ts + test inexistants) ; route recréée,
@@ -74,6 +80,8 @@ export interface SpaceCreationServices {
   spaceService: SpaceCreationService;
   /** Édition de l'identité (nom, catégorie, domaine) — route de profil. */
   spaceProfileService?: SpaceProfileService;
+  /** Bascule de module persistée — route formulaire des capabilities. */
+  spaceModuleService?: SpaceModuleToggleService;
   /** Autorisation centralisée côté domaine (`isSpaceManager`). */
   canManageSpace?: SpacesProfileRouteDeps["canManage"];
 }
@@ -100,6 +108,13 @@ export interface ApiDispatcherContext {
   // Beam messaging surface (POST /api/beam/*). Same injection rule: the
   // dispatcher never imports the BAC's domain layer directly.
   buildBeamServices?: (db: DatabasePort) => { messagingService: BeamMessagingPort };
+  // Citadelle admin user service (POST /api/admin/users). OCP injection.
+  buildCitadelleServices?: (db: DatabasePort) => { userService: UserService };
+  // Imperia governance controller (GET/PUT/POST /api/imperia/*). OCP injection:
+  // the dispatcher never imports the BAC's domain or infrastructure layers.
+  buildImperiaServices?: (
+    db: DatabasePort,
+  ) => Promise<{ controller: ImperiaGovernanceController }>;
   /**
    * Whether the request carries a real session. `currentUser` may be a demo
    * projection for anonymous visitors, so Beam must not persist under that id.
@@ -185,9 +200,12 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
   handleSpaceThemeRoutes(req, res, parsedUrl, ctx.currentUser, ctx.db),
 );
 
-// 3. User Role & Space switching API
-apiRouteRegistry.register((req, res, parsedUrl) =>
-  handleUserAndSpaceRoutes(req, res, parsedUrl),
+// 3. User Role & Space switching API (S2 : session + résolution Spaces)
+apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
+  handleUserAndSpaceRoutes(req, res, parsedUrl, {
+    isAuthenticated: ctx.isAuthenticated === true,
+    principalId: ctx.isAuthenticated ? ctx.currentUser.id : undefined,
+  }),
 );
 
 // 4. Feature Flags API
@@ -211,8 +229,122 @@ apiRouteRegistry.register((req, res, parsedUrl) =>
   handleAuthRoutes(req, res, parsedUrl),
 );
 
-// 6b. Space seller proposals — POST /api/spaces/:spaceId/proposals (SELL-FLOW-02).
-// Restored after the a055b8e loss (V1.3): repositories are thin wrappers over the
+// 6a. Citadelle admin user management routes — GET, POST, PATCH, DELETE /api/admin/users.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!ctx.buildCitadelleServices) {
+    return false;
+  }
+  const { userService } = ctx.buildCitadelleServices(ctx.db);
+  const adminRoutes = createAdminUserRoutes(userService);
+  const path = parsedUrl.pathname;
+
+  function json(res: http.ServerResponse, statusCode: number, body: unknown): void {
+    const data = Buffer.from(JSON.stringify(body), "utf-8");
+    res.writeHead(statusCode, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Length": data.length.toString(),
+    });
+    res.end(data);
+  }
+
+  function readBody(req: http.IncomingMessage): Promise<Record<string, unknown> | undefined> {
+    return new Promise((resolve) => {
+      let data = "";
+      req.on("data", (chunk) => (data += chunk));
+      req.on("end", () => {
+        try {
+          resolve(data ? JSON.parse(data) : undefined);
+        } catch {
+          resolve(undefined);
+        }
+      });
+    });
+  }
+
+  async function toHttpRequest(req: http.IncomingMessage, params?: Record<string, string>) {
+    const body = await readBody(req);
+    return {
+      method: req.method ?? "",
+      url: req.url ?? "",
+      path,
+      headers: req.headers as Record<string, string>,
+      query: Object.fromEntries(parsedUrl.searchParams),
+      params,
+      body,
+      // The shell resolves the session into `currentUser`; forward it as the
+      // principal so the BAC admin guard sees the caller's role/permissions.
+      principal: {
+        sub: ctx.currentUser.id,
+        tenantId: ctx.tenantId ?? "default",
+        roles: [ctx.currentUser.role],
+        permissions: ctx.currentUser.permissions,
+      },
+    };
+  }
+
+  switch (req.method) {
+    case "GET":
+      if (path === "/api/admin/users") {
+        const httpReq = await toHttpRequest(req);
+        const httpRes = await adminRoutes.handleListUsers(httpReq);
+        json(res, httpRes.statusCode, httpRes.body);
+        return true;
+      }
+      if (/^\/api\/admin\/users\/.+$/u.test(path)) {
+        const httpReq = await toHttpRequest(req, { id: path.split("/").pop()! });
+        const httpRes = await adminRoutes.handleGetUser(httpReq);
+        json(res, httpRes.statusCode, httpRes.body);
+        return true;
+      }
+      break;
+    case "POST":
+      if (path === "/api/admin/users") {
+        const httpReq = await toHttpRequest(req);
+        const httpRes = await adminRoutes.handleCreateUser(httpReq);
+        json(res, httpRes.statusCode, httpRes.body);
+        return true;
+      }
+      break;
+    case "PATCH":
+      if (/^\/api\/admin\/users\/.+$/u.test(path)) {
+        const httpReq = await toHttpRequest(req, { id: path.split("/").pop()! });
+        const httpRes = await adminRoutes.handleUpdateUser(httpReq);
+        json(res, httpRes.statusCode, httpRes.body);
+        return true;
+      }
+      break;
+    case "DELETE":
+      if (/^\/api\/admin\/users\/.+$/u.test(path)) {
+        const httpReq = await toHttpRequest(req, { id: path.split("/").pop()! });
+        const httpRes = await adminRoutes.handleDeleteUser(httpReq);
+        json(res, httpRes.statusCode, httpRes.body);
+        return true;
+      }
+      break;
+  }
+  return false;
+});
+
+// 6a-bis. Imperia governance API — /api/imperia/*.
+// The controller comes from the BAC's public composition root; the dispatcher
+// only knows the `buildImperiaServices` factory. Without it the route stays
+// unregistered (honest 404) instead of serving fabricated governance data.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/imperia/")) {
+    return false;
+  }
+  if (!ctx.buildImperiaServices) {
+    return false;
+  }
+  const { controller } = await ctx.buildImperiaServices(ctx.db);
+  return handleImperiaRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    controller,
+  });
+});
+
+// 6b. Space seller proposals — POST /api/spaces/:spaceId/proposals (SELL-FLOW-02).// Restored after the a055b8e loss (V1.3): repositories are thin wrappers over the
 // shared DatabasePort, so per-match construction is cheap and keeps the module testable.
 apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
   if (!/^\/api\/spaces\/[^/]+\/proposals$/.test(parsedUrl.pathname)) {
@@ -268,6 +400,33 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
       permissions: ctx.currentUser.permissions,
     },
     spaceService: spaceProfileService,
+    canManage: canManageSpace,
+  });
+});
+
+// 6e. Space module toggle (formulaire dashboard + JSON) —
+// POST /api/spaces/:spaceId/capabilities. Bascule persistée via le port
+// étroit du composition-root Spaces ; tenant de session et gestionnaire
+// revérifiés dans le handler (règle domaine déléguée).
+apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
+  if (!/^\/api\/spaces\/[^/]+\/capabilities$/.test(parsedUrl.pathname)) {
+    return false;
+  }
+  if (!ctx.buildSpaceServices) {
+    return false;
+  }
+  const { spaceModuleService, canManageSpace } = ctx.buildSpaceServices(ctx.db);
+  if (!spaceModuleService || !canManageSpace) {
+    return false;
+  }
+  return handleSpacesModuleToggleRoutes(req, res, parsedUrl, {
+    currentUser: {
+      id: ctx.currentUser.id,
+      roles: [ctx.currentUser.role],
+      permissions: ctx.currentUser.permissions,
+    },
+    tenantId: ctx.tenantId,
+    spaceService: spaceModuleService,
     canManage: canManageSpace,
   });
 });
@@ -341,7 +500,9 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
   handleMcpRoutes(req, res, parsedUrl, ctx.db),
 );
 
-// Phase 6 — Experience Manager (admin) : délégation au BAC, sans règle locale.
+// Phase 6 — Experience Manager (admin) : routes serveur `src/server/experience/`
+// (l'ancien BAC `apps/experience-manager` a été résorbé en routes serveur),
+// délégation au moteur, sans règle locale au-delà de la garde de présentation.
 apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
   handleProfilesGet(req, res, parsedUrl, ctx.currentUser?.role),
 );
@@ -352,14 +513,25 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
 // Register built-in system routes (OCP: extensible via systemRouteRegistry.register)
 systemRouteRegistry.register(
   (p) => p === "/healthz" || p === "/health" || p === "/health/live",
-  async (req, res) => {
+  async (req, res, parsedUrl) => {
+    const timestamp = new Date().toISOString();
+
+    // /health : interface HTML pour navigateur ; JSON pour les sondes.
+    // /healthz et /health/live restent toujours JSON.
+    if (parsedUrl.pathname === "/health" && prefersHtml(req.headers.accept)) {
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(renderHealthPage({ timestamp }));
+      return true;
+    }
+
     res.writeHead(200, {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
     });
-    res.end(
-      JSON.stringify({ status: "alive", timestamp: new Date().toISOString() }),
-    );
+    res.end(JSON.stringify({ status: "alive", timestamp }));
     return true;
   },
 );
