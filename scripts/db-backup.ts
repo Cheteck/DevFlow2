@@ -68,10 +68,12 @@ export async function createBackup(): Promise<BackupResult> {
       // Fallback to Docker pg_dump if local CLI is missing
       const containerName = process.env.MOSAIX_DB_CONTAINER || "mosaix-db-1";
       const dbName = connStr.split("/").pop()?.split("?")[0] || "mosaix";
+      // Dump capturé en mémoire : maxBuffer explicite (64 Mo). Limite finie
+      // assumée pour ce fallback — un dump plus volumineux exigera un flux/fichier.
       const sqlContent = execFileSync(
         "docker",
         ["exec", containerName, "pg_dump", "-U", "mosaix", "-F", "p", "-O", "-x", dbName],
-        { encoding: "utf8", timeout: 120_000 }
+        { encoding: "utf8", timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }
       );
       fs.writeFileSync(filepath, sqlContent, "utf8");
     }
@@ -190,6 +192,7 @@ export async function restoreBackup(filepath: string, targetDbName?: string): Pr
       execFileSync("psql", ["-d", connectionStringOrDb, "-f", filepath], {
         stdio: "pipe",
         timeout: 120_000,
+        maxBuffer: 64 * 1024 * 1024,
       });
     } catch {
       // Fallback to Docker
@@ -198,6 +201,7 @@ export async function restoreBackup(filepath: string, targetDbName?: string): Pr
       execFileSync("docker", ["exec", "-i", containerName, "psql", "-U", "mosaix", "-d", dbName], {
         input: sqlContent,
         timeout: 120_000,
+        maxBuffer: 64 * 1024 * 1024,
       });
     }
   } else if (filepath.endsWith(".sqlite")) {
