@@ -11,7 +11,6 @@ import type {
   PlatformSettings,
 } from "@mosaix/contracts";
 import { escapeHtml } from "@mosaix/support";
-import { renderBacIcon } from "../discovery.js";
 
 export class BacOrchestrator {
   private descriptors = new Map<string, BacDescriptor>();

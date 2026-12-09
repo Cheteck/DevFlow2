@@ -28,12 +28,12 @@ function mockRes() {
   return { res, statusCode: () => statusCode, headers: () => headers, body: () => body };
 }
 
-function mockUser(role: string): UserProfile {
+function mockUser(role: UserProfile["role"]): UserProfile {
   return {
     id: "user-1",
     name: "Test User",
     handle: "@test",
-    role: role as any,
+    role,
     roleLabel: role,
     badgeClass: "badge",
     avatar: "👤",
@@ -61,7 +61,7 @@ describe("P0.3 — auth-guard requireRole enforcement", () => {
   });
 
   it("chemin négatif : rôle non autorisé retourne false et envoie 403", () => {
-    const { res, statusCode, body, headers } = mockRes();
+    const { res, statusCode, body } = mockRes();
     const user = mockUser("member");
 
     const result = requireRole(res as http.ServerResponse, user, ["admin", "superadmin"]);

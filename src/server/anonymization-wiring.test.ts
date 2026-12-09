@@ -5,7 +5,10 @@
  * son service, Solara via son repository.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DatabasePort } from "@mosaix/ports-database";
+import type {
+  DatabaseConnection,
+  DatabasePort,
+} from "@mosaix/ports-database";
 import { registerAnonymizationContributors } from "./anonymization-wiring.js";
 import {
   getSharedAuthComposition,
@@ -19,20 +22,29 @@ import {
 
 function fakeDb() {
   const statements: string[] = [];
-  const db = {
-    capabilities: { dialect: "postgres", transactions: true, lock: {} },
-    query: async (sql: string) => {
-      statements.push(sql);
-      return [];
+  const query = async <T = Record<string, unknown>>(
+    sql: string,
+  ): Promise<T[]> => {
+    statements.push(sql);
+    return [];
+  };
+  const execute = async (sql: string): Promise<number> => {
+    statements.push(sql);
+    return 1;
+  };
+  const tx: DatabaseConnection = { query, execute };
+  const db: DatabasePort = {
+    capabilities: {
+      dialect: "postgres",
+      transactions: true,
+      lock: { distributed: true, processSafe: true, runtimeSafe: true },
     },
-    execute: async (sql: string) => {
-      statements.push(sql);
-      return 1;
-    },
-    transaction: async (fn: (tx: never) => Promise<never>) => fn({} as never),
+    query,
+    execute,
+    transaction: async (fn) => fn(tx),
     acquireMigrationLock: async () => ({ release: async () => {} }),
   };
-  return { statements, db: db as unknown as DatabasePort };
+  return { statements, db };
 }
 
 afterEach(() => {

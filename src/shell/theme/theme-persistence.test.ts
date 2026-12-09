@@ -14,7 +14,6 @@ import {
   assignTheme,
   getThemeAssignment,
   listThemeAssignments,
-  FALLBACK_THEME_ID,
 } from "./theme-persistence.js";
 
 function memoryDb(): DatabasePort {

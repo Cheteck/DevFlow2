@@ -20,6 +20,7 @@ import type { BacDescriptor } from "@mosaix/contracts";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { bacOrchestrator } from "../shell/orchestrator/bac-orchestrator-instance.js";
+import type { BacOrchestrator } from "../shell/orchestrator/bac-orchestrator.js";
 import type { CatalogSyncSource } from "../../apps/developer-portal/src/composition-root.js";
 import {
   registerExperienceContributions,
@@ -127,7 +128,7 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
   ];
 }
 
-async function wireOne(wiring: BacDescriptorWiring, orchestrator: any): Promise<void> {
+async function wireOne(wiring: BacDescriptorWiring, orchestrator: BacOrchestrator): Promise<void> {
   orchestrator.registerDynamicLoader(wiring.id, wiring.load);
   // Resolve once at boot: a broken BAC is logged at startup (the orchestrator
   // catches loader errors) while the shell keeps booting with the fallback.
@@ -246,7 +247,7 @@ async function collectWorkspaceEntries(): Promise<CatalogSyncSource[]> {
  * registered BACs, their HTTP surface (APIs), and workspace apps/packages.
  * Idempotent (upsert by `sourceId`) and never blocks boot.
  */
-async function syncDeveloperPortalCatalog(db: DatabasePort, orchestrator: any): Promise<void> {
+async function syncDeveloperPortalCatalog(db: DatabasePort, orchestrator: BacOrchestrator): Promise<void> {
   try {
     const sources: CatalogSyncSource[] = [];
     const bacIds = new Set<string>();

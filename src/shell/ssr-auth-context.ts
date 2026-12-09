@@ -16,10 +16,7 @@ import type { URL } from "node:url";
 import { getCookieValue } from "@mosaix/support";
 import { SESSION_COOKIE_NAME } from "@mosaix/http";
 import { getSharedAuthComposition } from "../../bootstrap/auth-composition.js";
-import {
-  LOCAL_USER_PROFILE,
-  type UserProfile,
-} from "./profiles.js";
+import type { UserProfile } from "./profiles.js";
 
 export type SsrAuthContext =
   | { kind: "anonymous" }

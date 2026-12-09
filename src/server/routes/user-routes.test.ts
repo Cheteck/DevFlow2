@@ -47,7 +47,7 @@ function fakePort(members: ReadonlyMap<string, ReadonlySet<string>>): SpaceConte
   };
 }
 
-function req(query: string): http.IncomingMessage {
+function req(): http.IncomingMessage {
   return { method: "POST", headers: {} } as unknown as http.IncomingMessage;
 }
 
@@ -67,7 +67,7 @@ describe("POST /api/space/switch", () => {
     const res = new FakeResponse();
 
     const handled = await handleUserAndSpaceRoutes(
-      req(""),
+      req(),
       res as unknown as http.ServerResponse,
       url("spaceId=space-1"),
       { isAuthenticated: false, principalId: "user-1" },
@@ -84,7 +84,7 @@ describe("POST /api/space/switch", () => {
     const res = new FakeResponse();
 
     await handleUserAndSpaceRoutes(
-      req(""),
+      req(),
       res as unknown as http.ServerResponse,
       url("spaceId=space-1"),
       MEMBER,
@@ -100,7 +100,7 @@ describe("POST /api/space/switch", () => {
     const res = new FakeResponse();
 
     await handleUserAndSpaceRoutes(
-      req(""),
+      req(),
       res as unknown as http.ServerResponse,
       url("spaceId=space-1"),
       MEMBER,
@@ -115,7 +115,7 @@ describe("POST /api/space/switch", () => {
     const res = new FakeResponse();
 
     await handleUserAndSpaceRoutes(
-      req(""),
+      req(),
       res as unknown as http.ServerResponse,
       url("spaceId=space-1"),
       MEMBER,
@@ -128,7 +128,7 @@ describe("POST /api/space/switch", () => {
   it("efface la sélection pour 'none' ou un identifiant vide", async () => {
     const res = new FakeResponse();
     await handleUserAndSpaceRoutes(
-      req(""),
+      req(),
       res as unknown as http.ServerResponse,
       url("spaceId=none"),
       MEMBER,
@@ -141,7 +141,7 @@ describe("POST /api/space/switch", () => {
   it("ignore les autres chemins", async () => {
     const res = new FakeResponse();
     const handled = await handleUserAndSpaceRoutes(
-      req(""),
+      req(),
       res as unknown as http.ServerResponse,
       new URL("http://localhost/api/autre"),
       MEMBER,

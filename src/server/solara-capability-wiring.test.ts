@@ -181,14 +181,16 @@ describe("surface capability Solara", () => {
       },
     ];
     const actorResolver = {
-      resolve: async (reference: never, principalId: string) =>
-        ({
+      resolve: async (reference: never, _principalId: string) => {
+        void _principalId;
+        return {
           reference,
           identity: { displayName: "User user-1" },
           activeFeatures: { features: [] },
           access: { isOwner: true },
           resolvedAt: new Date().toISOString(),
-        }) as never,
+        } as never;
+      },
       checkOwnership: async () => true,
     };
     const { db } = fakeDb();

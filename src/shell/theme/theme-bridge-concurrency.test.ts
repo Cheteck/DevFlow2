@@ -32,15 +32,15 @@ import * as path from "node:path";
 describe("SSR Concurrency — Theme Contamination", () => {
   const themeA = "aurora";
   const themeB = "cobalt";
-  const modeA: "dark" = "dark";
-  const modeB: "light" = "light";
+  const modeA = "dark" as const;
+  const modeB = "light" as const;
 
   let manifestA: ThemeManifest | undefined;
   let manifestB: ThemeManifest | undefined;
-  let runtime: any;
+  let runtime: ReturnType<typeof initThemeBridge>;
 
   beforeEach(() => {
-    runtime = initThemeBridge({ defaultMode: "light" });
+    runtime = initThemeBridge();
 
     const themesDir = path.resolve(process.cwd(), "themes");
     const discovered = ThemeDiscovery.discoverThemes(themesDir);
@@ -96,7 +96,7 @@ describe("SSR Concurrency — Theme Contamination", () => {
       await runWithThemeContext(async () => {
         await renderContext.run(ctx, async () => {
           // Step 1: Write to isolated store (currentMode = "dark")
-          const compiled = await applyThemeMode(modeA);
+          await applyThemeMode(modeA);
 
           // Step 2: Capture isolated state AFTER await
           const capturedMode = getThemeMode();
@@ -126,7 +126,7 @@ describe("SSR Concurrency — Theme Contamination", () => {
 
       await runWithThemeContext(async () => {
         await renderContext.run(ctx, async () => {
-          const compiled = await applyThemeMode(modeB);
+          await applyThemeMode(modeB);
 
           const capturedMode = getThemeMode();
           const capturedThemeId = getActiveThemeId();
@@ -195,15 +195,6 @@ describe("SSR Concurrency — Theme Contamination", () => {
      */
 
     setActiveThemeId(themeA);
-
-    const compileCalls: Array<{
-      mode: string;
-      themeId: string;
-      timestamp: number;
-    }> = [];
-    const originalCompile = await import("@mosaix/theme").then(
-      (m) => m.compile,
-    );
 
     // Spy on compile calls to track how many times each mode is compiled
     const results: Array<{

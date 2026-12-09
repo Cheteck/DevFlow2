@@ -29,7 +29,6 @@ import { sendProblemResponse } from "../shell/http-errors.js";
 import { handleMaintenanceRoutes } from "./routes/maintenance-routes.js";
 import type { UserService } from "../../apps/citadelle/src/composition-root.js";
 import type { ImperiaGovernanceController } from "../../apps/imperia/src/composition-root.js";
-import { buildCitadelleServices } from "./citadelle-api-wiring.js";
 import { handleImperiaRoutes } from "./routes/imperia-routes.js";
 import { handleThemeRoutes } from "./routes/theme-routes.js";
 import { handleThemePaletteRoutes } from "./routes/theme-palette-routes.js";
@@ -597,8 +596,8 @@ systemRouteRegistry.register(
       : anyDegraded
         ? "pending"
         : "failed";
-    const serviceState: "started" | "stopped" | "starting" = "started";
-    const processState: "alive" = "alive";
+    const serviceState = "started" as const;
+    const processState = "alive" as const;
 
     let healthStatus: HealthStatus = "healthy";
     if (!allHealthy && !anyDegraded) {

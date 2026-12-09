@@ -35,6 +35,7 @@ const aliases: Array<{ find: string | RegExp; replacement: string }> = [
   { find: "@mosaix/filesystem", replacement: path.resolve(__dirname, "./packages/filesystem/src/index.ts") },
   { find: "@mosaix/gateway", replacement: path.resolve(__dirname, "./packages/gateway/src/index.ts") },
   { find: "@mosaix/mcp", replacement: path.resolve(__dirname, "./packages/mcp/src/index.ts") },
+  { find: "@mosaix/mobile-bridge", replacement: path.resolve(__dirname, "./packages/mobile-bridge/src/index.ts") },
   { find: "@mosaix/orchestration", replacement: path.resolve(__dirname, "./packages/orchestration/src/index.ts") },
   { find: "@mosaix/ports-database", replacement: path.resolve(__dirname, "./packages/ports/database/src/index.ts") },
   { find: "@mosaix/ports-email", replacement: path.resolve(__dirname, "./packages/ports/email/src/index.ts") },

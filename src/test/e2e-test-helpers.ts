@@ -110,7 +110,6 @@ export async function createTestDatabase(): Promise<DatabasePort> {
   const url = await ensureWorkerDatabase();
   const db = createPostgresDatabasePort(url);
 
-  try {
     // Créer les schemas (idempotent : IF NOT EXISTS gère les runs séquentiels)
     for (const schema of BAC_SCHEMAS) {
       await db.execute(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
@@ -246,9 +245,6 @@ export async function createTestDatabase(): Promise<DatabasePort> {
     `);
 
     return db;
-  } catch (error) {
-    throw error;
-  }
 }
 
 /**
