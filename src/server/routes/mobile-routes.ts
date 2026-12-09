@@ -9,21 +9,19 @@ import type * as http from "node:http";
 import type { URL } from "node:url";
 import {
   AssetLinksService,
+  AuthCodeStoreAdapter,
   PkceValidator,
   DeltaSyncEngine,
+  DeviceRegistryAdapter,
   MobileOpenApiExporter,
   FcmPushAdapter,
+  RefreshTokenStoreAdapter,
+  type AuthCodeRecord,
   type SyncableItem,
-} from "../../../packages/mobile-bridge/src/index.js";
+} from "@mosaix/mobile-bridge";
 import type { UserProfile } from "../../shell/profiles.js";
 import type { FeedService } from "../../shell/feed-service.js";
 import type { DatabasePort } from "@mosaix/ports-database";
-import {
-  AuthCodeStoreAdapter,
-  type AuthCodeRecord,
-} from "../../../packages/mobile-bridge/src/auth/auth-code-store.js";
-import { DeviceRegistryAdapter } from "../../../packages/mobile-bridge/src/push/device-registry-adapter.js";
-import { RefreshTokenStoreAdapter } from "../../../packages/mobile-bridge/src/auth/refresh-token-store.js";
 
 const fcmAdapter = new FcmPushAdapter();
 

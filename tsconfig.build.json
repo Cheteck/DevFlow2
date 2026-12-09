@@ -16,6 +16,7 @@
     "jsx": "react-jsx",
     "paths": {
       "@mosaix/otp": ["./packages/otp/src/index.ts"],
+      "@mosaix/mobile-bridge": ["./packages/mobile-bridge/src/index.ts"],
       "@mosaix/otp/*": ["./packages/otp/src/*"],
       "@mosaix/ports-crypto": ["./packages/ports/crypto/src/index.ts"],
       "@mosaix/ports-clock": ["./packages/ports/clock/src/index.ts"],
