@@ -36,11 +36,11 @@ TS2344 stdio-server) — les ajouts de `package.json` ne modifient pas le graphe
 tsconfig et ne peuvent ni causer ni réparer ces erreurs ; l'absence de cycle
 a été vérifiée par inspection du graphe de dépendances déclarées.
 
-**Erreur résiduelle unique, explicite et non masquée** : `core` importe
-`@mosaix/support` (runtime, `InMemoryGuard`) sans le déclarer. Son
-`package.json` est porté par un chantier concurrent : la dépendance est à
-ajouter par ce chantier, qui fera passer le checker à zéro erreur. Le gate
-dur signale cet écart à chaque `pnpm check` d'ici là — comportement voulu.
+**Erreur résiduelle historique** : `core` importait `@mosaix/support`
+(runtime, `InMemoryGuard`) sans le déclarer. Résolue en intégration
+post-clôture (voir addendum §6) : les hunks concurrents du `package.json`
+de core ont d'abord été sauvegardés tels quels, puis la dépendance a été
+déclarée — le checker est repassé à zéro erreur, gate vérifié par exécution.
 
 ### Règle E1 ajustée (validée au gate 4A)
 
@@ -111,3 +111,36 @@ périmètre propre (fichiers portés par des chantiers concurrents) :
 
 Ne pas déclarer ces chantiers intégrés à HEAD avant vérification de leur
 commit par leurs propriétaires.
+
+## 6. Addendum post-clôture — intégrations réalisées à la demande du mainteneur (2026-12-09)
+
+Sur instruction « fais le nécessaire pour continuer », les intégrations
+suivantes ont été réalisées sans écraser aucun travail concurrent :
+
+- **core** : savepoint des 2 lignes concurrentes (`database`, `orm`) commitées
+  telles quelles, puis dépendance `@mosaix/support` déclarée (commit séparé).
+  Checker relancé : **0 erreur**, 77 warnings.
+- **feed-engine / mobile-bridge** : même séquence (savepoint concurrent, puis
+  script `test` ajouté et exécuté vert : 27 et 12 tests). Il ne reste qu'**un**
+  package en W3 `test-files-no-script` : core (son `package.json` est de
+  nouveau propre mais l'ajout du script n'a pas été fait ici — à intégrer avec
+  le chantier core).
+- **server** : `start-mosaix.ts` + `package.json` commités en racine avec un
+  message d'intégration explicite (hunks concurrents préservés : constantes
+  HTTP par défaut, typage config, commentaires eslint ; correctif 2A D1/D2
+  inclus), puis le fichier de test du contexte minimal commité séparément —
+  valide sur HEAD seulement après le commit d'implémentation.
+- **Statut réel de la chaîne `pnpm check`** (étapes pré-build exécutées
+  individuellement, l'arbre concurrent n'étant pas stabilisé) :
+  conformance **échec** (manifeste `inventory` concurrent), coherence **vert**,
+  capability-contract **échec** (2 violations C-05 espaces, concurrent),
+  architecture **vert**, manifests **vert**, contracts **échec** (même
+  manifeste inventory), themes **vert**, artifacts **échec** (fichiers
+  générés `.js/.d.ts` épars dans `src/shell`, préexistants). Build/lint/
+  typecheck/tests complets non rejoués : le build `mcp` échoue déjà sur des
+  erreurs préexistantes hors périmètre, et la chaîne s'arrête dès la première
+  étape en échec.
+- **Toujours non intégrés** (arbres de travail des chantiers propriétaires,
+  inchangés) : enforcement d'origine 1C dans `http-pipeline.ts` (refactor
+  concurrent encore rouge au test contrat du Shell), unité hasher
+  contracts/auth non suivie, copies Citadelle, READMEs credential/token stores.
