@@ -13,6 +13,8 @@
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
+import { getCookieValue } from "@mosaix/support";
+import { SESSION_COOKIE_NAME } from "@mosaix/http";
 import { getSharedAuthComposition } from "../../bootstrap/auth-composition.js";
 import {
   LOCAL_USER_PROFILE,
@@ -28,9 +30,7 @@ export type SsrAuthContext =
     };
 
 export function readOpaqueSessionId(req: http.IncomingMessage): string | null {
-  const cookieHeader = req.headers.cookie || "";
-  const match = cookieHeader.match(/__Host-mosaix_session=([^;]+)/);
-  const raw = match?.[1]?.trim();
+  const raw = getCookieValue(req.headers.cookie, SESSION_COOKIE_NAME)?.trim();
   return raw ? raw : null;
 }
 

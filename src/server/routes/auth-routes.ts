@@ -8,6 +8,12 @@ import type { URL } from "node:url";
 import type { Session } from "@mosaix/contracts";
 import type { SessionManager } from "@mosaix/auth";
 import { isPasswordRotationCapable } from "@mosaix/adapter-auth-local";
+import { getCookieValue } from "@mosaix/support";
+import {
+  buildSessionCookie,
+  clearSessionCookie,
+  SESSION_COOKIE_NAME,
+} from "@mosaix/http";
 import { strictRateLimiter } from "../../shell/rate-limiter.js";
 import { getSharedAuthComposition } from "../../../bootstrap/auth-composition.js";
 
@@ -47,7 +53,7 @@ export function registerAuthRoutes(router: Router): void {
       return {
         statusCode: 200,
         headers: {
-          "Set-Cookie": `__Host-mosaix_session=${result.session.id}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+          "Set-Cookie": buildSessionCookie(result.session.id),
         },
         body: {
           success: true,
@@ -65,9 +71,7 @@ export function registerAuthRoutes(router: Router): void {
 
     router.post("/api/auth/logout", async (req) => {
 
-    const cookieHeader = req.headers?.cookie || "";
-    const match = cookieHeader.match(/__Host-mosaix_session=([^;]+)/);
-    const sessionId = match?.[1];
+    const sessionId = getCookieValue(req.headers?.cookie, SESSION_COOKIE_NAME);
 
     if (sessionId) {
       await sessionManager.revoke(sessionId);
@@ -76,7 +80,7 @@ export function registerAuthRoutes(router: Router): void {
     return {
       statusCode: 200,
       headers: {
-        "Set-Cookie": `__Host-mosaix_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,
+        "Set-Cookie": clearSessionCookie(),
       },
       body: { success: true, message: "Logged out successfully" },
     };
@@ -180,9 +184,7 @@ export function registerAuthRoutes(router: Router): void {
   });
 
   router.get("/api/auth/session", async (req) => {
-    const cookieHeader = req.headers?.cookie || "";
-    const match = cookieHeader.match(/__Host-mosaix_session=([^;]+)/);
-    const sessionId = match?.[1];
+    const sessionId = getCookieValue(req.headers?.cookie, SESSION_COOKIE_NAME);
 
     if (!sessionId) {
       return {
@@ -235,9 +237,7 @@ function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown
 }
 
 function readSessionId(req: http.IncomingMessage): string | undefined {
-  const cookieHeader = req.headers?.cookie || "";
-  const match = cookieHeader.match(/__Host-mosaix_session=([^;]+)/);
-  return match?.[1];
+  return getCookieValue(req.headers?.cookie, SESSION_COOKIE_NAME);
 }
 
 /**
@@ -322,7 +322,7 @@ export async function handleAuthRoutes(
         200,
         { success: true, sessionId: result.session.id, identityId: result.principal.identityId },
         {
-          "Set-Cookie": `__Host-mosaix_session=${result.session.id}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+          "Set-Cookie": buildSessionCookie(result.session.id),
         },
       );
     } catch (_err) {
@@ -341,7 +341,7 @@ export async function handleAuthRoutes(
       200,
       { success: true, message: "Logged out successfully" },
       {
-        "Set-Cookie": `__Host-mosaix_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`,
+        "Set-Cookie": clearSessionCookie(),
       },
     );
     return true;
