@@ -306,6 +306,18 @@ export const EXCEPTIONS = [
     toSpecifierPrefix: "../../../src/shell/database-bootstrap.js",
     reason: "setup-core : utilise le bootstrap DB du Shell projet (databaseReady/closeDatabase).",
   },
+  {
+    fromPathPrefix: "packages/mcp/src/server/gateway.ts",
+    toSpecifierPrefix: "@mosaix/sdk",
+    reason:
+      "gateway MCP : seul consommateur framework de featureAsync (façade SDK) ; dette tracée — déménager featureAsync vers une primitive puis retirer cette exception.",
+  },
+  {
+    fromPathPrefix: "packages/mcp/src/stdio-server.ts",
+    toSpecifierPrefix: "@mosaix/adapter-database-postgres",
+    reason:
+      "stdio-server MCP : point de composition standalone (script d'entrée) ouvrant la connexion Postgres via l'adapter déclaré — accès runtime légitime confiné à ce fichier.",
+  },
 ];
 
 /**
