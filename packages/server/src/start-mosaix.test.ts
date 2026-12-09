@@ -104,7 +104,7 @@ describe("handleKernelRequest (ADR-0040 U2)", () => {
       deps(passThroughShell()),
     );
 
-    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBe(1);
     expect(state.status).toBe(200);
     expect(state.body).toContain('"ok":true');
   });
@@ -181,5 +181,119 @@ describe("handleKernelRequest (ADR-0040 U2)", () => {
     expect(state.status).toBe(404);
     expect(state.headers["Content-Type"]).toContain("application/problem+json");
     expect(state.body).toContain("endpoint-not-found");
+  });
+
+  it("invokes each handler at most once, including handlers returning false", async () => {
+    const calls = { matchingButDeclining: 0, legacy: 0, selected: 0 };
+    apiRouteRegistry.registerEntry({
+      match: (_method, pathname) => pathname === "/api/u2-once",
+      handler: async () => {
+        calls.matchingButDeclining += 1;
+        return false;
+      },
+    });
+    apiRouteRegistry.register(async () => {
+      calls.legacy += 1;
+      return false;
+    });
+    apiRouteRegistry.registerEntry({
+      match: (_method, pathname) => pathname === "/api/u2-once",
+      handler: async (_req, res) => {
+        calls.selected += 1;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+        return true;
+      },
+    });
+
+    const { res, state } = createFakeResponse();
+    await handleKernelRequest(
+      request("/api/u2-once"),
+      res,
+      "req-u2-once",
+      new AbortController().signal,
+      deps(passThroughShell()),
+    );
+
+    expect(calls).toEqual({ matchingButDeclining: 1, legacy: 1, selected: 1 });
+    expect(state.status).toBe(200);
+  });
+
+  it("never invokes a handler whose match predicate rejects the request", async () => {
+    let calls = 0;
+    apiRouteRegistry.registerEntry({
+      match: () => false,
+      handler: async () => {
+        calls += 1;
+        return true;
+      },
+    });
+
+    const { res, state } = createFakeResponse();
+    await handleKernelRequest(
+      request("/api/u2-never-matched"),
+      res,
+      "req-u2-never-matched",
+      new AbortController().signal,
+      deps(passThroughShell()),
+    );
+
+    expect(calls).toBe(0);
+    expect(state.status).toBe(404);
+  });
+
+  it("propagates handler exceptions without re-invoking the handler", async () => {
+    let calls = 0;
+    apiRouteRegistry.registerEntry({
+      match: (_method, pathname) => pathname === "/api/u2-throws",
+      handler: async () => {
+        calls += 1;
+        throw new Error("boom");
+      },
+    });
+
+    const { res } = createFakeResponse();
+    await expect(
+      handleKernelRequest(
+        request("/api/u2-throws"),
+        res,
+        "req-u2-throws",
+        new AbortController().signal,
+        deps(passThroughShell()),
+      ),
+    ).rejects.toThrow("boom");
+
+    expect(calls).toBe(1);
+  });
+
+  it("runs the middleware pipeline once around the selected handler", async () => {
+    let middlewareCalls = 0;
+    const apiRuntime = new MiddlewarePipeline();
+    apiRuntime.use(
+      { phase: "request", handler: "counter", priority: 1 },
+      async (_context, _response, next) => {
+        middlewareCalls += 1;
+        return next();
+      },
+    );
+    apiRouteRegistry.registerEntry({
+      match: (_method, pathname) => pathname === "/api/u2-middleware",
+      handler: async (_req, res) => {
+        res.writeHead(204);
+        res.end();
+        return true;
+      },
+    });
+
+    const { res } = createFakeResponse();
+    await handleKernelRequest(
+      request("/api/u2-middleware"),
+      res,
+      "req-u2-middleware",
+      new AbortController().signal,
+      { ...deps(passThroughShell()), apiRuntime },
+    );
+
+    expect(middlewareCalls).toBe(1);
   });
 });
