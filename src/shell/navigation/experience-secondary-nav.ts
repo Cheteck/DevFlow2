@@ -16,11 +16,11 @@ import {
   createContributionRegistry,
   experienceContributionRegistry,
   experienceSurfaceRegistry,
-  type ContributionContract,
   type ContributionRegistry,
   type ResolvedNavigationItem,
   type SurfaceRegistry,
 } from "@mosaix/experience-engine";
+import type { ContributionContract } from "@mosaix/contracts";
 import type {
   ShellActionGroupViewModel,
   ShellActionViewModel,
