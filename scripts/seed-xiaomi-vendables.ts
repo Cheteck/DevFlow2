@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createPostgresDatabasePort } from "../packages/adapters/database-postgres/src/index.js";
-import { PortfolioService } from "../apps/portfolio/src/domain/portfolio-service.js";
+import { PortfolioService } from "../apps/portfolio/src/application/portfolio-service.js";
 import { PostgresVendableRepository } from "../apps/portfolio/src/infrastructure/postgres-vendable-repository.js";
 import type { Vendable } from "../apps/portfolio/src/domain/vendable.js";
 

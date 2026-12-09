@@ -129,7 +129,7 @@ async function main(): Promise<void> {
 
   const { SpaceService } = await import("../apps/spaces/src/application/space-service.js");
   const { PostgresSpaceRepository } = await import("../apps/spaces/src/infrastructure/postgres-space-repository.js");
-  const { PortfolioService } = await import("../apps/portfolio/src/domain/portfolio-service.js");
+  const { PortfolioService } = await import("../apps/portfolio/src/application/portfolio-service.js");
   const { OrmVendableRepository } = await import("../apps/portfolio/src/infrastructure/vendable-repository-orm.js");
   const { OfferService: CommerceOfferService } = await import("../apps/commerce/src/application/offer.service.js");
   const { PostgresCommerceOfferRepository } = await import("../apps/commerce/src/infrastructure/postgres-offer-repository.js");
