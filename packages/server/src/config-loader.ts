@@ -71,6 +71,30 @@ function toFileUrl(path: string): string {
   return `file:///${normalized.replace(/^\/+/, "")}`;
 }
 
+const PORT_ENV_KEYS = ["MOSAIX_PORT", "APP_PORT", "PORT"] as const;
+
+/**
+ * Port explicite depuis l'environnement canonique (MOSAIX_PORT, alias
+ * APP_PORT/PORT — même précédence que le schéma env core et le supervisor).
+ * Vide/blancs = absent (sémantique dotenv emptyAsUnset). Une valeur explicite
+ * invalide échoue explicitement : jamais de repli silencieux sur le fichier.
+ * Retourne undefined quand aucune variable n'est définie.
+ */
+export function resolveEnvPort(env: Record<string, string | undefined> = process.env): number | undefined {
+  for (const key of PORT_ENV_KEYS) {
+    const raw = env[key];
+    if (raw === undefined || raw.trim() === "") continue;
+    const trimmed = raw.trim();
+    if (!/^\d{1,5}$/.test(trimmed) || Number(trimmed) < 1 || Number(trimmed) > 65535) {
+      throw new Error(
+        `[config-loader] Valeur invalide pour ${key} "${raw}" : entier 1-65535 attendu.`,
+      );
+    }
+    return Number(trimmed);
+  }
+  return undefined;
+}
+
 /** Charge app.config.ts (ESM) */
 export async function loadAppConfig(configPath: string): Promise<AppConfig> {
   const fileUrl = toFileUrl(configPath);
@@ -97,7 +121,7 @@ export async function loadAppConfig(configPath: string): Promise<AppConfig> {
         maintenanceMode: config.maintenanceMode ?? false,
         requestTimeoutMs: config.requestTimeoutMs ?? 30000,
         csp: config.csp,
-        port: config.port,
+        port: resolveEnvPort() ?? config.port,
         host: config.host,
         name: config.name,
         maxConcurrentRequests: config.maxConcurrentRequests,
