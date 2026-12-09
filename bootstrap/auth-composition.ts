@@ -28,6 +28,8 @@ export interface AuthCompositionContainer {
   readonly authManager: AuthManager | null;
   readonly sessionManager: SessionManager;
   readonly sessionStore: SessionStore;
+  /** Token store fourni à la composition, exposé additivement (révocation RGPD). */
+  readonly tokenStore?: TokenStore;
 }
 
 export interface SharedAuthOptions {
@@ -105,6 +107,7 @@ const DisabledSessionStore: SessionStore = {
 function resolveSessionStore(options?: SharedAuthOptions): SessionStore {
   if (options?.sessionStore) return options.sessionStore;
   try {
+    // eslint-disable-next-line no-restricted-syntax -- couche 2 : SSR/logout exigent un store fonctionnel sans DB disponible ici ; brancher un vrai store avant de durcir en fail-fast.
     return new InMemorySessionStore();
   } catch (_err) {
     // Production/demo-off without a persistent store: fail closed.
@@ -121,7 +124,6 @@ export function getSharedAuthComposition(
     return sharedAuthContainer;
   }
 
-  // eslint-disable-next-line no-restricted-syntax -- couche 2 : SSR/logout exigent un store fonctionnel sans DB disponible ici ; brancher un vrai store (couche 2) avant de durcir en fail-fast.
   const sessionStore = resolveSessionStore(options);
   const idGenerator = new DefaultIdGenerator();
   const sessionManager = new SessionManager(sessionStore, idGenerator);
@@ -146,6 +148,7 @@ export function getSharedAuthComposition(
     authManager,
     sessionManager,
     sessionStore,
+    ...(options?.tokenStore ? { tokenStore: options.tokenStore } : {}),
   };
 
   return sharedAuthContainer;

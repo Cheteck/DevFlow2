@@ -1,10 +1,19 @@
 import * as crypto from "node:crypto";
 /**
  * @mosaix/shell — GDPR Right-to-be-Forgotten & Anonymization Orchestrator
- * Coordinates cascading erasure / irreversible anonymization across all bounded contexts.
+ *
+ * Le Shell coordonne, il n'anonymise pas les données des autres BACs : chaque
+ * contexte enregistré fournit son propre contributeur et reste responsable
+ * de ses tables. Seul le feed du Shell (`shell_feed`), propriété du Shell, est
+ * traité ici.
+ *
+ * Fail-closed : un contributeur en échec rend `success: false` même si les
+ * autres contextes ont abouti ; aucun contexte n'est déclaré mis à jour sans
+ * avoir réellement répondu.
  */
 
 import type { DatabasePort } from "@mosaix/ports-database";
+import { QueryBuilder, type SQLDialect } from "@mosaix/orm";
 import { initDatabase } from "./database-bootstrap.js";
 
 export interface AnonymizationResult {
@@ -15,84 +24,107 @@ export interface AnonymizationResult {
   details: Record<string, number | string>;
 }
 
+export interface AnonymizationRequestInfo {
+  readonly userId: string;
+  readonly pseudonym: string;
+  readonly anonymizedAt: string;
+}
+
+export interface AnonymizationContributor {
+  /** Nom stable du contexte (ex. "citadelle", "solara"). */
+  readonly context: string;
+  anonymize(
+    request: AnonymizationRequestInfo,
+  ): Promise<Record<string, number | string>>;
+}
+
+const contributors = new Map<string, AnonymizationContributor>();
+
+/** Enregistre (ou remplace) le contributeur d'un contexte. Idempotent par contexte. */
+export function registerAnonymizationContributor(
+  contributor: AnonymizationContributor,
+): void {
+  contributors.set(contributor.context, contributor);
+}
+
+/** Retire tous les contributeurs (tests, reboot partiel). */
+export function clearAnonymizationContributors(): void {
+  contributors.clear();
+}
+
+export function listAnonymizationContributors(): readonly string[] {
+  return [...contributors.keys()];
+}
+
 export class AnonymizationOrchestrator {
-  constructor(private readonly db: DatabasePort) {}
+  constructor(private readonly db?: DatabasePort) {}
 
   /**
-   * Irreversibly anonymizes all personal identifiable information (PII) associated with a user
-   * across Citadelle, Solara, Beam, Commerce, Booking, and Shell feed.
+   * Irreversibly anonymizes all personal identifiable information (PII)
+   * associated with a user, through each registered BAC contributor, then
+   * the Shell-owned feed.
    */
   async anonymizeUser(userId: string): Promise<AnonymizationResult> {
     const timestamp = new Date().toISOString();
     const pseudonym = `anonymized_${crypto.randomBytes(6).toString("hex")}`;
     const contextsUpdated: string[] = [];
     const details: Record<string, number | string> = {};
+    let failed = false;
 
-    try {
-      // 1. Check columns in identities table
-      let cols: { name: string }[] = []; try { cols = await this.db.query<{ name: string }>(`PRAGMA table_info(identities)`); } catch (err) { console.warn("[GDPR] Pragma query warning:", err); }
-      const colNames = new Set(cols.map((c) => c.name));
+    const request: AnonymizationRequestInfo = { userId, pseudonym, anonymizedAt: timestamp };
 
-      if (colNames.has("display_name")) {
-        const identChanges = await this.db.execute(
-          `UPDATE identities SET email = ?, display_name = 'Utilisateur Anonymisé' WHERE id = ? OR email = ?`,
-          [`${pseudonym}@gdpr.deleted.local`, userId, userId],
+    for (const contributor of contributors.values()) {
+      try {
+        const result = await contributor.anonymize(request);
+        for (const [key, value] of Object.entries(result)) {
+          details[`${contributor.context}.${key}`] = value;
+        }
+        contextsUpdated.push(contributor.context);
+      } catch (err) {
+        failed = true;
+        details[`${contributor.context}Error`] = String(err);
+        console.error(
+          `[AnonymizationOrchestrator] contributor ${contributor.context} failed:`,
+          err,
         );
-        details.identitiesUpdated = identChanges;
-      } else {
-        const identChanges = await this.db.execute(
-          `UPDATE identities SET email = ? WHERE id = ? OR email = ?`,
-          [`${pseudonym}@gdpr.deleted.local`, userId, userId],
-        );
-        details.identitiesUpdated = identChanges;
       }
-
-      await this.db
-        .execute(`DELETE FROM external_identities WHERE identity_id = ?`, [
-          userId,
-        ])
-        .catch(() => 0);
-      await this.db
-        .execute(`DELETE FROM credentials WHERE identity_id = ?`, [userId])
-        .catch(() => 0);
-      await this.db
-        .execute(`DELETE FROM tokens WHERE identity_id = ?`, [userId])
-        .catch(() => 0);
-      await this.db
-        .execute(`DELETE FROM sessions WHERE identity_id = ?`, [userId])
-        .catch(() => 0);
-      contextsUpdated.push("citadelle");
-
-      // 2. Shell Feed / Solara Social items
-      const feedChanges = await this.db
-        .execute(
-          `UPDATE shell_feed SET author = 'Anonyme', content = '[Message supprimé conformément au RGPD]' WHERE author = ? OR author = ?`,
-          [userId, pseudonym],
-        )
-        .catch(() => 0);
-      contextsUpdated.push("social_feed");
-      details.feedItemsAnonymized = feedChanges;
-
-      return {
-        userId,
-        success: true,
-        contextsUpdated,
-        anonymizedAt: timestamp,
-        details,
-      };
-    } catch (err) {
-      console.error(
-        `[AnonymizationOrchestrator] Error anonymizing user ${userId}:`,
-        err,
-      );
-      return {
-        userId,
-        success: false,
-        contextsUpdated,
-        anonymizedAt: timestamp,
-        details: { error: String(err) },
-      };
     }
+
+    // Donnée propre au Shell : aucune autre table n'est touchée depuis ici.
+    if (this.db) {
+      try {
+        const dialect: SQLDialect = this.db.capabilities?.dialect ?? "sqlite";
+        const { sql, params } = QueryBuilder.table("shell_feed", dialect)
+          .whereGroup((group) =>
+            group.where("author", "=", userId).orWhere("author", "=", pseudonym),
+          )
+          .update({
+            author: "Anonyme",
+            content: "[Message supprimé conformément au RGPD]",
+          })
+          .toSQL();
+        const feedChanges = await this.db.execute(sql, params);
+        contextsUpdated.push("social_feed");
+        details.feedItemsAnonymized = feedChanges;
+      } catch (err) {
+        failed = true;
+        details.socialFeedError = String(err);
+        console.error("[AnonymizationOrchestrator] shell feed failed:", err);
+      }
+    }
+
+    if (contributors.size === 0 && !this.db) {
+      failed = true;
+      details.error = "no anonymization contributor registered";
+    }
+
+    return {
+      userId,
+      success: !failed,
+      contextsUpdated,
+      anonymizedAt: timestamp,
+      details,
+    };
   }
 }
 
