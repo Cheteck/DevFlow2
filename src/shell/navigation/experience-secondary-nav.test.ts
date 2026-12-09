@@ -187,6 +187,28 @@ describe("buildExperienceSecondaryNav — surface", () => {
 
     expect(active.map((action) => action.id)).toEqual(["test.page.orders"]);
   });
+
+  it("propage le paramètre `space` de l'URL aux destinations de la même surface", () => {
+    const nav = build("/test?view=dashboard&page=orders&space=espace-1");
+    const routes = Object.fromEntries(
+      (nav?.actions ?? []).map((action) => [action.id, action.route]),
+    );
+
+    expect(routes["test.page.overview"]).toBe(
+      "/test?view=dashboard&space=espace-1",
+    );
+    expect(routes["test.page.orders"]).toBe(
+      "/test?view=dashboard&page=orders&space=espace-1",
+    );
+    expect(routes["test.nav.sell"]).toBe("/test?view=sell&space=espace-1");
+
+    // Sans contexte Space dans l'URL : routes inchangées.
+    const sansContexte = build("/test?view=dashboard");
+    expect(
+      sansContexte?.actions.find((action) => action.id === "test.page.orders")
+        ?.route,
+    ).toBe("/test?view=dashboard&page=orders");
+  });
 });
 
 describe("buildExperienceSecondaryNav — filtres", () => {

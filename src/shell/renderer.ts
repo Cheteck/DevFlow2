@@ -822,6 +822,24 @@ export function renderAuthButtons(requestPath = "/"): string {
 // `renderAuthButtons()` for anonymous requests. Passing a fallback local
 // profile as proof of authentication is forbidden.
 // -----------------------------------------------------------------------------
+/**
+ * URL du profil public du Space agi (acting-as) : les liens « profil »
+ * pointent vers le Space courant plutôt que vers le compte utilisateur.
+ * Le slug public (`handle`) prime ; repli sur l'id interne (le BAC Spaces
+ * résout les deux).
+ */
+function spaceProfileHref(
+  space: SpaceProfile | string | null | undefined,
+): string | null {
+  const profile =
+    typeof space === "string"
+      ? (SPACES_LIST.find((s) => s.id === space) ?? null)
+      : (space ?? null);
+  if (!profile?.id) return null;
+  const slug = profile.handle?.startsWith("@") ? profile.handle.slice(1) : profile.id;
+  return `/spaces?view=profile&space=${encodeURIComponent(slug)}`;
+}
+
 export function renderUserSwitcherWidget(
   user: UserProfile,
   activeSpace?: SpaceProfile | string | null,
@@ -903,6 +921,8 @@ export function renderUserMenuDrawer(
 
   const displayName = activeSpace ? activeSpace.name : user.name;
   const displayLabel = activeSpace ? `${activeSpace.badge} Space` : user.roleLabel;
+  // Acting-as un Space : le nom du tiroir lie vers le profil public du Space.
+  const actingSpaceHref = spaceProfileHref(activeSpace);
   const userEmail = user.email || "Session authentifiée";
   const initials = (displayName || userEmail)
     .split(/[\s@._-]+/)
@@ -948,7 +968,11 @@ export function renderUserMenuDrawer(
                 <span class="user-presence-dot absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-surface-container-lowest" aria-hidden="true"></span>
               </div>
               <div class="min-w-0">
-                <span class="block truncate text-sm font-bold text-on-surface">${escapeHtml(displayName)}</span>
+                ${
+                  actingSpaceHref
+                    ? `<a href="${actingSpaceHref}" class="block truncate text-sm font-bold text-on-surface hover:text-primary hover:underline" title="Voir le profil public du Space">${escapeHtml(displayName)}</a>`
+                    : `<span class="block truncate text-sm font-bold text-on-surface">${escapeHtml(displayName)}</span>`
+                }
                 <span class="block truncate text-[11px] text-on-surface-variant">${escapeHtml(userEmail)}</span>
                 <span class="mt-0.5 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">${escapeHtml(displayLabel)}</span>
               </div>
@@ -1324,7 +1348,7 @@ export function renderMobileNotificationsSheet(user?: UserProfile): string {
 export function renderMobileBottomNav(
   activeRoute: string = "/",
   user?: UserProfile,
-  _activeSpace?: SpaceProfile | string | null,
+  activeSpace?: SpaceProfile | string | null,
   primaryNav?: ShellPrimaryNavViewModel,
 ): string {
   // Un seul calcul d'état actif, partagé avec le rail desktop (D04/AC-03).
@@ -1335,13 +1359,19 @@ export function renderMobileBottomNav(
   const isHome = isNavItemActive("/", activeRoute) || activeId === "home";
   const isSearch = activeRoute.startsWith("/search");
   const isSolara = activeRoute.startsWith("/solara");
-  // Le compte pointe vers la page de profil du BAC courant quand elle existe
-  // (Solara), sinon vers la page Compte de Citadelle. Le tiroir utilisateur
-  // reste accessible depuis la pastille d'avatar du header.
-  const isAccount = isSolara
-    ? isNavItemActive("/solara?view=profile", activeRoute)
-    : activeRoute.startsWith("/citadelle");
-  const accountHref = isSolara ? "/solara?view=profile" : "/citadelle?tab=account";
+  // Le compte s'adapte au contexte courant : acting-as un Space, il pointe
+  // vers le profil public du Space ; sinon vers la page de profil du BAC
+  // courant quand elle existe (Solara), sinon la page Compte de Citadelle.
+  // Le tiroir utilisateur reste accessible depuis la pastille du header.
+  const actingSpaceHref = spaceProfileHref(activeSpace);
+  const isAccount = actingSpaceHref
+    ? activeRoute.startsWith("/spaces") && /[?&]view=profile(?:&|$)/.test(activeRoute)
+    : isSolara
+      ? isNavItemActive("/solara?view=profile", activeRoute)
+      : activeRoute.startsWith("/citadelle");
+  const accountHref =
+    actingSpaceHref ??
+    (isSolara ? "/solara?view=profile" : "/citadelle?tab=account");
   const isActivity =
     isSolara && /[?&]view=activity(?:&|$)/.test(activeRoute);
   const isGuest = isGuestProfile(user);

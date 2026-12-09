@@ -57,6 +57,7 @@ import {
 import {
   clearActiveSpaceCookie,
   hasSpaceContextPort,
+  parseActiveSpaceCookie,
   resolveSpaceContextForViewer,
 } from "./space-context.js";
 import {
@@ -792,10 +793,16 @@ async function handleRequest(
     const availableSpaces = activeSpaceResolution.availableSpaces;
     const currentSpace = activeSpaceProfile ? activeSpaceProfile.id : null;
     // Space ciblé par la surface courante : `?space=` / `?spaceId=` priment sur
-    // le cookie, car une page BAC peut afficher un Space différent de l'actif.
+    // la sélection cookie, car une page BAC peut afficher un Space différent
+    // de l'actif. Le candidat cookie (même sélection que celle lue par les
+    // descripteurs) prime ensuite sur le profil actif résolu : la sidebar
+    // filtre alors sur le Space réellement rendu. Ce candidat n'est qu'un
+    // contexte d'affichage — la résolution viewer stricte (S2) s'applique
+    // toujours ensuite pour les surfaces de gestion.
     const surfaceSpaceId =
       parsedUrl.searchParams.get("space") ??
       parsedUrl.searchParams.get("spaceId") ??
+      parseActiveSpaceCookie(req) ??
       currentSpace;
     // TEMPORARY theme palette override (dev switch): a `mosaix_theme_id` cookie
     // previews any theme from themes/ at the HIGHEST priority. Invalid values

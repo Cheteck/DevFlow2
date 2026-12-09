@@ -31,6 +31,43 @@ export interface NavigationAuthContext {
   permissionsStatus?: PermissionProjectionStatus;
 }
 
+function queryParamValue(url: string, key: string): string | undefined {
+  const query = url.split("#")[0]?.split("?")[1];
+  if (!query) return undefined;
+  const value = new URLSearchParams(query).get(key)?.trim();
+  return value && value.length > 0 ? value : undefined;
+}
+
+/**
+ * Propagation du contexte Space courant dans les liens de navigation du
+ * même pathname : quand l'URL courante cible un Space (`?space=` /
+ * `?spaceId=` — consultation ou acting-as), les destinations de la même
+ * surface conservent ce paramètre au lieu de retomber sur la sélection par
+ * défaut du BAC. Aucune autorisation ici : simple continuité d'affichage.
+ */
+export function withSpaceContextParam(
+  route: string | undefined,
+  currentUrl: string,
+): string | undefined {
+  if (!route) return route;
+  const spaceId =
+    queryParamValue(currentUrl, "space") ?? queryParamValue(currentUrl, "spaceId");
+  if (!spaceId) return route;
+  const hashIndex = route.indexOf("#");
+  const hash = hashIndex >= 0 ? route.slice(hashIndex) : "";
+  const withoutHash = hashIndex >= 0 ? route.slice(0, hashIndex) : route;
+  const queryIndex = withoutHash.indexOf("?");
+  const pathname = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+  const currentPathname = currentUrl.split("#")[0]?.split("?")[0] ?? "";
+  if (pathname !== currentPathname) return route;
+  const params = new URLSearchParams(
+    queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : "",
+  );
+  if (params.has("space") || params.has("spaceId")) return route;
+  params.set("space", spaceId);
+  return `${pathname}?${params.toString()}${hash}`;
+}
+
 function toNavItem(entry: NavRegistryEntry, currentUrl: string): ShellNavItemViewModel {
   return {
     id: entry.id,
@@ -126,7 +163,7 @@ export function buildSecondaryNavViewModelFromConfig(
     id: action.id,
     label: action.label,
     icon: action.icon,
-    route: action.route,
+    route: withSpaceContextParam(action.route, currentUrl),
     type: action.type,
     active: isNavItemActive(action.route, currentUrl),
     badge: action.badge,

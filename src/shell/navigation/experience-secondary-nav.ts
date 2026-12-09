@@ -26,6 +26,7 @@ import type {
   ShellActionViewModel,
   ShellSecondaryNavViewModel,
 } from "../config/view-models.js";
+import { withSpaceContextParam } from "./view-model.js";
 
 /** Slot de navigation d'une surface. */
 const NAVIGATION_SLOT_ID = "navigation";
@@ -63,12 +64,15 @@ export interface ExperienceSecondaryNavOptions {
 function toAction(
   item: ResolvedNavigationItem,
   activeItemId: string | undefined,
+  currentUrl: string,
 ): ShellActionViewModel {
   return {
     id: item.id,
     label: item.label,
     ...(item.icon !== undefined ? { icon: item.icon } : {}),
-    route: item.target,
+    // Continuité du contexte Space de l'URL courante (acting-as / consultation) :
+    // les destinations de la même surface conservent `?space=`.
+    route: withSpaceContextParam(item.target, currentUrl),
     type: "navigate",
     // Un seul item actif : `activeItemId` est la décision du moteur. Les cibles
     // parentes (`?view=dashboard`) matchent aussi une page enfant, mais seule
@@ -210,7 +214,7 @@ export function buildExperienceSecondaryNav(
     .map((group) => ({
       id: group.id,
       label: group.label,
-      actions: group.items.map((item) => toAction(item, activeItemId)),
+      actions: group.items.map((item) => toAction(item, activeItemId, options.url)),
     }));
 
   return {
@@ -219,7 +223,7 @@ export function buildExperienceSecondaryNav(
     bacRoute: options.bacRoute,
     contextTitle: options.bacName,
     contextSubtitle: surface.label,
-    actions: view.items.map((item) => toAction(item, activeItemId)),
+    actions: view.items.map((item) => toAction(item, activeItemId, options.url)),
     ...(groups.length > 0 ? { groups } : {}),
   };
 }

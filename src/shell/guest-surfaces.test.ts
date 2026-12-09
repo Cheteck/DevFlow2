@@ -17,7 +17,7 @@ import {
 import { getShellClientScripts } from "./client/shell-client-scripts.js";
 import { ANONYMOUS_NAV_PROFILE } from "./bac-access.js";
 import { buildNavProfile } from "./bac-access.js";
-import { USER_PROFILES } from "./profiles.js";
+import { USER_PROFILES, type SpaceProfile } from "./profiles.js";
 import { shellRegistry } from "@mosaix/core";
 import { registerProjectBacAccessRules } from "../../tests/support/register-project-bac-rules.js";
 
@@ -118,6 +118,26 @@ describe("mobile bottom nav", () => {
     expect(member).not.toContain('href="/citadelle?tab=account"');
 
     const profile = renderMobileBottomNav("/solara?view=profile", MEMBER, null);
+    expect(profile).toMatch(/data-mobile-index="4"[^>]*aria-current="page"/);
+  });
+
+  it("points the Compte item at the acting-as Space profile", () => {
+    const actingSpace: SpaceProfile = {
+      id: "space-1",
+      name: "Atelier",
+      handle: "@atelier",
+      badge: "Space",
+      ownerUserRole: "member",
+    };
+    const nav = renderMobileBottomNav("/spaces?view=dashboard", MEMBER, actingSpace);
+    expect(nav).toContain('href="/spaces?view=profile&space=atelier"');
+    expect(nav).not.toContain('href="/citadelle?tab=account"');
+
+    const profile = renderMobileBottomNav(
+      "/spaces?view=profile&space=atelier",
+      MEMBER,
+      actingSpace,
+    );
     expect(profile).toMatch(/data-mobile-index="4"[^>]*aria-current="page"/);
   });
 
