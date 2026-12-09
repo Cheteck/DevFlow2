@@ -27,6 +27,7 @@ import {
   createSurfaceRegistry,
 } from "@mosaix/experience-engine";
 import { PermissionRegistry } from "@mosaix/core";
+import ts from "typescript";
 import type { SsrAuthContext } from "../../src/shell/ssr-auth-context.js";
 import {
   registerBacAccessRule,
@@ -127,6 +128,39 @@ function sessionAuth(role: "member" | "admin"): SsrAuthContext {
   };
 }
 
+/**
+ * Dépendance réelle au contrat de configuration du Shell : specifier
+ * d'import (statique ou dynamique) visant shell.config, ou référence de type
+ * aux noms du contrat. Les mentions en commentaires et les chaînes littérales
+ * ne sont pas des dépendances — l'analyse AST les ignore par construction.
+ */
+function hasShellConfigDependency(source: string, fileName: string): boolean {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  let found = false;
+  const entityNameText = (name: ts.EntityName): string =>
+    ts.isQualifiedName(name) ? entityNameText(name.left) : name.text;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      if (/shell\.config/.test(node.moduleSpecifier.text)) found = true;
+    }
+    if (ts.isImportTypeNode(node) && ts.isStringLiteral(node.argument) && /shell\.config/.test(node.argument.text)) {
+      found = true;
+    }
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const arg = node.arguments[0];
+      if (arg && ts.isStringLiteral(arg) && /shell\.config/.test(arg.text)) found = true;
+    }
+    if (ts.isTypeReferenceNode(node)) {
+      const typeName = entityNameText(node.typeName);
+      if (typeName === "ShellConfiguration" || typeName === "BacContribution") found = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
+}
+
 function collectTsFiles(directory: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -143,9 +177,8 @@ function collectTsFiles(directory: string): string[] {
 describe("Phase 0 — Invariant 1 : aucun BAC ne dépend de shell.config.json", () => {
   it("aucune source d'application ne référence le contrat de configuration du Shell", () => {
     const appsDir = path.join(repoRoot, "apps");
-    const forbidden = /shell\.config|ShellConfiguration|BacContribution/;
     const offenders = collectTsFiles(appsDir)
-      .filter((file) => forbidden.test(readFileSync(file, "utf8")))
+      .filter((file) => hasShellConfigDependency(readFileSync(file, "utf8"), file))
       .map((file) => path.relative(repoRoot, file));
 
     expect(offenders).toEqual([]);
