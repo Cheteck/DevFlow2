@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as http from "node:http";
 import { URL } from "node:url";
 import {
@@ -10,6 +10,16 @@ import {
 } from "../../src/server/routes/reload-routes.js";
 
 describe("reload transport", () => {
+  // Les endpoints reload sont fail-closed hors NODE_ENV=development (Lot 1B C2) :
+  // ce fichier teste précisément le transport dev, il stubbe donc l'environnement.
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "development");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("injects the dev reload client once into an HTML document", () => {
     const html = "<html><body>hi</body></html>";
     const once = injectReloadClient(html);
