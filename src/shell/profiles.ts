@@ -1,6 +1,11 @@
 import type * as http from "node:http";
 import type { URL } from "node:url";
-import type { DatabasePort } from "@mosaix/ports-database";
+import {
+  listSpaceContextsForViewer,
+  parseActiveSpaceCookie,
+  resolveSpaceContextForViewer,
+  type SpaceContext,
+} from "./space-context.js";
 
 export interface UserProfile {
   id: string;
@@ -53,81 +58,102 @@ export interface SpaceProfile {
  * backlog). Nothing person-like is displayed in the UI.
  */
 
-let spacesCache: SpaceProfile[] | null = null;
-let spacesCacheTime = 0;
-const SPACES_CACHE_TTL = 60000; // 1 minute
-
 /**
- * Sync compatibility view over the DB-backed spaces cache.
- *
- * The SSR renderers (`renderer.ts`) resolve a space id synchronously, so
- * they cannot await `getAvailableSpaces()`. This array is kept in sync on
- * every cache fill; `getActiveSpaceProfile()` (called before rendering in
- * `src/start.ts`) populates it, so id lookups keep working without a
- * second query. Treat as read-only outside this module.
+ * @deprecated Compatibilité synchrone des renderers historiques.
+ * Le Shell ne peuple plus cette liste depuis une base : les pages reçoivent
+ * le `SpaceProfile` résolu et la liste accessible à la requête en cours
+ * (voir `resolveActiveSpaceContext`). Conservé vide pour les appelants
+ * directs qui passent encore un identifiant de Space aux renderers.
  */
 export const SPACES_LIST: SpaceProfile[] = [];
 
-function syncSpacesList(spaces: SpaceProfile[]): void {
-  SPACES_LIST.length = 0;
-  SPACES_LIST.push(...spaces);
+function toSpaceProfile(context: SpaceContext): SpaceProfile {
+  return {
+    id: context.id,
+    name: context.name,
+    ...(context.description ? { description: context.description } : {}),
+    ...(context.themeId ? { themeId: context.themeId } : {}),
+    // Projection d'affichage uniquement : l'appartenance a déjà été vérifiée
+    // par Spaces. Ce rôle ne sert ni d'autorisation ni de preuve.
+    ownerUserRole: "member",
+    ...(context.slug ? { handle: `@${context.slug}` } : {}),
+    badge: "Space",
+  };
 }
 
-async function loadSpacesFromDatabase(db: DatabasePort): Promise<SpaceProfile[]> {
-  const rows = await db.query<Record<string, unknown>>(
-    `SELECT id, name, description, owner_role, badge, avatar, members_count, is_private, created_at FROM spaces`,
-  );
-  return rows.map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    handle: `@${String(row.name).toLowerCase().replace(/\s+/g, "-")}`,
-    avatar: row.avatar ? String(row.avatar) : "📁",
-    ownerUserRole: (row.owner_role as "member" | "moderator" | "admin") || "member",
-    badge: row.badge ? String(row.badge) : "Space",
-  }));
-}
-
+/** Spaces accessibles au principal, résolus par le BAC Spaces (jamais en SQL ici). */
 export async function getAvailableSpaces(
-  db: DatabasePort,
+  principalId?: string,
 ): Promise<SpaceProfile[]> {
-  const now = Date.now();
-  if (spacesCache && now - spacesCacheTime < SPACES_CACHE_TTL) {
-    return spacesCache;
-  }
-
-  try {
-    spacesCache = await loadSpacesFromDatabase(db);
-    spacesCacheTime = now;
-    syncSpacesList(spacesCache);
-  } catch {
-    spacesCache = [];
-    syncSpacesList(spacesCache);
-  }
-
-  return spacesCache;
+  const contexts = await listSpaceContextsForViewer(principalId);
+  return contexts.map(toSpaceProfile);
 }
 
+export interface ActiveSpaceResolution {
+  /** Space actif vérifié pour le principal, ou `null` (aucun repli arbitraire). */
+  readonly profile: SpaceProfile | null;
+  /** Spaces accessibles au principal, pour le sélecteur de la requête courante. */
+  readonly availableSpaces: readonly SpaceProfile[];
+  /**
+   * Vrai lorsque le cookie de sélection doit être effacé : candidat présent
+   * mais non résolu (forgé, hérité, révoqué, autre tenant) ou principal absent.
+   */
+  readonly shouldClearSelectionCookie: boolean;
+}
+
+/**
+ * Résout le Space actif d'une requête.
+ *
+ * Candidat explicite dans l'ordre : `?spaceId=` puis cookie de sélection.
+ * Le candidat est toujours revalidé par Spaces pour le principal authentifié :
+ * un identifiant hérité de l'ancienne table Shell n'a aucun traitement
+ * privilégié et, s'il ne correspond à rien dans `spaces.spaces`, la sélection
+ * est effacée. Aucun repli sur un autre Space.
+ */
+export async function resolveActiveSpaceContext(
+  req: http.IncomingMessage,
+  parsedUrl: URL,
+  principalId?: string,
+): Promise<ActiveSpaceResolution> {
+  const queryId = parsedUrl.searchParams.get("spaceId")?.trim() || undefined;
+  const cookieId = parseActiveSpaceCookie(req);
+  const candidateId = queryId ?? cookieId;
+  const availableSpaces = principalId ? await getAvailableSpaces(principalId) : [];
+
+  if (!candidateId) {
+    return { profile: null, availableSpaces, shouldClearSelectionCookie: false };
+  }
+  if (candidateId === "none" || !principalId) {
+    return {
+      profile: null,
+      availableSpaces,
+      shouldClearSelectionCookie: cookieId !== undefined,
+    };
+  }
+
+  const context = await resolveSpaceContextForViewer(candidateId, principalId);
+  if (!context) {
+    return {
+      profile: null,
+      availableSpaces,
+      shouldClearSelectionCookie: cookieId !== undefined,
+    };
+  }
+  return {
+    profile: toSpaceProfile(context),
+    availableSpaces,
+    shouldClearSelectionCookie: false,
+  };
+}
+
+/** Compatibilité : profil actif seul (voir `resolveActiveSpaceContext`). */
 export async function getActiveSpaceProfile(
   req: http.IncomingMessage,
   parsedUrl: URL,
-  db: DatabasePort,
+  principalId?: string,
 ): Promise<SpaceProfile | null> {
-  const spaceQuery = parsedUrl.searchParams.get("spaceId");
-  const spaces = await getAvailableSpaces(db);
-
-  if (spaceQuery) {
-    const space = spaces.find((s) => s.id === spaceQuery);
-    if (space) return space;
-  }
-
-  const cookieHeader = req.headers.cookie || "";
-  const match = cookieHeader.match(/mosaix_active_space=([a-zA-Z0-9_-]+)/);
-  if (match) {
-    const space = spaces.find((s) => s.id === match[1]);
-    if (space) return space;
-  }
-
-  return null;
+  const resolution = await resolveActiveSpaceContext(req, parsedUrl, principalId);
+  return resolution.profile;
 }
 
 export function getActiveUserProfile(
