@@ -13,9 +13,7 @@ import type {
   SpacePaymentRequest,
   SpacePaymentResponse,
   SpacePaymentStatus,
-  SpacePaymentError,
   SpacePaymentRules,
-  SpacePaymentSignaturePayload,
   SpacePaymentError as Error,
 } from "@mosaix/contracts";
 
@@ -44,22 +42,6 @@ function generatePaymentId(): string {
  */
 function nowIso(): string {
   return new Date().toISOString();
-}
-
-/**
- * Canonical JSON serialization for signing payload.
- * Fields MUST be in the exact order defined in SpacePaymentSignaturePayload.
- * Kept local on purpose: the field order is part of the signed contract and
- * differs from the sorted-key canonicalization used elsewhere.
- */
-function canonicalizeSpaceSigningPayload(payload: SpacePaymentSignaturePayload): string {
-  return JSON.stringify({
-    space_id: payload.space_id,
-    amount: payload.amount,
-    currency: payload.currency,
-    idempotency_key: payload.idempotency_key,
-    timestamp: payload.timestamp,
-  });
 }
 
 /**
@@ -238,13 +220,8 @@ export class SpacePaymentService {
     });
 
     if (!rulesValidation.valid) {
-      const code = rulesValidation.error?.includes("Unsupported")
-        ? "INVALID_CURRENCY"
-        : "INVALID_AMOUNT";
       throw new Error(rulesValidation.error ?? "Invalid payment rules");
     }
-
-    const rules = rulesValidation.rules!;
 
     // 4. Check free-tier eligibility
     const freeTierCheck = checkFreeTierEligibility({
@@ -425,24 +402,13 @@ export class SpacePaymentService {
     amount: number;
     currency: string;
   }): Promise<SignatureVerificationResult> {
-    const { signature, timestamp, idempotency_key, space_id, amount, currency } = input;
+    const { signature, timestamp } = input;
 
     // Validate timestamp
     const timestampValidation = validateClientTimestamp(timestamp);
     if (!timestampValidation.valid) {
       return { valid: false, error: timestampValidation.error };
     }
-
-    // Construct canonical payload
-    const canonicalPayload: SpacePaymentSignaturePayload = {
-      space_id,
-      amount,
-      currency,
-      idempotency_key,
-      timestamp,
-    };
-
-    const canonical = canonicalizeSpaceSigningPayload(canonicalPayload);
 
     // In production: verify against stored signing secrets (with rotation support)
     // For now, accept any non-empty signature in test mode

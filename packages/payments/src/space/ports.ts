@@ -6,11 +6,8 @@
  */
 
 import type {
-  SpacePaymentRequest,
-  SpacePaymentResponse,
   SpacePaymentRules,
   SpacePaymentSignaturePayload,
-  SpacePaymentError,
   SpacePaymentErrorCode,
 } from "@mosaix/contracts";
 
@@ -286,7 +283,7 @@ export class InMemorySpacePaymentProvider implements SpacePaymentProviderPort {
     return { success: true, refundedAmount: input.amount };
   }
 
-  verifyWebhook(signature: string, payload: unknown): boolean {
+  verifyWebhook(signature: string, _payload: unknown): boolean {
     // Test mode: accept any non-empty signature
     return signature.length > 0;
   }

@@ -2,19 +2,12 @@
  * @mosaix/payments/tests — Plugin Payment and Idempotency Tests
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { PluginPaymentService } from "../src/plugin/plugin-payment-service.js";
 import {
-  PluginRevenueShareConfig,
-  PluginMarketplaceLimits,
-  PluginPaymentSecurityConfig,
-  PluginPaymentSigningSecret,
   DEFAULT_PLUGIN_REVENUE_SHARE,
   DEFAULT_PLUGIN_MARKETPLACE_LIMITS,
   DEFAULT_PLUGIN_PAYMENT_SECURITY_CONFIG,
-  PLUGIN_PAYMENT_HMAC_ALGORITHM,
-  PLUGIN_PAYMENT_MAX_CLOCK_SKEW_MS,
-  canonicalizePluginPaymentPayload,
 } from "@mosaix/contracts";
 import type {
   PluginPaymentRequest,

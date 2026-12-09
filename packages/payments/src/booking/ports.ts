@@ -8,8 +8,6 @@ import type {
   BookingPaymentIdempotencyPort,
   BookingPaymentSignaturePort,
   BookingPaymentSigningPayload,
-  BookingPaymentIntent,
-  BookingPaymentIntent as BookingPaymentIntentType,
 } from "@mosaix/contracts";
 
 /** Minimal reservation shape for validation port (avoids cross-package import). */
@@ -174,7 +172,7 @@ export class InMemoryPaymentProvider implements BookingPaymentProviderPort {
     return { success: true, refundedAmountMinor: input.amountMinor };
   }
 
-  verifyWebhook(signature: string, payload: unknown): boolean {
+  verifyWebhook(signature: string, _payload: unknown): boolean {
     // Test mode: accept any non-empty signature
     return signature.length > 0;
   }
@@ -272,7 +270,7 @@ export class InMemoryValidationPort implements BookingPaymentValidationPort {
     };
   }
 
-  async computeDiscount(input: {
+  async computeDiscount(_input: {
     reservationId: string;
     slotId: string;
     customerId: string;
@@ -293,7 +291,7 @@ export class InMemoryValidationPort implements BookingPaymentValidationPort {
     }
   }
 
-  async markReservationPaymentFailed(reservationId: string, reason: string): Promise<void> {
+  async markReservationPaymentFailed(reservationId: string, _reason: string): Promise<void> {
     const reservation = this.reservations.get(reservationId);
     if (reservation) {
       reservation.status = "rejected";
@@ -318,12 +316,12 @@ export class InMemoryValidationPort implements BookingPaymentValidationPort {
 export class PostgresIdempotencyPort implements BookingPaymentIdempotencyPort {
   constructor(private readonly db: any) {} // DatabasePort
 
-  async checkIdempotencyKey(key: string): Promise<string | null> {
+  async checkIdempotencyKey(_key: string): Promise<string | null> {
     // SELECT payment_intent_id FROM payment_idempotency_keys WHERE idempotency_key = $1
     return null; // Placeholder
   }
 
-  async storeIdempotencyKey(key: string, paymentIntentId: string): Promise<void> {
+  async storeIdempotencyKey(_key: string, _paymentIntentId: string): Promise<void> {
     // INSERT INTO payment_idempotency_keys (idempotency_key, payment_intent_id) VALUES ($1, $2)
     // ON CONFLICT (idempotency_key) DO NOTHING
   }

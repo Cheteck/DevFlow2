@@ -23,14 +23,10 @@ import type {
   PluginPaymentIdempotencyPort,
   PluginPaymentSignaturePort,
   PluginPaymentEvent,
-  PluginPaymentEventType,
-  PluginPaymentStatus,
   PluginPaymentOperationType,
   PluginPaymentEntityType,
   PluginIdempotencyRecord,
   PluginPaymentSecurityConfig,
-  PluginPaymentSigningSecret,
-  PluginPaymentTlsRequirements,
 } from "@mosaix/contracts";
 
 import * as crypto from "crypto";
@@ -819,7 +815,7 @@ export class PluginPaymentService {
   private errorResponse(
     code: PluginPaymentErrorCode,
     request: PluginPaymentRequest,
-    message?: string
+    _message?: string
   ): PluginPaymentResponse {
     return {
       payment_id: "",
@@ -882,7 +878,7 @@ export class PluginPaymentService {
     };
   }
 
-  private async getPaymentById(paymentId: string): Promise<PluginPaymentResponse | null> {
+  private async getPaymentById(_paymentId: string): Promise<PluginPaymentResponse | null> {
     // In real implementation, fetch from repository
     return null;
   }
