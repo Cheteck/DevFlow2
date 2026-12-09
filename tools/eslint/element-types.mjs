@@ -9,55 +9,62 @@
  * import() littéraux (y compris construction via new URL(...)), require()
  * et import("...") en position de type.
  *
- * Limite assumée : un import() dont l'argument ne contient aucun littéral
- * de chemin est indéterminable statiquement. Selon l'option
- * `indeterminateDynamic`, il est signalé (messageId indeterminateDynamic)
- * plutôt que silencieusement ignoré — sans jamais prétendre connaître la cible.
+ * Limite assumée : un import() dont l'argument n'est pas une forme strictement
+ * résoluble (littéral, template sans expression, new URL(littéral,
+ * import.meta.url), ou identifiant résolu par portée vers l'une de ces formes)
+ * est indéterminé statiquement. Selon l'option `indeterminateDynamic`, il est
+ * signalé (messageId indeterminateDynamic) plutôt que silencieusement ignoré —
+ * sans jamais prétendre connaître la cible. Les constantes locales sont
+ * résolues via l'analyse de portée ESLint (getScope), pas par nom : un
+ * identifiant masqué ou un `require` localement défini ne sont jamais traités
+ * comme les formes globales/connues.
  */
 import { classifyPath, evaluateImport, getRelPath, resolveSpecifier } from "./classify.mjs";
 import { EXCEPTIONS, MATRIX, PACKAGE_TYPES, RESTRICTED_IMPORTS } from "./architecture-data.mjs";
 
-const DYNAMIC_LIMIT = 5000;
-
-function collectStringLiterals(node, out, depth = 0) {
-  if (!node || typeof node !== "object" || depth > 12 || out.length >= DYNAMIC_LIMIT) return out;
-  if (Array.isArray(node)) {
-    for (const item of node) collectStringLiterals(item, out, depth + 1);
-    return out;
-  }
-  if (node.type === "Literal" && typeof node.value === "string") out.push(node.value);
+function literalString(node) {
+  if (!node) return null;
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
   if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
-    const joined = node.quasis[0]?.value.cooked ?? "";
-    if (joined) out.push(joined);
+    const v = node.quasis[0]?.value.cooked;
+    return typeof v === "string" ? v : null;
   }
-  // TemplateLiteral avec expressions : la cible dépend d'une valeur runtime
-  // (BAC, nom de module...) -> indéterminable, jamais reconstituée par
-  // concaténation des fragments (faux positifs sur les loaders dynamiques).
-  for (const [key, value] of Object.entries(node)) {
-    if (key === "loc" || key === "range" || key === "parent") continue;
-    if (value && typeof value === "object") collectStringLiterals(value, out, depth + 1);
-  }
-  return out;
+  return null;
+}
+
+function isImportMetaUrl(node) {
+  return (
+    node?.type === "MemberExpression" &&
+    !node.computed &&
+    node.object?.type === "MetaProperty" &&
+    node.object.meta?.name === "import" &&
+    node.object.property?.name === "meta" &&
+    node.property?.name === "url"
+  );
 }
 
 /**
- * Extrait les specifiers candidats d'une expression d'import() / require().
+ * Extrait le specifier d'une expression d'import() / require() déjà résolue
+ * (identifiants remplacés par leur initialiseur via la portée).
+ * Formes strictes uniquement : littéral, template sans expression, ou
+ * new URL(littéral, import.meta.url) avec URL global non masqué.
  * Retour : { specifiers: string[], indeterminate: boolean }
  */
-function specifiersFromExpression(arg) {
+function specifiersFromExpression(arg, isLocallyDefined) {
   if (!arg) return { specifiers: [], indeterminate: true };
-  if (arg.type === "Literal" && typeof arg.value === "string") {
-    return { specifiers: [arg.value], indeterminate: false };
+  const literal = literalString(arg);
+  if (literal !== null) return { specifiers: [literal], indeterminate: false };
+  if (
+    arg.type === "NewExpression" &&
+    arg.callee?.type === "Identifier" &&
+    arg.callee.name === "URL" &&
+    !isLocallyDefined(arg.callee)
+  ) {
+    const first = literalString(arg.arguments?.[0]);
+    if (first !== null && isImportMetaUrl(arg.arguments?.[1])) {
+      return { specifiers: [first], indeterminate: false };
+    }
   }
-  if (arg.type === "TemplateLiteral" && arg.expressions.length === 0) {
-    const v = arg.quasis[0]?.value.cooked;
-    return { specifiers: typeof v === "string" ? [v] : [], indeterminate: typeof v !== "string" };
-  }
-  // Cas new URL("../../../apps/...", import.meta.url), template interpolé,
-  // concaténation : on récolte les littéraux ressemblant à des chemins.
-  const literals = collectStringLiterals(arg, []);
-  const pathLike = literals.filter((s) => s.includes("/") && !/^https?:\/\//.test(s));
-  if (pathLike.length > 0) return { specifiers: pathLike, indeterminate: false };
   return { specifiers: [], indeterminate: true };
 }
 
@@ -124,17 +131,21 @@ export const elementTypesRule = {
 
     function checkRestricted(specifiersList, spec) {
       if (!specifiersList || source.type === "exempt") return;
+      // ImportSpecifier : imported.name ; ExportSpecifier (ré-export) :
+      // local.name est le nom côté module source, celui que la politique vise.
+      const sourceNameOf = (s) =>
+        s.type === "ImportSpecifier" ? s.imported?.name : s.local?.name;
       for (const restricted of restrictedImports) {
         if (restricted.specifier !== spec) continue;
         if (!restricted.fromTypes.includes(source.type)) continue;
         const imported = specifiersList
-          .filter((s) => s.type === "ImportSpecifier")
-          .map((s) => s.imported?.name)
+          .filter((s) => s.type === "ImportSpecifier" || s.type === "ExportSpecifier")
+          .map(sourceNameOf)
           .filter(Boolean);
         for (const name of imported) {
           if (restricted.names.includes(name)) {
             context.report({
-              node: specifiersList.find((s) => s.imported?.name === name),
+              node: specifiersList.find((s) => sourceNameOf(s) === name),
               messageId: "restrictedImport",
               data: { name, specifier: spec, reason: restricted.reason },
             });
@@ -143,22 +154,54 @@ export const elementTypesRule = {
       }
     }
 
-    // Traçage simple des constantes locales : `const s = new URL("...")`
-    // puis `import(s)` redevient résoluble. Heuristique bornée : toute
-    // rédéclaration du même nom rend le suivi indéterminable (pas de
-    // résolution de scope complète — limite documentée).
-    const varInits = new Map();
-    const ambiguousVars = new Set();
+    // Résolution de portée (ESLint scope analysis) : `const s = new URL("...")`
+    // puis `import(s)` redevient résoluble, y compris avec masquage de portée.
+    // Un identifiant sans définition unique exploitable (paramètre, import,
+    // définitions multiples) est indéterminé — jamais deviné.
+    function resolveVariable(identifierNode) {
+      const sourceCode = context.sourceCode;
+      let scope = null;
+      try {
+        scope = sourceCode.getScope
+          ? sourceCode.getScope(identifierNode)
+          : context.getScope?.();
+      } catch {
+        return null;
+      }
+      for (let s = scope; s; s = s.upper) {
+        const variable = s.variables?.find((v) => v.name === identifierNode.name);
+        if (variable) return variable;
+      }
+      return null;
+    }
+
+    function isLocallyDefined(identifierNode) {
+      return resolveVariable(identifierNode) !== null;
+    }
+
+    function resolveIdentifierInit(identifierNode) {
+      const variable = resolveVariable(identifierNode);
+      if (!variable || variable.defs.length !== 1) return null;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || !def.node?.init) return null;
+      return def.node.init;
+    }
 
     function checkDynamic(arg, node, typeOnly = false) {
       if (source.type === "exempt") return;
       let effective = arg;
+      let unresolved = false;
       for (let depth = 0; depth < 3 && effective?.type === "Identifier"; depth++) {
-        const name = effective.name;
-        if (ambiguousVars.has(name) || !varInits.has(name)) break;
-        effective = varInits.get(name);
+        const init = resolveIdentifierInit(effective);
+        if (!init) {
+          unresolved = true;
+          break;
+        }
+        effective = init;
       }
-      const { specifiers, indeterminate } = specifiersFromExpression(effective);
+      const { specifiers, indeterminate } = unresolved
+        ? { specifiers: [], indeterminate: true }
+        : specifiersFromExpression(effective, isLocallyDefined);
       if (indeterminate) {
         if (indeterminateDynamic === "error") {
           context.report({ node, messageId: "indeterminateDynamic" });
@@ -169,24 +212,16 @@ export const elementTypesRule = {
     }
 
     return {
-      VariableDeclarator(node) {
-        if (node.id?.type === "Identifier" && node.init) {
-          const name = node.id.name;
-          if (varInits.has(name)) {
-            varInits.delete(name);
-            ambiguousVars.add(name);
-          } else if (!ambiguousVars.has(name)) {
-            varInits.set(name, node.init);
-          }
-        }
-      },
       ImportDeclaration(node) {
         const spec = node.source?.value;
         checkSpecifier(spec, node, { typeOnly: node.importKind === "type" });
         checkRestricted(node.specifiers, spec);
       },
       ExportNamedDeclaration(node) {
-        if (node.source) checkSpecifier(node.source.value, node.source, { typeOnly: node.exportKind === "type" });
+        if (node.source) {
+          checkSpecifier(node.source.value, node.source, { typeOnly: node.exportKind === "type" });
+          checkRestricted(node.specifiers, node.source.value);
+        }
       },
       ExportAllDeclaration(node) {
         if (node.source) checkSpecifier(node.source.value, node.source);
@@ -198,7 +233,13 @@ export const elementTypesRule = {
         if (node.source) checkDynamic(node.source, node, true);
       },
       CallExpression(node) {
-        if (node.callee?.type === "Identifier" && node.callee.name === "require") {
+        // `require` uniquement s'il n'est pas masqué par une définition locale
+        // (paramètre, variable, import) : sinon ce n'est pas le chargeur CJS.
+        if (
+          node.callee?.type === "Identifier" &&
+          node.callee.name === "require" &&
+          !isLocallyDefined(node.callee)
+        ) {
           checkDynamic(node.arguments?.[0], node);
         }
       },

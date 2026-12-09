@@ -142,6 +142,31 @@ describe("mosaix/element-types", () => {
     expect(true).toBe(true);
   });
 
+  it("E4a durcissement : portée, require masqué, URL stricte, ré-export restreint", () => {
+    const errorMode = [{ rootPath: "/repo", packages, indeterminateDynamic: "error" }];
+    ruleTester.run("element-types-e4a", plugin.rules["element-types"]!, {
+      valid: [
+        // Masquage de portée : la constante interne (contrat public) gagne sur l'externe (interne BAC)
+        { code: `const s = "../../apps/citadelle/src/domain/user-service.js"; { const s = "../../apps/citadelle/src/composition-root.js"; await import(s); }`, filename: "/repo/src/server/wiring.ts", options: baseOptions },
+        // require masqué par un paramètre : pas le chargeur CJS, aucun contrôle
+        { code: `function f(require) { return require("@mosaix/orm"); }`, filename: "/repo/apps/commerce/src/domain/order.ts", options: baseOptions },
+      ],
+      invalid: [
+        // Masquage inversé : la constante interne pointe un interne BAC -> interdit
+        { code: `const s = "../../apps/citadelle/src/composition-root.js"; { const s = "../../apps/citadelle/src/domain/user-service.js"; await import(s); }`, filename: "/repo/src/server/wiring.ts", options: baseOptions, errors: [{ messageId: "forbiddenType" }] },
+        // new URL avec base variable : indéterminé (jamais deviné)
+        { code: `await import(new URL("../../apps/citadelle/src/composition-root.js", base));`, filename: "/repo/src/server/wiring.ts", options: errorMode, errors: [{ messageId: "indeterminateDynamic" }] },
+        // concaténation : indéterminée (plus de récolte de littéraux)
+        { code: `await import("../../apps/citadelle/src/composition" + "-root.js");`, filename: "/repo/src/server/wiring.ts", options: errorMode, errors: [{ messageId: "indeterminateDynamic" }] },
+        // URL masqué localement : indéterminé
+        { code: `const URL = class {}; await import(new URL("../../apps/citadelle/src/domain/user.js", import.meta.url));`, filename: "/repo/src/server/wiring.ts", options: errorMode, errors: [{ messageId: "indeterminateDynamic" }] },
+        // ré-export d'un nom restreint depuis le SDK en domain
+        { code: `export { Model } from "@mosaix/sdk";`, filename: "/repo/apps/spaces/src/domain/space.model.ts", options: baseOptions, errors: [{ messageId: "restrictedImport" }] },
+      ],
+    });
+    expect(true).toBe(true);
+  });
+
   it("import dynamique calculé signalé quand l'option l'exige", () => {
     ruleTester.run("element-types-indeterminate", plugin.rules["element-types"]!, {
       valid: [],
