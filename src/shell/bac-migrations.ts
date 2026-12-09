@@ -91,6 +91,7 @@ import { migration as solidarityAllocationsMigration } from "../../apps/solidari
 import { migration as subscriptionSchemaMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926097000_move_to_subscription_schema.js";
 import { migration as subscriptionHardeningMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926160000_harden_subscription.js";
 import { migration as developerPortalCatalogMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261120220000_create_catalog_tables.js";
+import { migration as developerPortalDocumentationMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261206200000_create_documentation_tables.js";
 
 /**
  * Reference of the canonical ids (`owner.module.version.sequence_name`) of
@@ -134,6 +135,8 @@ export const BAC_CANONICAL_IDS = {
   subscriptionSchema: "subscription.billing.v1.002_move_to_schema",
   subscriptionHardening: "subscription.billing.v1.003_harden_billing",
   developerPortalCatalog: "developer-portal.catalog.v1.001_create_catalog_tables",
+  developerPortalDocumentation:
+    "developer-portal.documentation.v1.001_create_documentation_tables",
 } as const;
 
 /** Registration rank for every BAC provider: after shell-core (rank 0). */
@@ -161,6 +164,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
     ]),
     new ManifestMigrationProvider("developer-portal", [
       developerPortalCatalogMigration,
+      developerPortalDocumentationMigration,
     ]),
     new ImperiaPostgresMigrationProvider(),
     new ManifestMigrationProvider("imperia", [imperiaSchemaMigration]),

@@ -26,7 +26,12 @@ import {
   registerExperienceSurfaces,
 } from "./experience-contributions.js";
 import { registerSurfaceContextPort } from "./surface-context.js";
+import { registerSpaceContextPort } from "./space-context.js";
+import { registerAnonymizationContributors } from "./anonymization-wiring.js";
 import { wirePortfolioCapabilityHttpSurface } from "./capability-http-wiring.js";
+import { wireSolaraCapabilityHttpSurface } from "./solara-capability-wiring.js";
+import { wireSpacesCapabilityHttpSurface } from "./spaces-capability-wiring.js";
+import { createActorResolverPort } from "./actor-wiring.js";
 
 interface BacDescriptorWiring {
   /** Clean BAC id, without `@ijideals/` prefix. */
@@ -71,7 +76,11 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
       id: "solara",
       load: async () =>
         (await import("../../apps/solara/src/composition-root.js"))
-          .createSolaraWiredDescriptor(db),
+          .createSolaraWiredDescriptor(db, {
+            // Lot 7 E1 étape 1 : le descriptor SSR consomme le chemin de
+            // gate partagé de solara.profile.read via le port Lot 1.
+            actorResolver: createActorResolverPort(db),
+          }),
     },
     {
       id: "beam",
@@ -101,7 +110,7 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
       id: "subscription",
       load: async () =>
         (await import("../../apps/subscription/src/composition-root.js"))
-          .createSubscriptionDescriptor(),
+          .createSubscriptionWiredDescriptor(db),
     },
     {
       id: "shifty",
@@ -131,6 +140,10 @@ export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
   registerExperienceContributions();
   registerExperienceSurfaces();
   registerSurfaceContextPort(db);
+  // S2 : seule autorité de résolution du Space actif pour le Shell.
+  registerSpaceContextPort(db);
+  // S5 : chaque BAC anonymise ses données via son contributeur enregistré.
+  registerAnonymizationContributors(db);
   const orchestrator = container.resolve("bacOrchestrator");
   await Promise.all(descriptorWirings(db).map((wiring) => wireOne(wiring, orchestrator)));
   await syncDeveloperPortalCatalog(db, orchestrator);
@@ -141,6 +154,12 @@ export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
   // keep the surface unmounted (fail-closed).
   try {
     await wirePortfolioCapabilityHttpSurface(db);
+    await wireSolaraCapabilityHttpSurface(db, {
+      // Lot 4 tranche 1 : résolution d'acteur Lot 1 injectée au kernel
+      // capability Solara (fail-closed si le port est indisponible).
+      actorResolver: createActorResolverPort(db),
+    });
+    await wireSpacesCapabilityHttpSurface(db);
   } catch (error) {
     console.error(
       "[capability-http] surface wiring failed; routes stay unmounted:",

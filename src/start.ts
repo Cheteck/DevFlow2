@@ -3,6 +3,7 @@ import {
   startMosaix,
   withServerControl,
 } from "@mosaix/server";
+import { container } from "@mosaix/container";
 import { createProjectShell } from "./shell/shell.js";
 import { experienceResolver } from "./server/experience-bootstrap.js";
 
@@ -22,6 +23,7 @@ const control = createServerControl();
 const server = await startMosaix({
   shellModule: withServerControl(createProjectShell(), control),
   logger,
+  container,
   experienceResolver,
 });
 control.bind({

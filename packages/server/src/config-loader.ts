@@ -85,6 +85,8 @@ export async function loadAppConfig(configPath: string): Promise<AppConfig> {
         maintenanceMode: config.maintenanceMode ?? false,
         requestTimeoutMs: config.requestTimeoutMs ?? 30000,
         csp: config.csp,
+        port: config.port,
+        host: config.host,
       },
     shell: config.shell ?? { branding: { platformName: "Mosaix" }, navigation: { primary: [] }, layouts: {}, workspaces: {} },
     bacs: config.bacs ?? { bacs: [] },
