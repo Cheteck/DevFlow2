@@ -182,8 +182,8 @@ describe("SHELL-SEC-01 — Shell Production Security Boundaries", () => {
      * Les assertions ci-dessous attendent toContain("identity"), en cohérence avec profiles.ts actuel :
      * si la décision identity→citadelle est reprise, mettre à jour ensemble ce fichier,
      * shell-production-invariants.test.ts et CANONICAL_BAC_IDS. */
-    it("contains all 11 canonical BAC IDs in the platform registry catalog", () => {
-      expect(CANONICAL_BAC_IDS).toHaveLength(11);
+    it("contains all 12 canonical BAC IDs in the platform registry catalog", () => {
+      expect(CANONICAL_BAC_IDS).toHaveLength(12);
       expect(CANONICAL_BAC_IDS).toContain("identity");
       expect(CANONICAL_BAC_IDS).toContain("commerce");
       expect(CANONICAL_BAC_IDS).toContain("imperia");

@@ -66,8 +66,8 @@ describe("SHELL-INV-01 — Shell Production Invariants & Security Boundaries", (
    * Dernier commit de ce fichier : df95068 (antérieur à la session). L'invariant ci-dessous attend
    * toContain("identity"), en cohérence avec profiles.ts actuel : si la décision identity→citadelle est
    * reprise, mettre à jour ensemble ce test, security-shell-boundaries.test.ts et CANONICAL_BAC_IDS. */
-  it("Invariant 4: All 11 MosaiX BACs are present in the canonical BAC catalog", () => {
-    expect(CANONICAL_BAC_IDS.length).toBe(11);
+  it("Invariant 4: All 12 MosaiX BACs are present in the canonical BAC catalog", () => {
+    expect(CANONICAL_BAC_IDS.length).toBe(12);
     expect(CANONICAL_BAC_IDS).toContain("inventory");
     expect(CANONICAL_BAC_IDS).toContain("imperia");
     expect(CANONICAL_BAC_IDS).toContain("identity");
