@@ -127,18 +127,18 @@ async function callTool(
 async function main(): Promise<void> {
   const db = new PostgresDatabaseAdapter(createPgPoolClient(DATABASE_URL));
 
-  const { SpaceService } = await import("../apps/spaces/src/domain/space.model.js");
+  const { SpaceService } = await import("../apps/spaces/src/application/space-service.js");
   const { PostgresSpaceRepository } = await import("../apps/spaces/src/infrastructure/postgres-space-repository.js");
   const { PortfolioService } = await import("../apps/portfolio/src/domain/portfolio-service.js");
-  const { PostgresVendableRepository } = await import("../apps/portfolio/src/infrastructure/postgres-vendable-repository.js");
-  const { CommerceOfferService } = await import("../apps/commerce/src/domain/commerce-offer.model.js");
+  const { OrmVendableRepository } = await import("../apps/portfolio/src/infrastructure/vendable-repository-orm.js");
+  const { OfferService: CommerceOfferService } = await import("../apps/commerce/src/application/offer.service.js");
   const { PostgresCommerceOfferRepository } = await import("../apps/commerce/src/infrastructure/postgres-offer-repository.js");
 
   const tools = new MCPToolRegistry();
   const resources = new MCPResourceRegistry();
   const prompts = new MCPPromptRegistry();
   registerSpacesTools(tools, createSpacesBACClient(new SpaceService(new PostgresSpaceRepository(db)) as never));
-  registerPortfolioTools(tools, createPortfolioBACClient(new PortfolioService(new PostgresVendableRepository(db)) as never));
+  registerPortfolioTools(tools, createPortfolioBACClient(new PortfolioService(new OrmVendableRepository(db)) as never));
   registerCommerceTools(
     tools,
     createCommerceBACClient(new CommerceOfferService(new PostgresCommerceOfferRepository(db)) as never),

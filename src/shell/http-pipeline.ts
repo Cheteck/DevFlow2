@@ -7,10 +7,18 @@ import * as http from "node:http";
 import { URL } from "node:url";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import * as crypto from "node:crypto";
 
 import type { ThemeMode, BacExecutionContext } from "@mosaix/contracts";
+import { QueryBuilder } from "@mosaix/orm";
 import { escapeHtml } from "@mosaix/support";
+import { hasCookie } from "@mosaix/support";
+import {
+  evaluateCookieMutationOrigin,
+  isSafeMethod,
+  resolveExpectedOrigin,
+  SESSION_COOKIE_NAME,
+} from "@mosaix/http";
+import { sendProblemResponse } from "./http-errors.js";
 import {
   PostgresPlatformSettingsStore,
   createPlatformSettingsService,
@@ -22,6 +30,7 @@ import {
 import { createApplication } from "../../bootstrap/index.js";
 
 import { LocalPasswordProvider } from "@mosaix/adapter-auth-local";
+import { ScryptPasswordHasher } from "@mosaix/auth";
 import { EnvSecretsAdapter } from "@mosaix/adapter-secrets-env";
 import type { IdentityStore } from "@mosaix/ports-identity-store";
 import type { SessionStore } from "@mosaix/ports-session-store";
@@ -38,9 +47,14 @@ import { apps } from "./discovery.js";
 import { DynamicBacRegistry } from "./dynamic-bac-registry.js";
 import {
   getActiveUserProfile,
-  getActiveSpaceProfile,
+  resolveActiveSpaceContext,
   type UserProfile,
 } from "./profiles.js";
+import {
+  clearActiveSpaceCookie,
+  hasSpaceContextPort,
+  resolveSpaceContextForViewer,
+} from "./space-context.js";
 import {
   buildSsrAuthContext,
   type SsrAuthContext,
@@ -77,7 +91,7 @@ import {
 import { renderContext } from "../server/context/render-context.js";
 import { resolveTheme } from "../server/services/theme-resolution.service.js";
 import { getPlatformThemeId } from "./theme/theme-persistence.js";
-import type { PlatformConfig } from "@mosaix/core";
+import { GLASS_CARD_CSS } from "./theme/glass-styles.js";
 import { renderBacAdminSafely } from "./renderer.js";
 import { PRIMARY_RAIL_SHARED_CSS } from "./renderer.js";
 import { getPlatformFeatureFlags } from "./feature-flags.js";
@@ -91,7 +105,6 @@ import { FileShellConfigLoader } from "./config/config-loader.js";
 import type { ShellConfiguration } from "./config/shell-config.js";
 import { buildBacAccessRules } from "./config/bac-access-rules.js";
 import type {
-  ShellPageContext,
   ShellPrimaryNavViewModel,
   ShellSecondaryNavViewModel,
 } from "./config/view-models.js";
@@ -150,7 +163,7 @@ const logger: Logger = {
 
 // Configuration chargée et validée au démarrage (fail-fast explicite).
 // Immuable après validation : pas de reload, pas de cache, pas de résolution DB dans ce lot.
-const appConfig = loadConfig(undefined, { isProduction: appEnvIsProduction() });
+loadConfig(undefined, { isProduction: appEnvIsProduction() });
 
 // Détection de l'environnement de production pour le fail-fast conditionnel.
 // MOSAIX_ENV est canonique, NODE_ENV est l'alias legacy (convention S-05).
@@ -168,6 +181,8 @@ import { injectReloadClient } from "../server/routes/reload-routes.js";
 import { wireBacDescriptors } from "../server/bac-wiring.js";
 import { buildSpaceServices } from "../server/space-api-wiring.js";
 import { buildBeamServices } from "../server/beam-api-wiring.js";
+import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
+import { buildImperiaServices } from "../server/imperia-api-wiring.js";
 import { resolveTenantId } from "./tenant-context.js";
 
 /** Dev-only: inject the HMR reload client into SSR HTML responses. */
@@ -188,18 +203,6 @@ function sendHtml(res: http.ServerResponse, html: string): void {
 //   buildProposalServices: (db) => ({ proposalService: new InvoiceService(db) }),
 import { renderBacPage } from "./pages/bac-page.js";
 import { renderHomePage } from "./pages/home-page.js";
-
-// Request hard ceiling: a hung upstream (descriptor.render, DB, cluster relay) can
-// never pin a worker indefinitely. 30s is generous for SSR + MCP round-trips;
-// anything slower is almost certainly stuck, not slow (S-09).
-// Valeur lue depuis la configuration centralisée validée au démarrage.
-const REQUEST_TIMEOUT_MS = appConfig.platform.requestTimeoutMs;
-
-// Stable per-request id: links logs, traces, and the response header so a
-// slow request is traceable without server-side correlation tables (OBS-TRC-01).
-function generateRequestId(): string {
-  return `req_${crypto.randomUUID()}`;
-}
 
 // Single composition root (Laravel `bootstrap/app.php`): env → security →
 // database (connect only, PRAGMAs awaited) → migrations fail-fast →
@@ -242,7 +245,6 @@ function loadAccessRulesFromConfig(config: ShellConfiguration): void {
 
 loadAccessRulesFromConfig(shellConfiguration);
 const { compositionOverrideManager } = app;
-const PORT = app.env.resolvedPort;
 
 // ---------------------------------------------------------------------------
 // Shared Auth Composition (Shell) — public registration + login
@@ -271,6 +273,7 @@ if (authContainer.authManager) {
     identityStore,
     secrets: new EnvSecretsAdapter(),
     sessionCreation: authContainer.authManager,
+    passwordHasher: new ScryptPasswordHasher(),
   });
   authContainer.authManager.registerProvider(localProvider);
   // Also register under "credentials" for backward compatibility with Shell routes
@@ -283,20 +286,22 @@ if (authContainer.authManager) {
 
 // Identity facts (roles/display name) for the SSR display profile. The
 // IdentityStore port exposes no `roles` field, so the same `identities` row
-// is read through the DatabasePort (`?` placeholders, rewritten for pgsql).
-// A failure resolves to null → neutral member profile, never an upgrade.
+// is read through the ORM QueryBuilder (dialect-correct placeholders from
+// the port). A failure resolves to null → neutral profile, never an upgrade.
 async function resolveSsrIdentity(
   identityId: string,
 ): Promise<{ displayName?: string; email?: string; roles: string[] } | null> {
   try {
+    const compiled = QueryBuilder.table("identities", app.dbAdapter.capabilities.dialect)
+      .select("email", "display_name AS displayName", "roles")
+      .where("id", "=", identityId)
+      .limit(1)
+      .toSQL();
     const rows = await app.dbAdapter.query<{
       email: string | null;
       displayName: string | null;
       roles: string | null;
-    }>(
-      `SELECT email, display_name AS "displayName", roles FROM identities WHERE id = ?`,
-      [identityId],
-    );
+    }>(compiled.sql, compiled.params);
     const row = rows[0];
     if (!row) return null;
 
@@ -397,6 +402,11 @@ function getSharedStyles(mode: ThemeMode): string {
       background-color: var(--background);
       color: var(--on-surface);
     }
+    /* Glass Card — composant signature MosaiX (cf. DESIGN_SYSTEM_SPECS.md).
+       Définition UNIQUE et token-based dans src/shell/theme/glass-styles.ts.
+       Les éléments qui déclarent déjà une classe bg-* gardent la priorité
+       (Tailwind est injecté après ce <style> dans le <head>). */
+    ${GLASS_CARD_CSS}
     /* Mode sombre : les cartes .glass-card sont volontairement SANS bordure.
        L'opacité des couleurs de thème est désormais correcte (cf.
        src/shell/theme/tailwind-config.ts) ; ceci reste une décision de design
@@ -620,11 +630,23 @@ async function resolveSecondaryNavViewModel(
   url: string,
   spaceId: string | null,
   visiblePermissions: readonly string[],
+  principalId?: string,
 ): Promise<ShellSecondaryNavViewModel | undefined> {
   const fallback = config
     ? buildSecondaryNavViewModelFromConfig(config, bac.id, url)
     : undefined;
   const context = await resolveSurfaceContext(spaceId);
+
+  // S2 : avec une autorité de résolution installée, un Space ciblé mais non
+  // accessible au principal ne doit filtrer ni révéler ses features.
+  // Filtre strict ([]) plutôt que l'absence de filtre historique.
+  let enabledCapabilities: readonly string[] | undefined =
+    context?.enabledCapabilities;
+  if (spaceId && principalId && hasSpaceContextPort()) {
+    const accessible = await resolveSpaceContextForViewer(spaceId, principalId);
+    enabledCapabilities =
+      accessible === undefined ? [] : (accessible.enabledCapabilities ?? []);
+  }
 
   return buildExperienceSecondaryNav({
     url,
@@ -632,9 +654,7 @@ async function resolveSecondaryNavViewModel(
     bacName: bac.name,
     bacRoute: bac.route,
     visiblePermissions,
-    ...(context !== undefined
-      ? { enabledCapabilities: context.enabledCapabilities }
-      : {}),
+    ...(enabledCapabilities !== undefined ? { enabledCapabilities } : {}),
     ...(fallback !== undefined ? { fallback } : {}),
   });
 }
@@ -730,7 +750,20 @@ async function handleRequest(
     // guard below (never `allowedBacs` as a competing authority). Display
     // only — enforcement happens in the guard.
     const navProfile: UserProfile = buildNavProfile(ssrAuth, apps);
-    const activeSpaceProfile = await getActiveSpaceProfile(req, parsedUrl, app.dbAdapter);
+    // S2 : le cookie n'est qu'une sélection ; Spaces revalide l'appartenance du
+    // principal à chaque requête. Aucun repli sur un autre Space.
+    const activePrincipalId =
+      ssrAuth.kind === "authenticated" ? currentUser.id : undefined;
+    const activeSpaceResolution = await resolveActiveSpaceContext(
+      req,
+      parsedUrl,
+      activePrincipalId,
+    );
+    if (activeSpaceResolution.shouldClearSelectionCookie) {
+      res.setHeader("Set-Cookie", clearActiveSpaceCookie());
+    }
+    const activeSpaceProfile = activeSpaceResolution.profile;
+    const availableSpaces = activeSpaceResolution.availableSpaces;
     const currentSpace = activeSpaceProfile ? activeSpaceProfile.id : null;
     // Space ciblé par la surface courante : `?space=` / `?spaceId=` priment sur
     // le cookie, car une page BAC peut afficher un Space différent de l'actif.
@@ -802,6 +835,36 @@ async function handleRequest(
         return true;
       }
 
+      // 3b. Cookie-mutation origin proof (Lot 1C): fail-closed same-origin
+      // check for mutative requests carrying the session cookie, plus the
+      // session-establishing login/register POSTs (login CSRF). Bearer-only
+      // and public requests without the session cookie are untouched.
+      if (
+        !isSafeMethod(req.method ?? "GET") &&
+        (hasCookie(req.headers.cookie, SESSION_COOKIE_NAME) ||
+          pathname === "/api/auth/login" ||
+          pathname === "/api/auth/register")
+      ) {
+        const forwardedProto = req.headers["x-forwarded-proto"];
+        const expectedOrigin = resolveExpectedOrigin({
+          host: req.headers.host,
+          secureTransport:
+            (req.socket as { encrypted?: boolean } | undefined)?.encrypted === true,
+          forwardedProto: Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto,
+          trustProxy: process.env.MOSAIX_TRUST_PROXY === "1",
+        });
+        const evaluation = evaluateCookieMutationOrigin(
+          { method: req.method ?? "GET", headers: req.headers },
+          expectedOrigin,
+        );
+        if (!evaluation.allow) {
+          sendProblemResponse(res, 403, "Forbidden", "Cross-origin cookie mutation refused.", {
+            reason: evaluation.reason,
+          });
+          return true;
+        }
+      }
+
       // 4. API Request Dispatcher (Theme, User, Flags, Compositions, Auth, Feed, GDPR, SSE)
       const isApiHandled = await dispatchApiRequest(req, res, parsedUrl, {
         activeMode: currentThemeMode,
@@ -820,6 +883,10 @@ async function handleRequest(
         buildSpaceServices,
         // Beam : envoi de messages depuis l'interface (POST /api/beam/*).
         buildBeamServices,
+        // Citadelle : admin user management (GET/POST/PATCH/DELETE /api/admin/users).
+        buildCitadelleServices,
+        // Imperia : gouvernance plateforme (GET/PUT/POST /api/imperia/*).
+        buildImperiaServices,
         isAuthenticated: ssrAuth.kind !== "anonymous",
       });
       if (isApiHandled) {
@@ -879,6 +946,7 @@ async function handleRequest(
           req.url || pathname,
           surfaceSpaceId,
           currentUser.permissions,
+          activePrincipalId,
         );
         const html = renderBacPage({
           activeMode: currentThemeMode,
@@ -891,7 +959,8 @@ async function handleRequest(
             category: "Découverte",
           },
           currentUser,
-          currentSpace,
+          currentSpace: activeSpaceProfile,
+          availableSpaces,
           renderedContent: renderSearchView({ query, tab, entries }),
           requestUrl: req.url,
           auth: ssrAuth,
@@ -933,7 +1002,7 @@ async function handleRequest(
       // can never be authorized under one interpretation and rendered under
       // another. Public auth pages (Citadelle) are mounted on `?page=`, while
       // legacy BAC sub-views use `?view=` — both must go through the same key.
-      const parsedView = parseBacAccessKey(parsedUrl.searchParams);
+      const parsedView = parseBacAccessKey(parsedUrl.searchParams, cleanAppId);
       // Ambiguous key (repeated param, or `?view=` conflicting with `?page=`)
       // is refused outright — never authorized under one interpretation and
       // rendered under another.
@@ -993,7 +1062,10 @@ async function handleRequest(
                 isAuthenticated: true as const,
               };
         const executionContext: BacExecutionContext = {
-          tenantId: "default",
+          // Lot 7 P1 : provenance unique du tenant — résolu par requête
+          // via resolveTenantId() (même source que le dispatcher API),
+          // jamais codé en dur ni pris au démarrage.
+          tenantId: resolveTenantId(),
           spaceId: currentSpace,
           user: execUser,
           theme: {
@@ -1028,6 +1100,7 @@ async function handleRequest(
         req.url || pathname,
         surfaceSpaceId,
         currentUser.permissions,
+        activePrincipalId,
       );
 
       const html = renderBacPage({
@@ -1036,7 +1109,8 @@ async function handleRequest(
         themeStyle: renderThemeStyleTag(currentThemeMode),
         matchedApp,
         currentUser,
-        currentSpace,
+        currentSpace: activeSpaceProfile,
+        availableSpaces,
         renderedContent,
         requestUrl: req.url,
         auth: ssrAuth,
@@ -1084,7 +1158,8 @@ async function handleRequest(
         return;
       }
       const executionContext: BacExecutionContext = {
-        tenantId: "default",
+        // Lot 7 P1 : tenant résolu par requête (source unique, cf. ci-dessus).
+        tenantId: resolveTenantId(),
         spaceId: currentSpace,
         user:
           ssrAuth.kind === "anonymous"
@@ -1123,6 +1198,7 @@ async function handleRequest(
         req.url || "/",
         surfaceSpaceId,
         currentUser.permissions,
+        activePrincipalId,
       );
 
       const html = renderBacPage({
@@ -1131,7 +1207,8 @@ async function handleRequest(
         themeStyle: renderThemeStyleTag(currentThemeMode),
         matchedApp,
         currentUser,
-        currentSpace,
+        currentSpace: activeSpaceProfile,
+        availableSpaces,
         renderedContent: renderResult.contentHtml,
         requestUrl: req.url,
         auth: ssrAuth,
@@ -1165,7 +1242,8 @@ async function handleRequest(
       activeMode: currentThemeMode,
       sharedStyles,
       currentUser,
-      currentSpace,
+      currentSpace: activeSpaceProfile,
+      availableSpaces,
       feedPosts: [],
       widgetsHtml,
       requestUrl: req.url,

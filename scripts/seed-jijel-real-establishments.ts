@@ -16,7 +16,7 @@ import {
   createSpacesBACClient,
   registerSpacesTools,
 } from "../packages/mcp/src/providers/spaces.js";
-import { SpaceService } from "../apps/spaces/src/domain/space.model.js";
+import { SpaceService } from "../apps/spaces/src/application/space-service.js";
 import { PostgresSpaceRepository } from "../apps/spaces/src/infrastructure/postgres-space-repository.js";
 
 const TENANT = "jijel-dz";
