@@ -112,7 +112,7 @@ Consignées lors de l'arbitrage du lot d'intégration G — ce ne sont pas des r
 | # | Limite |
 |---|---|
 | R1 |
-esolveSpecifier classe la cible bare via src/index.ts du package : un sous-chemin exporté vers un fichier interne n'est pas contrôlé à sa cible réelle ; exceptions évaluées avant les contrôles deepImport. |
+esolveSpecifier classe la cible bare via src/index.ts du package : un sous-chemin exporté vers un fichier interne n'est pas contrôlé à sa cible réelle ; exceptions évaluées avant les contrôles deepImport. (Traité E4c : cibles d'exports réelles résolues — conditions simples import>default, wildcards instanciés avec rejet du traversal ; conditions imbriquées non résolues. L'ordre exceptions-avant-deepImport est le mécanisme volontaire des exceptions documentées.) |
 | R2 | lement-types : traçage des constantes locales par nom sans scopes (shadowing) ;
 ew URL(...) permissif (tous littéraux chemins candidats) ;
 equire non qualifié (shadow) ; checkRestricted limité aux ImportSpecifier statiques ; dépassement DYNAMIC_LIMIT silencieux. |

@@ -185,6 +185,33 @@ function declaredSubpaths(pkg) {
   return keys.length > 0 ? keys.sort() : ["."];
 }
 
+/** Première cible string exploitable d'une entrée exports (import > default > toute chaîne). */
+function exportTargetValue(value) {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    for (const key of ["import", "default"]) {
+      if (typeof value[key] === "string") return value[key];
+    }
+    for (const nested of Object.values(value)) {
+      const target = exportTargetValue(nested);
+      if (target) return target;
+    }
+  }
+  return null;
+}
+
+/** Map subpath déclaré -> cible fichier déclarée (valeurs brutes, wildcards conservés). */
+function declaredExportTargets(pkg) {
+  const ex = pkg?.exports;
+  const targets = {};
+  if (!ex || typeof ex !== "object") return targets;
+  for (const [key, value] of Object.entries(ex)) {
+    const target = exportTargetValue(value);
+    if (target) targets[key] = target;
+  }
+  return targets;
+}
+
 function scanGroup(rootDir, groupRel, out) {
   const abs = join(rootDir, ...groupRel.split("/"));
   if (!existsSync(abs)) return;
@@ -193,7 +220,7 @@ function scanGroup(rootDir, groupRel, out) {
     const dir = `${groupRel}/${entry.name}`;
     const pkg = readPackageJson(join(rootDir, ...dir.split("/")));
     if (pkg?.name) {
-      out.push({ name: pkg.name, dir, subpaths: declaredSubpaths(pkg) });
+      out.push({ name: pkg.name, dir, subpaths: declaredSubpaths(pkg), targets: declaredExportTargets(pkg) });
     } else if (groupRel === "apps") {
       // BAC sans package.json (ex. experience-manager) : identité synthétique.
       out.push({ name: `@ijideals/${entry.name}`, dir, subpaths: ["."] });
@@ -233,7 +260,7 @@ export function buildWorkspaceIndex(rootDir, packageTypes = {}) {
           `${byName[p.name].dir} et ${p.dir}. Corrigez le workspace avant de lancer ESLint.`,
       );
     }
-    byName[p.name] = { dir: p.dir, subpaths: p.subpaths };
+    byName[p.name] = { dir: p.dir, subpaths: p.subpaths, targets: p.targets ?? {} };
     const top = p.dir.split("/");
     if (top[0] === "packages" && top.length === 2 && !(top[1] in packageTypes)) {
       unclassified.push(p.dir);
@@ -266,6 +293,37 @@ function subpathDeclared(pkg, subpath) {
 }
 
 /**
+ * Mappe un sous-chemin bare déclaré vers sa cible fichier réelle.
+ * Retourne { target } | { traversal: true } | null (aucune cible exploitable).
+ * Un suffixe wildcard contenant "..", un séparateur initial ou un antislash
+ * est un traversal : jamais instancié.
+ */
+function mapExportTarget(targets, subpath) {
+  if (!targets) return null;
+  if (Object.prototype.hasOwnProperty.call(targets, subpath)) {
+    // Valeurs déjà normalisées (buildWorkspaceIndex) ou brutes (index synthétiques).
+    return { target: exportTargetValue(targets[subpath]) };
+  }
+  for (const [key, value] of Object.entries(targets)) {
+    if (!key.endsWith("/*")) continue;
+    const prefix = key.slice(0, -1);
+    if (!subpath.startsWith(prefix)) continue;
+    const suffix = subpath.slice(prefix.length);
+    if (
+      !suffix ||
+      suffix.startsWith("/") ||
+      suffix.includes("\\") ||
+      suffix.split("/").includes("..")
+    ) {
+      return { traversal: true };
+    }
+    const pattern = exportTargetValue(value);
+    return { target: pattern ? pattern.replace("*", suffix) : null };
+  }
+  return null;
+}
+
+/**
  * Résout un specifier depuis un fichier source repo-relatif.
  * Retour :
  *  { kind: "external"|"absolute"|"unknown-workspace"|"bare"|"relative",
@@ -292,15 +350,28 @@ export function resolveSpecifier(sourceRel, spec, index, packageTypes) {
     }
     return { kind: "external", name, subpath, entryType: "unknown" };
   }
-  const declared = subpathDeclared(pkg, subpath);
-  const target = classifyPath(`${pkg.dir}/src/index.ts`, index, packageTypes);
+  let declared = subpathDeclared(pkg, subpath);
+  // Cible réelle déclarée dans les exports quand elle est exploitable
+  // (R1/E4c) ; sinon repli historique sur l'entrée du package. Une cible
+  // absolue ou sortant du package est rejetée (repli + non déclaré).
+  let targetRel = `${pkg.dir}/src/index.ts`;
+  const mapped = declared ? mapExportTarget(pkg.targets, subpath) : null;
+  if (mapped?.traversal) {
+    declared = false;
+  } else if (mapped?.target && !mapped.target.startsWith("/")) {
+    const rel = normalizePosix(`${pkg.dir}/${mapped.target}`);
+    if (rel.startsWith(`${pkg.dir}/`)) targetRel = rel;
+    else declared = false;
+  }
+  const target = classifyPath(targetRel, index, packageTypes);
   // L'identité du package cible prime sur la classification par chemin du
-  // fichier d'entrée : un import bare vise toujours l'entrée du package.
+  // fichier d'entrée : un import bare vise toujours l'entrée déclarée du package.
   return {
     kind: "bare",
     name,
     subpath,
     declared,
+    targetRel,
     target: { ...target, packageName: name, packageDir: pkg.dir },
     entryType: declared ? "public" : "internal",
   };

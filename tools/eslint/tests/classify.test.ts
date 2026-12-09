@@ -18,7 +18,24 @@ const syntheticIndex = {
     "@mosaix/contracts": { dir: "packages/contracts", subpaths: [".", "./bac"] },
     "@mosaix/ports-database": { dir: "packages/ports/database", subpaths: ["."] },
     "@mosaix/ports-logging": { dir: "packages/ports/logging", subpaths: ["."] },
-    "@mosaix/database": { dir: "packages/database", subpaths: [".", "./sql"] },
+    "@mosaix/database": {
+      dir: "packages/database",
+      subpaths: [".", "./sql"],
+      targets: {
+        ".": "./src/index.ts",
+        "./sql": { types: "./src/sql/index.d.ts", import: "./src/sql/index.ts", default: "./dist/sql.js" },
+      },
+    },
+    "@mosaix/ui": {
+      dir: "packages/ui",
+      subpaths: [".", "./components/*"],
+      targets: { ".": "./src/index.ts", "./components/*": "./src/components/*/index.ts" },
+    },
+    "@mosaix/evil": {
+      dir: "packages/evil",
+      subpaths: ["."],
+      targets: { ".": "./../../../etc/passwd" },
+    },
     "@mosaix/orm": { dir: "packages/orm", subpaths: ["."] },
     "@mosaix/sdk": { dir: "packages/sdk", subpaths: ["."] },
     "@ijideals/commerce": { dir: "apps/commerce", subpaths: ["."] },
@@ -30,6 +47,8 @@ const syntheticIndex = {
     "packages/ports/database": "@mosaix/ports-database",
     "packages/ports/logging": "@mosaix/ports-logging",
     "packages/database": "@mosaix/database",
+    "packages/ui": "@mosaix/ui",
+    "packages/evil": "@mosaix/evil",
     "packages/orm": "@mosaix/orm",
     "packages/sdk": "@mosaix/sdk",
     "apps/commerce": "@ijideals/commerce",
@@ -101,6 +120,32 @@ describe("resolveSpecifier — type d'entrée public/interne", () => {
     const r = resolveSpecifier("packages/server/src/start.ts", "@mosaix/database/sql", syntheticIndex, PACKAGE_TYPES);
     expect(r.declared).toBe(true);
     expect(r.entryType).toBe("public");
+  });
+
+  it("E4c cible réelle d'export : condition import prioritaire, targetRel du fichier déclaré", () => {
+    const r = resolveSpecifier("packages/server/src/start.ts", "@mosaix/database/sql", syntheticIndex, PACKAGE_TYPES);
+    expect(r.targetRel).toBe("packages/database/src/sql/index.ts");
+    expect(r.target?.packageName).toBe("@mosaix/database");
+  });
+
+  it("E4c wildcard instancié vers la cible réelle", () => {
+    const r = resolveSpecifier("apps/commerce/src/domain/x.ts", "@mosaix/ui/components/Button", syntheticIndex, PACKAGE_TYPES);
+    expect(r.declared).toBe(true);
+    expect(r.entryType).toBe("public");
+    expect(r.targetRel).toBe("packages/ui/src/components/Button/index.ts");
+    expect(r.target?.type).toBe("utility");
+  });
+
+  it("E4c traversal dans un suffixe wildcard : jamais instancié, non déclaré", () => {
+    const r = resolveSpecifier("apps/commerce/src/domain/x.ts", "@mosaix/ui/components/../secret", syntheticIndex, PACKAGE_TYPES);
+    expect(r.declared).toBe(false);
+    expect(r.entryType).toBe("internal");
+    expect(r.targetRel).toBe("packages/ui/src/index.ts");
+  });
+
+  it("E4c cible sortant du package : rejetée, repli sur l'entrée du package", () => {
+    const r = resolveSpecifier("apps/commerce/src/domain/x.ts", "@mosaix/evil", syntheticIndex, PACKAGE_TYPES);
+    expect(r.targetRel).toBe("packages/evil/src/index.ts");
   });
 
   it("bare sous-chemin non déclaré = interne/profond", () => {
