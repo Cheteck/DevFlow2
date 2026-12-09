@@ -1,0 +1,402 @@
+/**
+ * Données architecturales Mosaix pour le plugin ESLint interne.
+ *
+ * Établies par l'audit architectural (docs/ARCHITECTURE_ESLINT_AUDIT.md) à
+ * partir des package.json réels, des barrels publics et des usages constatés
+ * — jamais déduites des seuls noms. Toute évolution de cette matrice doit
+ * être justifiée par une dépendance réelle nouvelle et documentée ici.
+ */
+
+/** Couche de chaque package top-level `packages/<dir>` (adapters/ports : par pattern). */
+export const PACKAGE_TYPES = {
+  // F0 — fondations sans dépendance interne (hors ext. type-only gérée en exception)
+  types: "foundation",
+  schemas: "foundation",
+  "infrastructure-contracts": "foundation",
+  "setup-contracts": "foundation",
+  support: "foundation",
+  // Contrats (vocabulaire partagé ; dépend de foundation, + 1 exception type-only)
+  contracts: "contracts",
+  navigation: "contracts",
+  // U — utilitaires/façades sur ports ou sans port (http-security, static-assets...)
+  "static-assets": "utility",
+  "http-security": "utility",
+  cache: "utility",
+  filesystem: "utility",
+  "image-processing": "utility",
+  "ui-runtime": "utility",
+  ui: "utility",
+  // C — services à capacité définissant leurs propres ports internes
+  otp: "capability",
+  intelligence: "capability",
+  "access-control": "capability",
+  analytics: "capability",
+  "feed-engine": "capability",
+  "mobile-bridge": "capability",
+  payments: "capability",
+  // PRIM — primitives runtime du framework
+  core: "primitive",
+  container: "primitive",
+  config: "primitive",
+  "infrastructure-runtime": "primitive",
+  database: "primitive",
+  orm: "primitive",
+  commands: "primitive",
+  http: "primitive",
+  events: "primitive",
+  pipeline: "primitive",
+  orchestration: "primitive",
+  telemetry: "primitive",
+  auth: "primitive",
+  migrations: "primitive",
+  "plugin-engine": "primitive",
+  "control-plane": "primitive",
+  theme: "primitive",
+  "experience-engine": "primitive",
+  security: "primitive",
+  foundation: "primitive",
+  "api-runtime": "primitive",
+  "bac-runtime": "primitive",
+  mcp: "primitive",
+  "shell-renderer": "primitive",
+  // SRV — moteur runtime d'entrée
+  server: "runtime-entry",
+  // TOOL — outillage dev / CLI (composition roots d'outillage, accès large)
+  cli: "dev-tooling",
+  "dev-server": "dev-tooling",
+  "dev-session": "dev-tooling",
+  conformance: "dev-tooling",
+  "command-center": "dev-tooling",
+  "hmr-bus": "dev-tooling",
+  "reload-planner": "dev-tooling",
+  scaffolding: "dev-tooling",
+  "setup-engine": "dev-tooling",
+  "setup-core": "dev-tooling",
+  "create-mosaix-platform": "dev-tooling",
+  // SDK — façade applicative des BAC
+  sdk: "sdk",
+  // Fantôme disque (aucun package.json, src vide) : explicitement hors gouvernance
+  "payments-domain": "exempt",
+};
+
+/**
+ * Matrice des dépendances autorisées (source -> cibles).
+ * Le même type est toujours autorisé ; le même package circule librement
+ * (géré par classify.evaluateImport avant la matrice).
+ * Justification complète : docs/ARCHITECTURE_ESLINT_AUDIT.md § matrice.
+ */
+export const MATRIX = {
+  foundation: ["foundation"],
+  contracts: ["foundation", "contracts"],
+  port: ["foundation", "contracts", "port"],
+  utility: ["foundation", "contracts", "port", "utility"],
+  capability: ["foundation", "contracts", "port", "utility", "capability"],
+  primitive: ["foundation", "contracts", "port", "utility", "capability", "primitive"],
+  adapter: ["foundation", "contracts", "port", "adapter", "capability"],
+  sdk: ["foundation", "contracts", "port", "primitive"],
+  "runtime-entry": ["foundation", "contracts", "port", "utility", "capability", "primitive", "runtime-entry"],
+  "dev-tooling": [
+    "foundation", "contracts", "port", "utility", "capability",
+    "primitive", "adapter", "sdk", "runtime-entry", "dev-tooling",
+  ],
+  // src/server (wiring projet historique) : contrats publics des BAC uniquement.
+  // `project-shell` y est toléré transitoirement (cycle server<->shell constaté,
+  // dette documentée dans le rapport d'audit — pas une cible).
+  server: [
+    "foundation", "contracts", "port", "utility", "capability", "primitive",
+    "adapter", "sdk", "runtime-entry", "server", "project-shell", "app-public",
+  ],
+  // src/shell + bootstrap : composition roots projet réels.
+  "project-shell": [
+    "foundation", "contracts", "port", "utility", "capability", "primitive",
+    "adapter", "sdk", "runtime-entry", "server", "project-shell", "app-public",
+  ],
+  // `port` est autorisé en domain/application : les ports sont des contrats
+  // d'interface et la dépendance du domaine vers eux est entrante (DIP),
+  // ex. citadelle domain -> ports-crypto/clock/secrets (injection par le haut).
+  "app-domain": ["foundation", "contracts", "port", "sdk", "utility", "capability"],
+  "app-application": ["foundation", "contracts", "port", "sdk", "utility", "capability", "primitive", "app-domain"],
+  // Presentation : passe par les use cases (application), jamais infra/DB.
+  // Les types du domaine en import type-only sont tolérés par la règle
+  // intra-BAC (DTO de sortie), les imports valeur de services domaine non.
+  "app-presentation": [
+    "foundation", "contracts", "port", "utility", "capability", "sdk", "primitive",
+    "app-application", "app-presentation",
+  ],
+  // `plugin` : le BAC hôte importe ses plugins déclarés (composition/infra).
+  "app-infrastructure": [
+    "foundation", "contracts", "port", "utility", "capability", "primitive",
+    "adapter", "sdk", "plugin", "app-domain", "app-application",
+  ],
+  // `app-public` also covers declarative migration modules
+  // (apps/*/src/infrastructure/migrations{,.ts} — classified in
+  // classify.mjs): type-only engine imports + SchemaBuilder DSL, consumed
+  // by the project migration registry as public composition surface.
+  "app-public": [
+    "foundation", "contracts", "port", "utility", "capability", "primitive",
+    "adapter", "sdk", "plugin", "runtime-entry", "app-domain", "app-application",
+    "app-infrastructure", "app-presentation", "app-general", "app-public",
+  ],
+  "app-general": ["foundation", "contracts", "port", "utility", "capability", "primitive", "sdk", "plugin", "app-general", "app-public"],
+  plugin: ["foundation", "contracts", "sdk", "plugin"],
+  "legacy-bac": [
+    "foundation", "contracts", "port", "utility", "capability", "primitive",
+    "adapter", "sdk", "runtime-entry", "dev-tooling", "legacy-bac",
+  ],
+};
+
+/**
+ * Exceptions ciblées, documentées, une par dette réelle constatée.
+ * Toute nouvelle entrée doit citer le fichierPreuve et la résorption prévue.
+ */
+export const EXCEPTIONS = [
+  {
+    fromPathPrefix: "packages/contracts/",
+    toSpecifierPrefix: "@mosaix/ports-logging",
+    reason:
+      "contracts importe un type de ports-logging (packages/contracts/src/bac/bac-contract.ts) : " +
+      "résorber en extrayant le type dans @mosaix/types, puis retirer cette exception.",
+  },
+  {
+    fromPathPrefix: "packages/intelligence/",
+    toType: "primitive",
+    reason:
+      "intelligence (capability) consomme @mosaix/events (primitive) pour son routage : " +
+      "dette documentée, à résorber par un port d'événements dans ports-intelligence.",
+  },
+  {
+    fromPathPrefix: "packages/mobile-bridge/",
+    toSpecifierPrefix: "@mosaix/orm",
+    reason:
+      "mobile-bridge (capability) persiste via @mosaix/orm (primitive) depuis la migration ratchet : " +
+      "dette documentée comme intelligence→events ; à résorber si le package est reclassé primitive.",
+  },
+  {
+    fromPathPrefix: "packages/feed-engine/",
+    toType: "primitive",
+    reason:
+      "feed-engine (capability) persiste via @mosaix/orm (primitive) depuis la migration ratchet : " +
+      "exception documentée comme mobile-bridge→orm, à résorber si reclassé primitive.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/otp-database/",
+    toType: "primitive",
+    reason:
+      "adapter OTP persiste via @mosaix/orm (primitive) depuis la migration exhaustive : exception " +
+      "documentée, à résorber si la matrice adapter autorise primitive pour les adapters de persistance.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/event-store-database/",
+    toType: "primitive",
+    reason:
+      "adapter event-store persiste via @mosaix/orm (primitive) : même exception documentée que otp-database.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/featureflags-postgres/",
+    toType: "primitive",
+    reason:
+      "adapter featureflags persiste via @mosaix/orm (primitive) : même exception documentée que otp-database.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/identity-store-",
+    toType: "primitive",
+    reason:
+      "adapters identity-store (pg+sqlite) persistent via @mosaix/orm (primitive) depuis la migration exhaustive : exception documentée comme otp-database.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/session-store-",
+    toType: "primitive",
+    reason: "adapters session-store (pg+sqlite) persistent via @mosaix/orm (primitive) : même exception documentée.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/token-store-",
+    toType: "primitive",
+    reason: "adapters token-store (pg+sqlite) persistent via @mosaix/orm (primitive) : même exception documentée.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/credential-store-",
+    toType: "primitive",
+    reason: "adapters credential-store (pg+sqlite) persistent via @mosaix/orm (primitive) : même exception documentée.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/identity-store-postgres/",
+    toSpecifierPrefix: "@mosaix/migrations",
+    reason:
+      "l'adapter fournit son MigrationProvider (src/migrations.ts) typé par le moteur : " +
+      "dépendance d'outillage de migration légitime, confinée à ce fichier.",
+  },
+  {
+    fromPathPrefix: "packages/adapters/featureflags-postgres/",
+    toSpecifierPrefix: "@mosaix/migrations",
+    reason:
+      "idem : featureflags-migration.ts déclare la migration de l'adapter via le moteur canonique.",
+  },
+  {
+    fromPathPrefix: "packages/payments/",
+    toType: "primitive",
+    reason:
+      "packaging déclaré de @mosaix/payments (core+sdk en dépendances) sans consommateur actuel : " +
+      "dette documentée — soit reclasser le package, soit le descendre capability stricte.",
+  },
+  {
+    fromPathPrefix: "apps/imperia/src/infrastructure/app-conformance-validator-adapter.ts",
+    toSpecifierPrefix: "@mosaix/conformance",
+    reason:
+      "adapter Imperia : seul point d'import du validateur dev-tooling, encapsulé derrière " +
+      "ManifestConformanceValidatorPort (application) et injecté par composition dans " +
+      "PlatformTopologyService — résorption : reclasser @mosaix/conformance hors dev-tooling.",
+  },
+];
+
+/**
+ * Politique explicite sur les ré-exports du SDK.
+ * @mosaix/sdk ré-exporte des primitives ORM (Model, traits, Seeder...) :
+ * les consommer en domain/application contourne l'interdiction primitive
+ * faite à ces couches. Les noms ORM du SDK sont donc interdits en
+ * domain/application (l'infrastructure et les composition roots restent libres).
+ */
+export const RESTRICTED_IMPORTS = [
+  {
+    fromTypes: ["app-domain", "app-application"],
+    specifier: "@mosaix/sdk",
+    names: ["Model", "SoftDeleteTrait", "TimestampableTrait", "applyTraits", "Seeder", "Factory", "hasMany"],
+    reason:
+      "ré-export ORM du SDK interdit en domain/application : les modèles/entités " +
+      "relèvent de l'infrastructure (ou d'un contrat domaine typé)",
+  },
+  {
+    fromTypes: ["app-domain", "app-application"],
+    specifier: "@mosaix/orm",
+    names: [
+      "Model", "Repository", "QueryBuilder", "ModelQueryBuilder", "Seeder", "Factory",
+      "QueryCacheManager", "hasMany", "hasOne", "belongsTo", "manyToMany",
+      "applyTraits", "SoftDeleteTrait", "TimestampableTrait", "RelationMetadata", "SQLDialect",
+      "loadRelations",
+    ],
+    reason:
+      "ORM interdit en domain/application (primitive autorisée par ailleurs pour les buses/contrats " +
+      "framework) : l'application ne connaît que des ports, l'infrastructure implémente via @mosaix/orm",
+  },
+  {
+    // La présentation consomme des use cases, jamais la persistance :
+    // @mosaix/orm (primitive autorisée par ailleurs en présentation pour
+    // @mosaix/http) est bloqué nommément ici.
+    fromTypes: ["app-presentation"],
+    specifier: "@mosaix/orm",
+    names: [
+      "Model", "Repository", "QueryBuilder", "ModelQueryBuilder", "Seeder", "Factory",
+      "QueryCacheManager", "hasMany", "hasOne", "belongsTo", "manyToMany",
+      "applyTraits", "SoftDeleteTrait", "TimestampableTrait", "RelationMetadata", "SQLDialect",
+      "loadRelations",
+    ],
+    reason:
+      "ORM interdit en présentation : passez par les use cases applicatifs " +
+      "(application/) qui délèguent aux repositories d'infrastructure",
+  },
+];
+
+/** Drivers SQL directs (interdits hors adapters DatabasePort, tests, scripts). */
+export const SQL_DRIVERS = ["pg", "pg-native", "node:sqlite", "sqlite3", "better-sqlite3", "kysely", "drizzle-orm"];
+
+/**
+ * Baseline ratchet SQL littéral (force l'usage de @mosaix/orm repo-wide).
+ *
+ * Chaque entrée = un fichier historique encore autorisé à émettre au plus
+ * `max` littéraux SQL via DatabasePort hors ORM (SQL exotique documenté :
+ * verrouillage, opérateurs JSON, fonctions métier, DDL…). Toute autre
+ * occurrence est une erreur ESLint. Règles du ratchet :
+ *  - nouvelle entrée = justification en revue (pourquoi l'ORM ne peut pas) ;
+ *  - retirer un site impose de baisser `max` dans le même commit ;
+ *  - tools/eslint/tests/orm-baseline.test.ts échoue si une entrée ne
+ *    correspond plus à aucun site détecté (anti-staleness).
+ * La baseline ne doit que décroître.
+ *
+ * État 2026-12-09 : baseline VIDE — migration exhaustive terminée, aucun
+ * littéral SQL toléré hors ORM dans le code consommateur. Le mécanisme
+ * (comptage + anti-staleness) reste comme garde-fou : toute réintroduction
+ * d'une entrée doit être temporaire, motivée (owner/reason/expires) et
+ * résorbée par migration vers @mosaix/orm ou dissolution dans la couche
+ * framework de persistance — jamais permanente.
+ */
+export const RAW_SQL_BASELINE = [];
+
+export const DRIVER_ALLOW_PATHS = [
+  "packages/adapters/database-postgres/**",
+  "packages/adapters/database-sqlite/**",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "**/*.bench.ts",
+  "tests/**",
+  "src/test/**",
+  "scripts/**",
+];
+
+/**
+ * Bibliothèques externes encapsulées par leur adapter propriétaire
+ * (inventaire réel : chaque lib n'est importée en prod que par son adapter).
+ * `pg`/`node:sqlite` sont couverts par no-bypass-orm, pas répétés ici.
+ */
+export const PROVIDER_LIBS = {
+  pino: ["packages/adapters/logger-pino/**"],
+  winston: ["packages/adapters/logger-winston/**"],
+  ioredis: ["packages/adapters/cache-redis/**", "packages/adapters/session-store-redis/**"],
+  "@aws-sdk/client-s3": ["packages/adapters/storage-s3/**"],
+  "@aws-sdk/client-ses": ["packages/adapters/email-ses/**"],
+  nodemailer: ["packages/adapters/email-smtp/**"],
+  kafkajs: ["packages/adapters/kafka/**"],
+  amqplib: ["packages/adapters/rabbitmq/**"],
+  "@elastic/elasticsearch": ["packages/adapters/search-elasticsearch/**"],
+  "launchdarkly-node-server-sdk": ["packages/adapters/featureflags-launchdarkly/**"],
+  "@opentelemetry/api": ["packages/adapters/metrics-otel/**", "packages/adapters/tracing-otel/**"],
+  sharp: ["packages/image-processing/**"],
+};
+
+/** `new Container()` autorisé uniquement aux points de composition identifiés. */
+export const CONTAINER_ALLOW_NEW_PATHS = [
+  "packages/container/**",
+  "apps/*/src/composition-root.ts",
+  "apps/*/src/index.ts",
+  "packages/server/src/start-mosaix.ts",
+  "packages/core/src/kernel-module.ts",
+  "packages/foundation/src/application.ts",
+  "packages/cli/src/scaffold.ts",
+  "bootstrap/**",
+  "src/start.ts",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "tests/**",
+  "scripts/**",
+];
+
+/** Import du singleton global `container` (@mosaix/container) : composition uniquement. */
+export const CONTAINER_ALLOW_SINGLETON_PATHS = [
+  "bootstrap/**",
+  "src/start.ts",
+  "packages/container/**",
+  "packages/server/**",
+  "src/server/**",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "tests/**",
+  "scripts/**",
+];
+
+/** Zones où `process.env` est error (config : voir eslint.config.mjs). Lecture seule ici. */
+export const PROCESS_ENV_ALLOW_PATHS = [
+  "bootstrap/**",
+  "packages/config/**",
+  "packages/core/src/config/**",
+  "packages/core/src/env/**",
+  "packages/adapters/config-env/**",
+  "packages/adapters/secrets-env/**",
+  "packages/cli/**",
+  "packages/command-center/**",
+  "packages/dev-server/**",
+  "packages/dev-session/**",
+  "scripts/**",
+  "tests/**",
+  "src/test/**",
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "**/*.bench.ts",
+];
