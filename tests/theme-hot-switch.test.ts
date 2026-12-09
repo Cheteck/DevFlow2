@@ -1,10 +1,7 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
 import {
   compile,
-  createThemeRuntime,
-  InMemoryThemeAssignmentsStore,
   ThemeInjector,
-  ThemeTargetRegistry,
 } from "@mosaix/theme";
 import type { ThemeManifest } from "@mosaix/contracts";
 import { renderThemeStyleTag } from "../src/shell/theme/theme-bridge.js";
@@ -119,9 +116,7 @@ describe("Hot Theme Switching & Runtime Integration", () => {
         classList.add("light");
       }
 
-      try {
-        mockLocalStorage.set("mosaix_theme_mode", validMode);
-      } catch {}
+      mockLocalStorage.set("mosaix_theme_mode", validMode);
 
       (globalObj.window as { dispatchEvent(e: unknown): void }).dispatchEvent({
         type: "mosaix:theme-changed",

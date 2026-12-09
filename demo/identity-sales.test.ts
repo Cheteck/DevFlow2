@@ -64,10 +64,10 @@ describe("Cross-app Integration — Identity & Sales", () => {
       tenant: TENANT,
       kernel,
       provider: {
-        register: async (_cont: Container) => {
+        register: async () => {
           // Identity service provider registration
         },
-        boot: async (_cont: Container, _router: Router) => {
+        boot: async () => {
           return new MosaixApp({ manifest: identityManifest, tenant: TENANT }, kernel);
         },
       },
