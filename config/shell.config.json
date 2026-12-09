@@ -36,9 +36,9 @@
       "defaultView": "feed",
       "strictViews": ["feed", "profile", "activity"],
       "actions": [
-        { "id": "sol-feed", "label": "Fil d'actualité", "icon": "dynamic_feed", "route": "/solara?view=feed", "type": "navigate", "permission": "solara:read:feed" },
-        { "id": "sol-activity", "label": "Activité", "icon": "notifications", "route": "/solara?view=activity", "type": "navigate", "permission": "solara:read:feed" },
-        { "id": "sol-profile", "label": "Mon Profil", "icon": "person", "route": "/solara?view=profile", "type": "navigate", "permission": "solara:read:feed" }
+        { "id": "sol-feed", "label": "Fil d'actualité", "icon": "dynamic_feed", "route": "/solara?view=feed", "type": "navigate", "permission": "solara:feed:read:tenant" },
+        { "id": "sol-activity", "label": "Activité", "icon": "notifications", "route": "/solara?view=activity", "type": "navigate", "permission": "solara:feed:read:tenant" },
+        { "id": "sol-profile", "label": "Mon Profil", "icon": "person", "route": "/solara?view=profile", "type": "navigate", "permission": "solara:feed:read:tenant" }
       ]
     },
     {
@@ -59,9 +59,12 @@
       "audience": "authenticated",
       "publicViews": ["", "list", "profile"],
       "defaultView": "list",
-      "strictViews": ["", "list", "profile", "new", "dashboard"],
+      "strictViews": ["", "list", "profile", "new", "dashboard", "mine", "sell"],
       "actions": [
-        { "id": "spc-dash", "label": "Tous mes Espaces", "icon": "dashboard", "route": "/spaces", "type": "navigate", "permission": "spaces:view:dashboard" }
+        { "id": "spc-dash", "label": "Tous mes Espaces", "icon": "dashboard", "route": "/spaces?view=mine", "type": "navigate", "permission": "spaces:space:read:tenant" },
+        { "id": "spc-discover", "label": "Découvrir", "icon": "explore", "route": "/spaces", "type": "navigate" },
+        { "id": "spc-sell", "label": "Mettre en Vente", "icon": "storefront", "route": "/spaces?view=sell", "type": "navigate" },
+        { "id": "spc-new", "label": "Créer un Espace", "icon": "add_business", "route": "/spaces?view=new", "type": "navigate", "permission": "spaces:space:create:tenant" }
       ]
     },
     {
@@ -71,7 +74,7 @@
       "visibleInNavigation": true,
       "audience": "authenticated",
       "actions": [
-        { "id": "bm-chats", "label": "Messages", "icon": "chat", "route": "/beam", "type": "navigate", "permission": "beam:send:message" }
+        { "id": "bm-chats", "label": "Messages", "icon": "chat", "route": "/beam", "type": "navigate", "permission": "beam:message:send:tenant" }
       ]
     },
     {
@@ -104,11 +107,11 @@
         "auth/recovery", "account-recovery", "recovery"
       ],
       "actions": [
-        { "id": "id-account", "label": "Mon Compte", "icon": "account_circle", "route": "/citadelle?tab=account", "type": "navigate", "permission": "identity:view:profile", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
-        { "id": "id-security", "label": "Sécurité & MFA", "icon": "shield_person", "route": "/citadelle?tab=security", "type": "navigate", "permission": "identity:view:profile", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
-        { "id": "id-preferences", "label": "Préférences", "icon": "tune", "route": "/citadelle?tab=preferences", "type": "navigate", "permission": "identity:view:profile", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
-        { "id": "id-audit", "label": "Audit & Clés API", "icon": "receipt_long", "route": "/citadelle?tab=audit", "type": "navigate", "permission": "identity:view:profile", "group": "identity-compliance", "groupLabel": "Données & Conformité", "groupIcon": "verified_user" },
-        { "id": "id-export", "label": "Exporter mes données", "icon": "download", "route": "/api/user/export", "type": "navigate", "permission": "identity:view:profile", "group": "identity-compliance", "groupLabel": "Données & Conformité", "groupIcon": "verified_user" }
+        { "id": "id-account", "label": "Mon Compte", "icon": "account_circle", "route": "/citadelle?tab=account", "type": "navigate", "permission": "citadelle:user:read:tenant", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
+        { "id": "id-security", "label": "Sécurité & MFA", "icon": "shield_person", "route": "/citadelle?tab=security", "type": "navigate", "permission": "citadelle:user:read:tenant", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
+        { "id": "id-preferences", "label": "Préférences", "icon": "tune", "route": "/citadelle?tab=preferences", "type": "navigate", "permission": "citadelle:user:read:tenant", "group": "identity-account", "groupLabel": "Espace Compte", "groupIcon": "account_circle" },
+        { "id": "id-audit", "label": "Audit & Clés API", "icon": "receipt_long", "route": "/citadelle?tab=audit", "type": "navigate", "permission": "citadelle:user:read:tenant", "group": "identity-compliance", "groupLabel": "Données & Conformité", "groupIcon": "verified_user" },
+        { "id": "id-export", "label": "Exporter mes données", "icon": "download", "route": "/api/user/export", "type": "navigate", "permission": "citadelle:user:read:tenant", "group": "identity-compliance", "groupLabel": "Données & Conformité", "groupIcon": "verified_user" }
       ]
     },
     {
@@ -130,13 +133,13 @@
       "route": "/imperia",
       "visibleInNavigation": true,
       "audience": "authenticated",
-      "permissions": ["platform:admin"],
+      "permissions": ["platform:admin:access:platform"],
       "actions": [
-        { "id": "imp-status", "label": "Statut & Conformité", "icon": "monitoring", "route": "/imperia?tab=status", "type": "navigate", "permission": "imperia:governance:vote", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
-        { "id": "imp-policies", "label": "Policies Rego", "icon": "policy", "route": "/imperia?tab=policies", "type": "navigate", "permission": "imperia:governance:vote", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
-        { "id": "imp-audit", "label": "Journal d'Audit", "icon": "history", "route": "/imperia?tab=audit", "type": "navigate", "permission": "imperia:governance:vote", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
-        { "id": "imp-platform", "label": "Paramètres & Thèmes", "icon": "settings", "route": "/imperia?tab=plateforme", "type": "navigate", "permission": "imperia:platform:manage", "group": "platform", "groupLabel": "Gestion Plateforme", "groupIcon": "admin_panel_settings" },
-        { "id": "imp-ai", "label": "IJIDeals Intelligence", "icon": "neurology", "route": "/imperia?tab=ai", "type": "navigate", "permission": "imperia:platform:manage", "group": "platform", "groupLabel": "Gestion Plateforme", "groupIcon": "admin_panel_settings" }
+        { "id": "imp-status", "label": "Statut & Conformité", "icon": "monitoring", "route": "/imperia?tab=status", "type": "navigate", "permission": "imperia:governance:vote:platform", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
+        { "id": "imp-policies", "label": "Politiques", "icon": "policy", "route": "/imperia?tab=policies", "type": "navigate", "permission": "imperia:governance:vote:platform", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
+        { "id": "imp-audit", "label": "Journal d'Audit", "icon": "history", "route": "/imperia?tab=audit", "type": "navigate", "permission": "imperia:governance:vote:platform", "group": "governance", "groupLabel": "Gouvernance", "groupIcon": "account_balance" },
+        { "id": "imp-platform", "label": "Paramètres plateforme", "icon": "settings", "route": "/imperia?tab=plateforme", "type": "navigate", "permission": "imperia:platform:manage:platform", "group": "platform", "groupLabel": "Gestion Plateforme", "groupIcon": "admin_panel_settings" },
+        { "id": "imp-ai", "label": "IJIDeals Intelligence", "icon": "neurology", "route": "/imperia?tab=ai", "type": "navigate", "permission": "imperia:platform:manage:platform", "group": "platform", "groupLabel": "Gestion Plateforme", "groupIcon": "admin_panel_settings" }
       ]
     },
     {
@@ -145,10 +148,15 @@
       "route": "/developer-portal",
       "visibleInNavigation": true,
       "audience": "public",
-      "publicViews": ["catalog"],
+      "publicViews": ["catalog", "docs", "library", "search", "changelog", "adr", "architecture", "agent"],
       "defaultView": "catalog",
       "actions": [
-        { "id": "dp-catalog", "label": "Catalogue", "icon": "apps", "route": "/developer-portal", "type": "navigate" }
+        { "id": "dp-catalog", "label": "Catalogue", "icon": "apps", "route": "/developer-portal", "type": "navigate" },
+        { "id": "dp-docs", "label": "Documentation", "icon": "menu_book", "route": "/developer-portal?view=docs", "type": "navigate" },
+        { "id": "dp-adr", "label": "ADR", "icon": "gavel", "route": "/developer-portal?view=adr", "type": "navigate" },
+        { "id": "dp-changelog", "label": "Changelog", "icon": "history", "route": "/developer-portal?view=changelog", "type": "navigate" },
+        { "id": "dp-architecture", "label": "Architecture", "icon": "account_tree", "route": "/developer-portal?view=architecture", "type": "navigate" },
+        { "id": "dp-agent", "label": "Agent Workspace", "icon": "smart_toy", "route": "/developer-portal?view=agent", "type": "navigate" }
       ]
     },
     {
