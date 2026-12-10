@@ -626,9 +626,36 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   Lint frais : 68 erreurs (était 166 problèmes) — résiduel = WT-différés (subscription 12,
   renderer 6, bac-access-rules 2), casts ORM différés (3), probes gardées (4), webauthn +
   security-boundaries (fabriques typées à faire), supervisor watcher any.
-- **Solara commentaires/UI-UX/stories** : agent dédié en cours (commentaires arbitrés GO
-  ChatGPT : GET comments + panneau aria/textContent ; onglets feed -> sidebar secondaire ;
-  stories éphémères <24h dogfoodées sur posts existants, zéro nouvelle persistance).
+- **Solara commentaires/UI-UX/stories ✅** (agent dédié, arbitrages ChatGPT séquentiels) :
+  commentaires `481fa85`+bump `8fecc1f` (GET + panneau aria/textContent, stories <24h
+  dérivées du feed, onglets -> contextualSidebarHtml) ; lecture anonyme bornée au feed
+  filtré `2022e02`+bump ; auteurs résolus+avatars `6a3a598` ; export mount `8727664` ;
+  filtre sécurité à la source capability `30f20ed` ; audit navigateur (B1 viewer, composer
+  réel, focus visible, états visuels, auteurs tous types) + sponsorisé honnête (plus de
+  compteurs fictifs) `c9f6470`, bumps `552f04a`. Colonne droite suggestions/tendances : agent en cours.
+- **Shell wiring Solara ✅** `ec2adbf` : routes /api/solara/* montées (factory OCP +
+  traduction SDK, principal strictement authentifié+tenant, enrichissement grants
+  gouvernés fail-closed) + grants feed/comment/reaction (baseline 30) + config
+  « Solara Social » et modes groupés. Vérifié navigateur : commentaires 200 (invité
+  visiteur.app et authentifié owner/superadmin), sidebar conforme.
+- **Sidebar actions non groupées ✅** `9b17fa6` : les actions hors groupes étaient
+  perdues dès qu'un groupe existait (badge 7 trompeur) — rendues en liens plats,
+  CTA non doublé, vérifié navigateur.
+- **Spaces section Publications ✅** : port consommateur + capability solara.feed.read
+  filtrée (sécurité à la source), adapter shell fail-closed, `f1954c2`/`bc289c6`/`913899d`.
+  Réserve : noms d'auteurs tiers en repli court (resolver self-only), grant tenant default.
+- **Registres Phase 2a ✅** caractérisation tests-only (api-runtime `d2a029f`, server `0d5fe11`) ;
+  **Phase 2b ✅** adaptateur sémantique api-runtime + contrat rejet explicite + mode
+  d'invocation explicite (arité rejetée par arbitrage) + handlers Shifty 401/400 et exclusion
+  webhook exacte (contracts `e5de293`+`6455565`, api-runtime `1aa68ad`, parent `99cf49d`) ;
+  **Phase 2c ✅** matching `:param` compilé par segments + params injectés (`afc7db5`, bump `5ce856a`).
+  Dette tracée : payment false nu → 403 fallback (programme WT), cast fixture pipeline documenté.
+- **Suggestions multi-types ✅** capability `spaces.space.read` scopée tenant (fail-closed),
+  reader shell sur kernel Spaces (grant app:@ijideals/solara), colonne droite Solara
+  (Spaces/Personnes résolues/Produits persistés, Tendances hashtags) — spaces `419bc6d`,
+  solara `7735657`, shell `0ee8801`. Correctif en cours (agent) : suggestions filtrées sur
+  les Spaces à profil social public réellement suivables (404 « Actor profile not found »
+  constaté navigateur sur Bouchemal Informatique sans profil Solara).
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
