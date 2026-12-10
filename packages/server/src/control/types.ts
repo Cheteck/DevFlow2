@@ -41,7 +41,7 @@ export interface StopParams {
   readonly timeoutMs?: number;
 }
 
-export interface ConfigureParams extends StartParams {}
+export type ConfigureParams = StartParams;
 
 export type ControlAction = "start" | "stop" | "configure";
 
