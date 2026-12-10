@@ -86,6 +86,16 @@ export interface MediaServiceDeps {
   readonly imageProcessing?: MediaImageProcessingPort;
   readonly urlBase?: string;
   readonly idGenerator?: () => string;
+  /**
+   * Préfixes de clés autorisés pour les `storageKey` explicites
+   * d'upload (config de confiance du composition root, JAMAIS du
+   * payload). Absent/vide = aucun `storageKey` explicite accepté
+   * (fail-closed) ; les uploads sans `storageKey` (clé générée interne)
+   * restent possibles. Chaque entrée est un chemin relatif validé à la
+   * construction (mêmes règles de segments que les clés) ; une entrée
+   * avec `/` final est normalisée.
+   */
+  readonly allowedKeyPrefixes?: readonly string[];
 }
 
 /** Service média : mutations asynchrones fail-fast, lecture et résolution en lecture seule. */
@@ -352,6 +362,105 @@ function formatFromMime(mime: string): string {
   return sanitizeSegment(subtype.length > 0 ? subtype : "bin");
 }
 
+const STORAGE_KEY_SEGMENT = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * Valide les segments d'une clé relative (storageKey explicite, préfixe
+ * configuré ou clé de variante dérivée) : charset strict par segment,
+ * refus de `..`, `.`, segments vides (donc `//`, tête `/` et queue `/`),
+ * backslash et chemin absolu. Le confinement racine reste garanti par
+ * l'adapter blob ; cette validation refuse avant toute écriture.
+ */
+function validateStorageKeySegments(key: string, label: string): string[] {
+  if (typeof key !== "string" || key.length === 0) {
+    throw new MediaServiceError(
+      `Media upload refused: ${label} must be a non-empty relative path`,
+    );
+  }
+  if (key.startsWith("/")) {
+    throw new MediaServiceError(
+      `Media upload refused: ${label} must be relative (leading "/" refused): ${key}`,
+    );
+  }
+  if (key.includes("\\")) {
+    throw new MediaServiceError(
+      `Media upload refused: ${label} must not contain backslash: ${key}`,
+    );
+  }
+  const segments = key.split("/");
+  for (const segment of segments) {
+    if (segment.length === 0) {
+      throw new MediaServiceError(
+        `Media upload refused: ${label} contains an empty segment: ${key}`,
+      );
+    }
+    if (segment === "." || segment === "..") {
+      throw new MediaServiceError(
+        `Media upload refused: ${label} contains a "${segment}" segment: ${key}`,
+      );
+    }
+    if (!STORAGE_KEY_SEGMENT.test(segment)) {
+      throw new MediaServiceError(
+        `Media upload refused: ${label} contains an invalid segment "${segment}" (allowed charset [A-Za-z0-9._-]+): ${key}`,
+      );
+    }
+  }
+  return segments;
+}
+
+function normalizeAllowedKeyPrefixes(
+  prefixes: readonly string[] | undefined,
+): readonly string[] {
+  if (prefixes === undefined) {
+    return [];
+  }
+  if (!Array.isArray(prefixes)) {
+    throw new MediaServiceError(
+      "Media service refused: allowedKeyPrefixes must be an array of relative key prefixes",
+    );
+  }
+  const normalized: string[] = [];
+  for (const raw of prefixes) {
+    if (typeof raw !== "string" || raw.trim().length === 0) {
+      throw new MediaServiceError(
+        "Media service refused: allowedKeyPrefixes entries must be non-empty strings",
+      );
+    }
+    const prefix = raw.replace(/\/+$/, "");
+    validateStorageKeySegments(prefix, "allowedKeyPrefixes entry");
+    if (!normalized.includes(prefix)) {
+      normalized.push(prefix);
+    }
+  }
+  return normalized;
+}
+
+/**
+ * Autorise un `storageKey` explicite uniquement sous un préfixe
+ * configuré (frontière de segment `/` exigée : `vendables-evil/…` ne
+ * matche pas le préfixe `vendables`). Aucun préfixe configuré = refus
+ * explicite fail-closed.
+ */
+function assertStorageKeyAllowed(
+  storageKey: string,
+  allowedKeyPrefixes: readonly string[],
+): void {
+  validateStorageKeySegments(storageKey, "storageKey");
+  if (allowedKeyPrefixes.length === 0) {
+    throw new MediaServiceError(
+      `Media upload refused: storageKey ${storageKey} refused: no allowedKeyPrefixes configured (explicit storage keys are disabled fail-closed)`,
+    );
+  }
+  const matched = allowedKeyPrefixes.some((prefix) =>
+    storageKey.startsWith(`${prefix}/`),
+  );
+  if (!matched) {
+    throw new MediaServiceError(
+      `Media upload refused: storageKey ${storageKey} does not start with any allowedKeyPrefixes (${allowedKeyPrefixes.join(", ")})`,
+    );
+  }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -374,6 +483,9 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
   const { metadataStore, blobStore, imageProcessing } = deps;
   const idGenerator = deps.idGenerator ?? ((): string => randomUUID());
   const urlBase = (deps.urlBase ?? "/media").replace(/\/+$/, "");
+  const allowedKeyPrefixes = normalizeAllowedKeyPrefixes(
+    deps.allowedKeyPrefixes,
+  );
 
   function blobKeyFor(
     tenantId: string,
@@ -394,6 +506,44 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
 
   function urlForKey(key: string): string {
     return urlBase.length > 0 ? `${urlBase}/${key}` : `/${key}`;
+  }
+
+  /**
+   * Clés dérivées d'un `storageKey` explicite déjà validé (segments +
+   * préfixe autorisé), sous la même racine : le blob principal
+   * (`original`/`gallery`) au `storageKey` exact si extension présente
+   * sinon suffixé du format, `gallery-thumbnail` sous `thumbs/`,
+   * `gallery-<suffix>` sous `variants/`, tout autre rôle suffixé sur le
+   * stem. Chaque clé dérivée est revalidée (mêmes règles) AVANT écriture.
+   */
+  function storageKeysFor(
+    storageKey: string,
+    planned: readonly PlannedVariant[],
+  ): string[] {
+    const segments = storageKey.split("/");
+    const last = segments[segments.length - 1] as string;
+    const dot = last.lastIndexOf(".");
+    const hasExt = dot > 0;
+    const stem = hasExt ? last.slice(0, dot) : last;
+    const dir = segments.slice(0, -1);
+    const keys = planned.map((variant) => {
+      const format = sanitizeSegment(variant.format);
+      if (variant.role === "original" || variant.role === "gallery") {
+        return hasExt ? storageKey : `${storageKey}.${format}`;
+      }
+      if (variant.role === "gallery-thumbnail") {
+        return [...dir, "thumbs", `${stem}.${format}`].join("/");
+      }
+      if (variant.role.startsWith("gallery-")) {
+        const suffix = variant.role.slice("gallery-".length);
+        return [...dir, "variants", `${stem}-${suffix}.${format}`].join("/");
+      }
+      return [...dir, `${stem}-${variant.role}.${format}`].join("/");
+    });
+    for (const key of keys) {
+      validateStorageKeySegments(key, "derived variant storage key");
+    }
+    return keys;
   }
 
   function blobKeyFromUrl(url: string): string {
@@ -651,6 +801,12 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
     );
     const operationAt = operationNow(actor, "upload");
 
+    // storageKey explicite : validation (segments + préfixe configuré)
+    // AVANT quotas, transforms et toute écriture de blob.
+    if (input.storageKey !== undefined) {
+      assertStorageKeyAllowed(input.storageKey, allowedKeyPrefixes);
+    }
+
     if (!policy.allowedMimes.includes(input.mime)) {
       throw new MediaServiceError(
         `Media upload refused: mime ${input.mime} is not allowed by policy`,
@@ -718,15 +874,18 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
       { role: "original", buffer: source, format: formatFromMime(input.mime) },
       ...derived,
     ];
-    const keys = planned.map((variant) =>
-      blobKeyFor(
-        input.tenantId,
-        input.ownerSubject,
-        assetId,
-        variant.role,
-        variant.format,
-      ),
-    );
+    const keys =
+      input.storageKey !== undefined
+        ? storageKeysFor(input.storageKey, planned)
+        : planned.map((variant) =>
+            blobKeyFor(
+              input.tenantId,
+              input.ownerSubject,
+              assetId,
+              variant.role,
+              variant.format,
+            ),
+          );
     const variants: MediaVariant[] = planned.map((variant, index) => ({
       role: variant.role,
       url: urlForKey(keys[index]),
@@ -735,11 +894,21 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
       format: variant.format,
     }));
 
+    // Écritures dédupliquées par clé, dernière valeur gagnante : en mode
+    // storageKey explicite, `original` (source) et `gallery` (rendu
+    // principal) partagent la clé principale — le rendu `gallery`, planifié
+    // après la source, est le blob conservé à cette clé.
+    const writes = new Map<string, Buffer>();
+    planned.forEach((variant, index) => {
+      writes.set(keys[index], variant.buffer);
+    });
+    const writeKeys = [...writes.keys()];
+
     const written: string[] = [];
     try {
-      for (let index = 0; index < planned.length; index += 1) {
-        await blobStore.put(keys[index], planned[index].buffer);
-        written.push(keys[index]);
+      for (const key of writeKeys) {
+        await blobStore.put(key, writes.get(key) as Buffer);
+        written.push(key);
       }
     } catch (error) {
       const failures = await cleanupBlobs(written);
@@ -766,9 +935,9 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
     try {
       await metadataStore.put(asset);
     } catch (error) {
-      const failures = await cleanupBlobs(keys);
+      const failures = await cleanupBlobs(writeKeys);
       throw new MediaServiceError(
-        `Media upload failed: metadata persistence failed (${errorMessage(error)}); rolled back ${keys.length} blob(s)${failures > 0 ? ` with ${failures} cleanup failure(s)` : ""}`,
+        `Media upload failed: metadata persistence failed (${errorMessage(error)}); rolled back ${writeKeys.length} blob(s)${failures > 0 ? ` with ${failures} cleanup failure(s)` : ""}`,
       );
     }
     return asset;
@@ -807,13 +976,22 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
       }
       assertAuthorizedForOwner(actor, asset.ownerSubject, tenantId, "delete");
 
+      // Delete idempotent reprenable : un asset déjà tombstoné retombe ici
+      // (le store conserve la première date) et re-tente la suppression des
+      // blobs restants ; un échec de blob est propagé AVEC l'assetId, le
+      // tombstone déjà posé rend l'asset invisible, aucun échec n'est
+      // nettoyé silencieusement — le retry termine le nettoyage.
       const tombstoned =
         (await metadataStore.tombstone(
           assetId,
           operationNow(actor, "delete"),
         )) ?? asset;
       const failures = await cleanupBlobs(
-        tombstoned.variants.map((variant) => blobKeyFromUrl(variant.url)),
+        [
+          ...new Set(
+            tombstoned.variants.map((variant) => blobKeyFromUrl(variant.url)),
+          ),
+        ],
       );
       if (failures > 0) {
         throw new MediaServiceError(
@@ -888,6 +1066,7 @@ export interface InMemoryMediaServiceDeps {
   readonly imageProcessing?: MediaImageProcessingPort;
   readonly urlBase?: string;
   readonly idGenerator?: () => string;
+  readonly allowedKeyPrefixes?: readonly string[];
 }
 
 /**
@@ -908,6 +1087,9 @@ export function createInMemoryMediaService(
     ...(deps.urlBase !== undefined ? { urlBase: deps.urlBase } : {}),
     ...(deps.idGenerator !== undefined
       ? { idGenerator: deps.idGenerator }
+      : {}),
+    ...(deps.allowedKeyPrefixes !== undefined
+      ? { allowedKeyPrefixes: deps.allowedKeyPrefixes }
       : {}),
   });
 }

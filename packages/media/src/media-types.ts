@@ -155,6 +155,24 @@ export interface MediaUploadInput {
   readonly source?: string;
   readonly visibility?: MediaVisibility;
   readonly variantRoles?: readonly MediaVariantRole[];
+  /**
+   * Chemin relatif COMPLET du blob principal, choisi par l'appelant
+   * serveur de confiance (jamais un payload client brut). Validé AVANT
+   * toute écriture : segments `[A-Za-z0-9._-]+` uniquement, refus de
+   * `..`, `.`, segments vides, backslash et tête `/`, et préfixe
+   * obligatoire parmi les `allowedKeyPrefixes` de construction du
+   * service (sinon refus `MediaServiceError` explicite). Les variantes
+   * sont dérivées sous la même racine (segments internes `thumbs/` /
+   * `variants/`, mêmes validations) : `gallery-thumbnail` →
+   * `<dir>/thumbs/<stem>.<format>`, `gallery-<suffix>` →
+   * `<dir>/variants/<stem>-<suffix>.<format>`, tout autre rôle →
+   * `<dir>/<stem>-<role>.<format>` ; le blob principal (`original` et
+   * `gallery`) est écrit au `storageKey` exact si celui-ci porte une
+   * extension, sinon `<storageKey>.<format>`. Absent = clé générée
+   * interne du service ; la racine blob reste celle de l'adapter dans
+   * tous les cas (le service ne sort jamais de la racine par construction).
+   */
+  readonly storageKey?: string;
 }
 
 /**

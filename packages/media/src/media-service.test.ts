@@ -157,9 +157,13 @@ function makeFakeImagePort(
   return { port, calls };
 }
 
-function makeFakeBlobStore(options: { failOnPut?: number } = {}) {
+function makeFakeBlobStore(
+  options: { failOnPut?: number; failDeleteKeys?: readonly string[] } = {},
+) {
   const blobs = new Map<string, Buffer>();
   const puts: string[] = [];
+  // Clés dont le delete échoue (injection d'échec blob, retirable par le test).
+  const failDeleteKeys = new Set(options.failDeleteKeys ?? []);
   const store: MediaBlobStore = {
     async put(key, content) {
       puts.push(key);
@@ -173,24 +177,35 @@ function makeFakeBlobStore(options: { failOnPut?: number } = {}) {
       return content === undefined ? null : Buffer.from(content);
     },
     async delete(key) {
+      if (failDeleteKeys.has(key)) {
+        throw new Error(`delete boom: ${key}`);
+      }
       blobs.delete(key);
     },
   };
-  return { store, blobs, puts };
+  return { store, blobs, puts, failDeleteKeys };
 }
 
 function setup(
   options: {
     failAvatar?: boolean;
     failOnPut?: number;
+    failDeleteKeys?: readonly string[];
     withImagePort?: boolean;
     delayMs?: number;
+    allowedKeyPrefixes?: readonly string[];
+    urlBase?: string;
   } = {},
 ) {
   const metadataStore = createMediaMetadataStore();
-  const blobFake = makeFakeBlobStore(
-    options.failOnPut !== undefined ? { failOnPut: options.failOnPut } : {},
-  );
+  const blobFake = makeFakeBlobStore({
+    ...(options.failOnPut !== undefined
+      ? { failOnPut: options.failOnPut }
+      : {}),
+    ...(options.failDeleteKeys !== undefined
+      ? { failDeleteKeys: options.failDeleteKeys }
+      : {}),
+  });
   const imageFake = makeFakeImagePort({
     ...(options.failAvatar !== undefined
       ? { failAvatar: options.failAvatar }
@@ -205,6 +220,10 @@ function setup(
       ? {}
       : { imageProcessing: imageFake.port }),
     idGenerator: () => `asset-${++seq}`,
+    ...(options.allowedKeyPrefixes !== undefined
+      ? { allowedKeyPrefixes: options.allowedKeyPrefixes }
+      : {}),
+    ...(options.urlBase !== undefined ? { urlBase: options.urlBase } : {}),
   });
   return { service, metadataStore, blobFake, imageFake };
 }
@@ -564,6 +583,227 @@ describe("suppression", () => {
     expect(
       await blobFake.store.get(blobKeyOf(asset.variants[0].url)),
     ).not.toBeNull();
+  });
+});
+
+describe("storageKey explicite (Media-2 lot 2)", () => {
+  it("écrit le blob principal au storageKey exact et les variantes sous la même racine", async () => {
+    const { service, blobFake, imageFake } = setup({
+      allowedKeyPrefixes: ["vendables"],
+    });
+
+    const asset = await service.upload(
+      makeInput({
+        visibility: "public",
+        storageKey: "vendables/v1/media_x.webp",
+        variantRoles: ["gallery"],
+      }),
+      ownerActor(),
+      makePolicy(),
+    );
+
+    expect(imageFake.calls.map((call) => call.op)).toEqual([
+      "processForGallery",
+    ]);
+    // Original (source) et gallery (rendu principal) partagent la clé
+    // explicite : écriture dédupliquée, dernière valeur gagnante.
+    expect(blobFake.puts).toEqual([
+      "vendables/v1/media_x.webp",
+      "vendables/v1/thumbs/media_x.webp",
+      "vendables/v1/variants/media_x-lg.webp",
+      "vendables/v1/variants/media_x-md.webp",
+      "vendables/v1/variants/media_x-sm.webp",
+    ]);
+    expect(asset.variants.map((variant) => [variant.role, variant.url])).toEqual([
+      ["original", "/media/vendables/v1/media_x.webp"],
+      ["gallery", "/media/vendables/v1/media_x.webp"],
+      ["gallery-thumbnail", "/media/vendables/v1/thumbs/media_x.webp"],
+      ["gallery-lg", "/media/vendables/v1/variants/media_x-lg.webp"],
+      ["gallery-md", "/media/vendables/v1/variants/media_x-md.webp"],
+      ["gallery-sm", "/media/vendables/v1/variants/media_x-sm.webp"],
+    ]);
+    expect(
+      (await blobFake.store.get("vendables/v1/media_x.webp"))?.toString(),
+    ).toBe("img:gallery-original");
+    expect(
+      (await blobFake.store.get("vendables/v1/thumbs/media_x.webp"))?.toString(),
+    ).toBe("img:gallery-thumbnail");
+  });
+
+  it("suffixe du format un storageKey sans extension", async () => {
+    const { service, blobFake } = setup({
+      allowedKeyPrefixes: ["vendables"],
+    });
+
+    const asset = await service.upload(
+      makeInput({
+        mime: "application/pdf",
+        buffer: Buffer.from("%PDF-1"),
+        storageKey: "vendables/v1/media_x",
+        variantRoles: [],
+      }),
+      ownerActor(),
+      makePolicy(),
+    );
+
+    expect(asset.variants).toEqual([
+      { role: "original", url: "/media/vendables/v1/media_x.pdf", format: "pdf" },
+    ]);
+    expect(
+      (await blobFake.store.get("vendables/v1/media_x.pdf"))?.toString(),
+    ).toBe("%PDF-1");
+  });
+
+  it("refuse un préfixe hors allowedKeyPrefixes avant toute écriture (frontière incluse)", async () => {
+    const { service, blobFake, imageFake } = setup({
+      allowedKeyPrefixes: ["vendables"],
+    });
+
+    for (const storageKey of ["uploads/v1/x.webp", "vendables-evil/x.webp"]) {
+      await expect(
+        service.upload(
+          makeInput({ storageKey }),
+          ownerActor(),
+          makePolicy(),
+        ),
+      ).rejects.toThrow(MediaServiceError);
+      await expect(
+        service.upload(
+          makeInput({ storageKey }),
+          ownerActor(),
+          makePolicy(),
+        ),
+      ).rejects.toThrow(/does not start with any allowedKeyPrefixes/);
+    }
+    expect(blobFake.puts).toHaveLength(0);
+    expect(imageFake.calls).toHaveLength(0);
+    expect(await service.listByOwner(USER_OWNER, "tenant-1")).toHaveLength(0);
+  });
+
+  it("refuse tout storageKey sans allowedKeyPrefixes configuré (fail-closed)", async () => {
+    const { service, blobFake } = setup();
+
+    await expect(
+      service.upload(
+        makeInput({ storageKey: "vendables/v1/x.webp", variantRoles: [] }),
+        ownerActor(),
+        makePolicy(),
+      ),
+    ).rejects.toThrow(/no allowedKeyPrefixes configured/);
+    expect(blobFake.puts).toHaveLength(0);
+  });
+
+  it("refuse les segments invalides avant toute écriture", async () => {
+    const { service, blobFake, imageFake } = setup({
+      allowedKeyPrefixes: ["vendables"],
+    });
+
+    const invalidKeys = [
+      "../etc/x.pdf",
+      "/vendables/x.pdf",
+      "vendables\\x.pdf",
+      "vendables//x.pdf",
+      "vendables/./x.pdf",
+      "vendables/../x.pdf",
+      "vendables/x.pdf/",
+      "vendables/x y.pdf",
+      "",
+    ];
+    for (const storageKey of invalidKeys) {
+      await expect(
+        service.upload(
+          makeInput({ storageKey, variantRoles: [] }),
+          ownerActor(),
+          makePolicy(),
+        ),
+      ).rejects.toThrow(/storageKey/);
+    }
+    expect(blobFake.puts).toHaveLength(0);
+    expect(imageFake.calls).toHaveLength(0);
+    expect(await service.listByOwner(USER_OWNER, "tenant-1")).toHaveLength(0);
+  });
+
+  it("sans storageKey, la clé générée interne est inchangée", async () => {
+    const { service, blobFake } = setup({
+      allowedKeyPrefixes: ["vendables"],
+    });
+
+    const asset = await service.upload(
+      makeInput({ variantRoles: [] }),
+      ownerActor(),
+      makePolicy(),
+    );
+
+    expect(asset.variants[0]?.url).toBe(
+      "/media/tenant-1/solara/user/user-1/asset-1/original.png",
+    );
+    expect(blobFake.puts).toEqual([
+      "tenant-1/solara/user/user-1/asset-1/original.png",
+    ]);
+  });
+
+  it("refuse à la construction un allowedKeyPrefixes invalide", () => {
+    const metadataStore = createMediaMetadataStore();
+    const blobFake = makeFakeBlobStore();
+    expect(() =>
+      createMediaService({
+        metadataStore,
+        blobStore: blobFake.store,
+        allowedKeyPrefixes: ["../bad"],
+      }),
+    ).toThrow(/allowedKeyPrefixes/);
+  });
+});
+
+describe("delete partiel puis retry (idempotent reprenable)", () => {
+  it("échec blob : erreur avec assetId, tombstone posé, retry termine le nettoyage", async () => {
+    const thumbKey = "vendables/v1/thumbs/media_x.webp";
+    const { service, blobFake } = setup({
+      allowedKeyPrefixes: ["vendables"],
+      failDeleteKeys: [thumbKey],
+    });
+
+    const asset = await service.upload(
+      makeInput({
+        storageKey: "vendables/v1/media_x.webp",
+        variantRoles: ["gallery"],
+      }),
+      ownerActor(),
+      makePolicy(),
+    );
+
+    const failure = await service
+      .delete(asset.id, ownerActor(), "tenant-1")
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(failure).toBeInstanceOf(MediaServiceError);
+    expect(String(failure)).toContain(asset.id);
+    expect(String(failure)).toMatch(/retry delete/);
+
+    // Tombstone déjà posé : asset invisible, blobs non encore supprimés présents.
+    expect(await service.getAsset(asset.id)).toBeNull();
+    const tombstone = await service.getAsset(asset.id, {
+      includeDeleted: true,
+    });
+    expect(tombstone?.deletedAt).toBe(NOW.toISOString());
+    expect(await blobFake.store.get(thumbKey)).not.toBeNull();
+    expect(await blobFake.store.get("vendables/v1/media_x.webp")).toBeNull();
+
+    // Retry : le delete sur asset tombstoné est toléré et supprime le reste.
+    blobFake.failDeleteKeys.delete(thumbKey);
+    const deleted = await service.delete(asset.id, ownerActor(), "tenant-1");
+    expect(deleted.deletedAt).toBe(NOW.toISOString());
+    for (const key of [
+      "vendables/v1/media_x.webp",
+      thumbKey,
+      "vendables/v1/variants/media_x-lg.webp",
+      "vendables/v1/variants/media_x-md.webp",
+      "vendables/v1/variants/media_x-sm.webp",
+    ]) {
+      expect(await blobFake.store.get(key)).toBeNull();
+    }
   });
 });
 
