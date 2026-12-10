@@ -142,7 +142,7 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
       id: "booking",
       load: async () =>
         (await import("../../apps/booking/src/composition-root.js"))
-          .createBookingDescriptor(),
+          .createBookingWiredDescriptor(db),
     },
     {
       id: "subscription",
