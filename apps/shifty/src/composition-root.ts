@@ -7,3 +7,8 @@
 import { createShiftyDescriptor } from "./presentation/shifty-view.js";
 
 export { createShiftyDescriptor };
+
+/** Standard alias (M-006 Lot 3) — delegates to {@link createShiftyDescriptor}. */
+export function createWiredDescriptor(_db?: unknown, _ctx?: unknown) {
+  return createShiftyDescriptor();
+}

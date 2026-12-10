@@ -1,13 +1,32 @@
 /**
  * @server — BAC descriptor wiring (composition root helper).
  *
- * Connects every BAC presentation descriptor to the shell orchestrator so a
- * BAC route renders its real interface instead of the discovery fallback card.
- * Called once at boot from `src/start.ts`.
+ * Connects every activated BAC presentation descriptor to the shell
+ * orchestrator so a BAC route renders its real interface instead of the
+ * discovery fallback card. Called once at boot from `initializeShell()`
+ * (`src/shell/http-pipeline.ts`), i.e. before `startMosaix()`.
  *
- * Mirrors the `mcp-routes.ts` dynamic-import pattern: BAC modules are loaded
- * lazily so a missing/broken BAC never prevents the shell from booting — the
- * static descriptor fallback stays in place and the failure is logged loudly.
+ * M-006 Lot 3 (ADR-0056, option 1 — découverte génératrice): the manual
+ * factory list is replaced by generation from the activated BAC ids. Every
+ * activated BAC outside the explicit no-descriptor allowlist
+ * `{inventory, payment-processing}` must expose the standard factory
+ * `createWiredDescriptor(db, wiringContext)` from its public composition
+ * root (`apps/<id>/src/composition-root.ts`):
+ * - factory absent/not a function, import failure or execution failure =
+ *   named boot error (fail-closed), plus a strict cross-check
+ *   `activated == generated ∪ allowlist`;
+ * - the optional trust/readers assemblies degrade to logged `undefined`
+ *   exactly as before (they are not descriptor factories).
+ *
+ * Source of the activated ids: `config/bacs.json` — the same source the
+ * discovery consumes later (`loadAllConfig` → `discoverAndLoadBacs` in
+ * `@mosaix/server`). `initializeShell()` runs BEFORE `startMosaix()`, so at
+ * this stage `bacs.json` is not loaded anywhere yet: it is read once by
+ * `readActivatedBacIds()` and transmitted by the caller. The already-loaded
+ * `shellConfiguration.bacContributions` (`shell.config.json`) is NOT the
+ * activation authority: it is navigation/display configuration (it lists
+ * `shell_search`, which has no app, and lists neither `inventory`,
+ * `payment-processing` nor `shifty`).
  *
  * Encapsulation: the server only imports each BAC's public composition
  * contract (`apps/<bac>/src/composition-root.ts`) — never its internal
@@ -16,7 +35,10 @@
  */
 
 import type { DatabasePort } from "@mosaix/ports-database";
-import type { BacDescriptor } from "@mosaix/contracts";
+import type {
+  BacDescriptor,
+  BacDescriptorWiringContext,
+} from "@mosaix/contracts";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { bacOrchestrator } from "../shell/orchestrator/bac-orchestrator-instance.js";
@@ -37,25 +59,131 @@ import { createSolaraSuggestionsReader } from "./solara-suggestions-wiring.js";
 import { buildTrustServices } from "./trust-api-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
 
+/** Standard factory name every wired BAC composition root must expose (ADR-0056). */
+export const BAC_DESCRIPTOR_FACTORY_NAME = "createWiredDescriptor" as const;
+
+/**
+ * Activated BACs with no SSR descriptor to date: explicit, closed allowlist.
+ * Any other activated BAC without a valid standard factory fails the boot.
+ */
+export const BAC_NO_DESCRIPTOR_ALLOWLIST: ReadonlySet<string> = new Set([
+  "inventory",
+  "payment-processing",
+]);
+
 interface BacDescriptorWiring {
   /** Clean BAC id, without `@ijideals/` prefix. */
   id: string;
   load: () => Promise<BacDescriptor>;
 }
 
+/** Seam for tests: resolves a BAC public composition-root module by clean id. */
+export type BacCompositionRootImporter = (
+  bacId: string,
+) => Promise<Record<string, unknown>>;
+
+export interface BacWiringGenerationDeps {
+  /** Test seam replacing the real dynamic import of composition roots. */
+  readonly importCompositionRoot?: BacCompositionRootImporter;
+  /** Pre-assembled wiring context (tests); built once when absent. */
+  readonly wiringContext?: BacDescriptorWiringContext;
+}
+
+function cleanBacId(id: string): string {
+  return id.replace(/^@(?:apps|ijideals)\//, "").trim();
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /**
- * Single registry of BAC descriptor factories. Adding a BAC means adding one
- * entry here (OCP) — the shell never hardcodes a BAC list.
- *
- * `inventory` and `otp` expose no presentation descriptor yet; they keep the
- * discovery fallback until their BAC view lands.
+ * Reads the single activation authority (`config/bacs.json`, same source as
+ * the discovery) and returns the enabled BAC ids (clean, deduplicated,
+ * declaration order). Read once by the caller at `initializeShell()` stage,
+ * where `startMosaix()` has not loaded it yet.
  */
-function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
+export async function readActivatedBacIds(
+  rootDir: string = process.cwd(),
+): Promise<string[]> {
+  const configPath = join(rootDir, "config", "bacs.json");
+  let raw: string;
+  try {
+    raw = await readFile(configPath, "utf8");
+  } catch (error) {
+    throw new Error(
+      `[bac-wiring] Impossible de lire la configuration d'activation des BACs (${configPath}): ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch (error) {
+    throw new Error(
+      `[bac-wiring] ${configPath}: JSON invalide: ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+  const entries = (parsed as { bacs?: unknown } | null)?.bacs;
+  if (!Array.isArray(entries)) {
+    throw new Error(
+      `[bac-wiring] ${configPath}: format invalide (attendu { bacs: [{ id, enabled }] })`,
+    );
+  }
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const record = entry as { id?: unknown; enabled?: unknown } | null;
+    if (!record || typeof record !== "object" || !record.enabled) continue;
+    if (typeof record.id !== "string" || cleanBacId(record.id) === "") {
+      throw new Error(
+        `[bac-wiring] ${configPath}: entrée activée sans id valide: ${JSON.stringify(entry)}`,
+      );
+    }
+    const cleanId = cleanBacId(record.id);
+    if (seen.has(cleanId)) continue;
+    seen.add(cleanId);
+    ids.push(cleanId);
+  }
+  return ids;
+}
+
+/**
+ * Default importer: real dynamic import of the BAC public composition root.
+ * The `.js` specifier mirrors the historical static imports of this module
+ * (resolved to `.ts` by the tsx/vitest loaders in source mode).
+ */
+async function importBacCompositionRoot(
+  bacId: string,
+): Promise<Record<string, unknown>> {
+  const url = new URL(
+    `../../apps/${bacId}/src/composition-root.js`,
+    import.meta.url,
+  );
+  const mod = (await import(url.href)) as Record<string, unknown>;
+  return mod;
+}
+
+/**
+ * Assembles the standard wiring context ONCE (ADR-0056):
+ * - `trustService`: shared memoized `buildTrustServices(db).service`
+ *   (assembly failure = logged `undefined`, descriptors render without
+ *   badges — preserved as-is, never blocks boot);
+ * - `actorResolver`: `createActorResolverPort(db)`;
+ * - `publicationsReader` / `suggestionsReader`: assembled only when their
+ *   consumer BAC is activated (preserved laziness; each assembly already
+ *   degrades to logged `undefined` on failure).
+ */
+export async function buildBacDescriptorWiringContext(
+  db: DatabasePort,
+  activatedIds: readonly string[],
+): Promise<BacDescriptorWiringContext> {
   // Service Trust partagé (ADR-0053 lot 4b) : même instance pour les
   // badges Solara et Spaces (buildTrustServices est mémoïsé par base).
   // Échec d'assemblage → undefined journalisé : les descripteurs
   // fonctionnent sans badges, jamais de blocage du boot.
-  const trustService = ((): ReturnType<typeof buildTrustServices>["service"] | undefined => {
+  const trustService = ((): BacDescriptorWiringContext["trustService"] | undefined => {
     try {
       return buildTrustServices(db).service;
     } catch (error) {
@@ -66,113 +194,152 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
       return undefined;
     }
   })();
-  return [
-    {
-      id: "commerce",
-      load: async () =>
-        (await import("../../apps/commerce/src/composition-root.js"))
-          .createCommerceWiredDescriptor(db),
-    },
-    {
-      id: "spaces",
-      load: async () => {
-        const { createSpacesWiredDescriptor } = await import(
-          "../../apps/spaces/src/composition-root.js"
-        );
-        // Dogfooding Solara : port consommateur des publications ciblant le
-        // Space, assemblé sur la capability `solara.feed.read` (échec =
-        // section omise, jamais de blocage du boot).
-        const publicationsReader = await createSpacesPublicationsReader(db);
-        return createSpacesWiredDescriptor(db, {
-          ...(publicationsReader ? { publicationsReader } : {}),
-          ...(trustService ? { trustEvaluator: trustService } : {}),
-        });
-      },
-    },
-    {
-      id: "imperia",
-      load: async () =>
-        (await import("../../apps/imperia/src/composition-root.js"))
-          .createImperiaDescriptor(),
-    },
-    {
-      id: "citadelle",
-      load: async () =>
-        (await import("../../apps/citadelle/src/composition-root.js"))
-          .createCitadelleDescriptor(),
-    },
-    {
-      id: "solara",
-      load: async () => {
-        const { createSolaraWiredDescriptor } = await import(
-          "../../apps/solara/src/composition-root.js"
-        );
-        // Dogfooding Spaces : port consommateur des Spaces suggérables,
-        // assemblé sur la capability `spaces.space.read` (échec =
-        // repli sur les acteurs Space du feed, jamais de blocage du boot).
-        const suggestionsReader = await createSolaraSuggestionsReader(db);
-        return createSolaraWiredDescriptor(db, {
-          // Lot 7 E1 étape 1 : le descriptor SSR consomme le chemin de
-          // gate partagé de solara.profile.read via le port Lot 1.
-          actorResolver: createActorResolverPort(db),
-          ...(suggestionsReader ? { suggestionsReader } : {}),
-          ...(trustService ? { trustEvaluator: trustService } : {}),
-        });
-      },
-    },
-    {
-      id: "beam",
-      load: async () =>
-        (await import("../../apps/beam/src/composition-root.js"))
-          .createBeamWiredDescriptor(db),
-    },
-    {
-      id: "portfolio",
-      load: async () =>
-        (await import("../../apps/portfolio/src/composition-root.js"))
-          .createPortfolioWiredDescriptor(db),
-    },
-    {
-      id: "solidarity",
-      load: async () =>
-        (await import("../../apps/solidarity/src/composition-root.js"))
-          .createSolidarityWiredDescriptor(db),
-    },
-    {
-      id: "booking",
-      load: async () =>
-        (await import("../../apps/booking/src/composition-root.js"))
-          .createBookingWiredDescriptor(db),
-    },
-    {
-      id: "subscription",
-      load: async () =>
-        (await import("../../apps/subscription/src/composition-root.js"))
-          .createSubscriptionWiredDescriptor(db),
-    },
-    {
-      id: "shifty",
-      load: async () =>
-        (await import("../../apps/shifty/src/composition-root.js"))
-          .createShiftyDescriptor(),
-    },
-    {
-      id: "developer-portal",
-      load: async () =>
-        (await import("../../apps/developer-portal/src/composition-root.js"))
-          .createDeveloperPortalWiredDescriptor(db),
-    },
+  const wanted = new Set(activatedIds.map(cleanBacId));
+  // Dogfooding Solara : port consommateur des publications ciblant le
+  // Space, assemblé sur la capability `solara.feed.read` (échec =
+  // section omise, jamais de blocage du boot).
+  const publicationsReader = wanted.has("spaces")
+    ? await createSpacesPublicationsReader(db)
+    : undefined;
+  // Dogfooding Spaces : port consommateur des Spaces suggérables,
+  // assemblé sur la capability `spaces.space.read` (échec =
+  // repli sur les acteurs Space du feed, jamais de blocage du boot).
+  const suggestionsReader = wanted.has("solara")
+    ? await createSolaraSuggestionsReader(db)
+    : undefined;
+  return {
+    // Lot 7 E1 étape 1 : le descriptor SSR consomme le chemin de
+    // gate partagé de solara.profile.read via le port Lot 1.
+    actorResolver: createActorResolverPort(db),
+    ...(trustService ? { trustService } : {}),
+    ...(publicationsReader ? { publicationsReader } : {}),
+    ...(suggestionsReader ? { suggestionsReader } : {}),
+  };
+}
+
+/**
+ * Generates the descriptor wirings from the activated ids (ADR-0056 option 1).
+ *
+ * For every activated id outside the allowlist: dynamically import
+ * `apps/<id>/src/composition-root.ts`, require the standard factory
+ * `createWiredDescriptor(db, wiringContext)`, and execute it. Factory
+ * absent, import failure or execution failure = named failure; after the
+ * pass, the strict cross-check `activated == generated ∪ allowlist` throws
+ * a named error listing every offending id. Non-activated ids are never
+ * imported (orphan wirings are impossible by construction).
+ *
+ * Each factory is executed exactly once here; the returned wiring loader
+ * replays the already-validated descriptor.
+ */
+export async function generateBacDescriptorWirings(
+  db: DatabasePort,
+  activatedIds: readonly string[],
+  deps: BacWiringGenerationDeps = {},
+): Promise<BacDescriptorWiring[]> {
+  const cleanIds = [
+    ...new Set(activatedIds.map(cleanBacId).filter((id) => id !== "")),
   ];
+  const wiringContext =
+    deps.wiringContext ??
+    (await buildBacDescriptorWiringContext(db, cleanIds));
+  const importer = deps.importCompositionRoot ?? importBacCompositionRoot;
+  const targets = cleanIds.filter((id) => !BAC_NO_DESCRIPTOR_ALLOWLIST.has(id));
+
+  const settled = await Promise.allSettled(
+    targets.map(async (bacId) => {
+      if (!/^[a-z0-9][a-z0-9_-]*$/.test(bacId)) {
+        throw new Error(
+          `[bac-wiring] BAC "${bacId}": id activé invalide (aucun dossier apps/<id> résoluble)`,
+        );
+      }
+      let mod: Record<string, unknown>;
+      try {
+        mod = await importer(bacId);
+      } catch (error) {
+        throw new Error(
+          `[bac-wiring] BAC "${bacId}": import de apps/${bacId}/src/composition-root.ts en échec: ${errorMessage(error)}`,
+          { cause: error },
+        );
+      }
+      const factory = mod?.[BAC_DESCRIPTOR_FACTORY_NAME];
+      if (typeof factory !== "function") {
+        throw new Error(
+          `[bac-wiring] BAC "${bacId}": factory standard "${BAC_DESCRIPTOR_FACTORY_NAME}" absente (ou non-fonction) dans apps/${bacId}/src/composition-root.ts`,
+        );
+      }
+      let descriptor: unknown;
+      try {
+        descriptor = await (
+          factory as (
+            factoryDb: DatabasePort,
+            factoryContext: BacDescriptorWiringContext,
+          ) => unknown
+        )(db, wiringContext);
+      } catch (error) {
+        throw new Error(
+          `[bac-wiring] BAC "${bacId}": factory "${BAC_DESCRIPTOR_FACTORY_NAME}" en échec: ${errorMessage(error)}`,
+          { cause: error },
+        );
+      }
+      if (!descriptor || typeof descriptor !== "object") {
+        throw new Error(
+          `[bac-wiring] BAC "${bacId}": factory "${BAC_DESCRIPTOR_FACTORY_NAME}" n'a produit aucun descripteur`,
+        );
+      }
+      return descriptor as BacDescriptor;
+    }),
+  );
+
+  const failures: string[] = [];
+  let firstCause: unknown;
+  const generated = new Map<string, BacDescriptor>();
+  settled.forEach((result, index) => {
+    const bacId = targets[index] as string;
+    if (result.status === "fulfilled") {
+      generated.set(bacId, result.value);
+    } else {
+      if (firstCause === undefined) firstCause = result.reason;
+      failures.push(errorMessage(result.reason));
+    }
+  });
+
+  // Recoupement strict : activés == générés ∪ allowlist.
+  const missing = cleanIds.filter(
+    (id) => !generated.has(id) && !BAC_NO_DESCRIPTOR_ALLOWLIST.has(id),
+  );
+  if (failures.length > 0 || missing.length > 0) {
+    throw new Error(
+      `[bac-wiring] Recoupement fail-closed (ADR-0056): BAC(s) activé(s) sans descripteur câblé hors allowlist {${[...BAC_NO_DESCRIPTOR_ALLOWLIST].join(", ")}}: ${missing.map((id) => `"${id}"`).join(", ")}` +
+        (failures.length > 0 ? ` — détails: ${failures.join(" ; ")}` : ""),
+      firstCause !== undefined ? { cause: firstCause } : undefined,
+    );
+  }
+
+  return targets.map((bacId) => {
+    const descriptor = generated.get(bacId) as BacDescriptor;
+    return { id: bacId, load: async () => descriptor };
+  });
 }
 
 async function wireOne(wiring: BacDescriptorWiring, orchestrator: BacOrchestrator): Promise<void> {
   orchestrator.registerDynamicLoader(wiring.id, wiring.load);
-  // Resolve once at boot: a broken BAC is logged at startup (the orchestrator
-  // catches loader errors) while the shell keeps booting with the fallback.
-  await orchestrator.loadDescriptor(wiring.id);
+  // Generation already executed the factory fail-closed BEFORE registration:
+  // the loader above replays the validated descriptor, and `loadDescriptor`
+  // (which swallows loader errors into `undefined`) can therefore only
+  // return `undefined` on an anomaly — surfaced here as a named boot error,
+  // never as a silent fallback.
+  const descriptor = await orchestrator.loadDescriptor(wiring.id);
+  if (!descriptor) {
+    throw new Error(
+      `[bac-wiring] BAC "${wiring.id}": descripteur indisponible après génération fail-closed (loadDescriptor a retourné undefined)`,
+    );
+  }
 }
 
-export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
+export async function wireBacDescriptors(
+  db: DatabasePort,
+  activatedIds: readonly string[],
+): Promise<void> {
   // Autorité de composition unique (ADR-0041) : pages d'administration et
   // slots UI passent désormais par le registre d'expérience.
   registerExperienceContributions();
@@ -183,7 +350,13 @@ export async function wireBacDescriptors(db: DatabasePort): Promise<void> {
   // S5 : chaque BAC anonymise ses données via son contributeur enregistré.
   registerAnonymizationContributors(db);
   const orchestrator = bacOrchestrator;
-  await Promise.all(descriptorWirings(db).map((wiring) => wireOne(wiring, orchestrator)));
+  // Génération fail-closed AVANT tout registerDynamicLoader (M-006 Lot 3,
+  // ADR-0056 option 1) : un BAC activé hors allowlist sans factory valide
+  // interrompt le boot avec une erreur nommée — plus de fallback silencieux
+  // pour les BACs câblés. Les assemblages trust/readers dégradés en
+  // `undefined` journalisé restent internes au contexte.
+  const wirings = await generateBacDescriptorWirings(db, activatedIds);
+  await Promise.all(wirings.map((wiring) => wireOne(wiring, orchestrator)));
   await syncDeveloperPortalCatalog(db, orchestrator);
 
   // ADR-0043 G3 — capability HTTP surface. Opt-in by governance data:

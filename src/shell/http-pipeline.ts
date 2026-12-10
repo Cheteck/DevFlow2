@@ -181,7 +181,7 @@ const logger: Logger = {
 import { handleMaintenanceGate } from "../server/middleware/maintenance-gate.js";
 import { dispatchApiRequest } from "../server/api-dispatcher.js";
 import { injectReloadClient } from "../server/routes/reload-routes.js";
-import { wireBacDescriptors } from "../server/bac-wiring.js";
+import { readActivatedBacIds, wireBacDescriptors } from "../server/bac-wiring.js";
 import { buildSpaceServices } from "../server/space-api-wiring.js";
 import { buildBeamServices } from "../server/beam-api-wiring.js";
 import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
@@ -344,9 +344,16 @@ export function initializeShell(): Promise<ShellConfiguration> {
     // son loader via ce point.
 
     // Connect BAC descriptors to their domain services (Postgres-backed).
-    // A wiring failure never blocks boot: the static fallback renders honest
-    // empty states and the error is logged loudly.
-    await wireBacDescriptors(app.dbAdapter);
+    // M-006 Lot 3 (ADR-0056 option 1): generation is fail-closed from the
+    // activated ids — `config/bacs.json` (same source as the discovery),
+    // read once here because initializeShell runs before startMosaix loads
+    // it. A missing/broken standard factory on an activated BAC (outside
+    // the {inventory, payment-processing} allowlist) fails the boot with a
+    // named error; trust/readers degradations stay logged `undefined`.
+    await wireBacDescriptors(
+      app.dbAdapter,
+      await readActivatedBacIds(process.cwd()),
+    );
 
     // Resolve and apply persisted platform theme at boot (admin choice in platform_settings)
     // This establishes the platform-level theme before per-request resolution.
