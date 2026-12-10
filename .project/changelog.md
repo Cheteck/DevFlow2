@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-10 — Commerce : données corrigées, backend panier, checkout complet (PendingPayment)
+
+### Fixed
+- **Données commerce incohérentes corrigées** (`scripts/fix-commerce-seed.mjs`, transactionnel, rejouable) : 0/30 offres, 0/35 commandes, 0/8 enchères, 0/40 items panier ne référenciaient un vendable réel → mapping déterministe vers les 350 vendables Published (plus long préfixe), vendeurs = 9 spaces store réels, acheteurs = 3 identities réelles, prix panier = prix offre, `carts.data` vidé, `lineItems` au format domaine, adresses DZ, intents alignés sur les statuts commandes. Contrôles finaux : 0 faux, 0 mismatch.
+- **Noms de vendeurs résolus** dans la vitrine (lookup `spaces.spaces` lecture seule dans `PostgresOfferRepository`, même patron que les traductions) — fini les `space-<uuid>` bruts.
+
+### Added
+- **Backend panier** (`83bf481` commerce) : modèle + repository ORM Postgres (`carts`/`cart_items`, CASCADE), `CartService` (revalidation offre ACTIVE/prix/stock à l'ajout), routes `GET/POST/DELETE /api/commerce/cart*` (principal serveur, 401 anonyme), bouton « Ajouter au panier » câblé sur les cartes + vue panier réelle (lignes, quantités, total). Clôt `COMMERCE-CART-01`.
+- **Adapter inventaire** (`InMemoryInventoryAdapter`, BOUND-02 intérim) : la saga `ReserveInventory` est réelle et idempotente (ledger processus, non durable — documenté) au lieu de l'`UnwiredInventoryPort` qui forçait `Cancelled` sur toute commande.
+
+### Verified (bout-en-bout navigateur + API + base)
+- Login démo → vitrine (titres réels « Xiaomi 10C », vendeurs nommés) → ajout panier → vue panier (titre résolu, total 10,82 €) → `POST /api/commerce/orders` → **201 `PendingPayment`** (autorisation + réservation OK, plus de compensation). Anonyme POST → 401/403. Lighthouse inchangé 1.00×12 (vérifié vague précédente).
+- Nettoyage : commande/panier/compte démo supprimés, 0 `@seed.local`. Correctif collatéral : permission 5 parties du manifeste solidarity (`volunteer:matching:propose`) ramenée à 4 (`propose`) — boot cassé par un manifeste d'agent parallèle, signalé.
+- ⚠️ Intermédiaire honnête : le stock de l'adapter est volatil (restart = ledger vidé) — un ledger durable reste à créer (BOUND-02).
+
 ## 2026-12-10 — UI/UX vague 3 : Booking câblé PG, API Commerce montée, flux réels exercés
 
 ### Fixed
