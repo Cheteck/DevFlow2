@@ -6,6 +6,7 @@
  * dependencies arrive via factories injected by the loader — no `any`,
  * no `container.get("shifty.*")` string tokens.
  */
+import type { LoadedMiddlewareRejection } from "@mosaix/contracts/bac";
 import { IdempotentReplayError, ShiftyUseCaseError } from "../../application/errors.js";
 import type { ShiftyFlowContext } from "../../application/use-case-context.js";
 
@@ -69,7 +70,7 @@ export type ShiftyMiddlewareHandler = (
   res: unknown,
   parsedUrl: ShiftyParsedUrl,
   context: ShiftyRequestContext,
-) => Promise<boolean>;
+) => Promise<boolean | LoadedMiddlewareRejection>;
 
 export interface ShiftyRouteResult {
   status: number;

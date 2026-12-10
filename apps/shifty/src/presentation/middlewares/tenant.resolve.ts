@@ -14,7 +14,7 @@ export const tenantResolve: ShiftyMiddlewareHandler = async (_req, _res, _parsed
   const tenantId = context.auth?.tenantId;
   if (!tenantId) {
     context.logger?.warn("[shifty] Tenant ID not found in auth context");
-    return false;
+    return { continue: false, status: 401 };
   }
 
   context.tenant = { id: tenantId };

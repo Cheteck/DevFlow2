@@ -12,7 +12,7 @@ export function createIdempotencyCheckMiddleware(getServices: ShiftyServicesReso
     const idempotencyKey = headerValue(req, "idempotency-key");
     if (!idempotencyKey) {
       context.logger?.warn("[shifty] Missing Idempotency-Key header on mutating endpoint");
-      return false;
+      return { continue: false, status: 400 };
     }
 
     context.idempotencyKey = idempotencyKey;

@@ -5,7 +5,7 @@
  */
 
 import { createServerKernel, type ServerKernel, createFailFastMiddleware, createTimeoutMiddleware } from "@mosaix/http";
-import { MiddlewarePipeline, apiRouteRegistry } from "@mosaix/api-runtime";
+import { MiddlewarePipeline, adaptLoadedMiddleware, apiRouteRegistry } from "@mosaix/api-runtime";
 import { type BacRuntimeInitContext } from "@mosaix/bac-runtime";
 import type { ShellModule, ExperienceResolverLike } from "@mosaix/contracts";
 import { loadAllConfig } from "./config-loader.js";
@@ -325,26 +325,19 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 // --- Helpers internes ---
 
 /**
- * Frontière middleware BAC -> pipeline (dette Phase 2 documentée).
- * Les handlers chargés sont route-shaped ((req, res, parsedUrl, context) => boolean) ;
- * le pipeline attend (context, response, next) => MiddlewareResult. Ce forwarding
- * ne convertit RIEN : il transmet le handler tel quel — comportement runtime
- * strictement inchangé, y compris l'inadéquation actuelle des signatures —
- * en attendant l'adaptateur sémantique de Phase 2, précédé de tests de
- * caractérisation auth/idempotence. L'assertion est unique et localisée ici,
- * au composition root ; le pipeline ne prétend pas à la compatibilité.
+ * Frontière middleware BAC -> pipeline : adaptation sémantique réelle
+ * Phase 2 côté api-runtime (`adaptLoadedMiddleware`). Les handlers chargés
+ * sont route-shaped ((req, res, parsedUrl, context) => boolean | rejet) ;
+ * l'adaptateur les convertit en MiddlewareHandler du pipeline
+ * ((context, response, next) => MiddlewareResult) — aucune assertion de
+ * forme ici, au composition root.
  */
 function createLoadedMiddlewareRegistryAdapter(
   pipeline: MiddlewarePipeline,
 ): BacMiddlewareRegistry {
   return {
     registerMiddleware(mw: LoadedMiddlewareRegistration) {
-      pipeline.registerMiddleware({
-        phase: mw.phase,
-        priority: mw.priority,
-        match: mw.match,
-        handler: mw.handler as unknown as MiddlewareHandler,
-      });
+      pipeline.registerMiddleware(adaptLoadedMiddleware(mw));
     },
   };
 }

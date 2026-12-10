@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import type * as http from "node:http";
-import { MiddlewarePipeline, apiRouteRegistry } from "@mosaix/api-runtime";
+import { MiddlewarePipeline, adaptLoadedMiddleware, apiRouteRegistry } from "@mosaix/api-runtime";
 import type { MiddlewareHandler } from "@mosaix/api-runtime";
 import type { ShellModule } from "@mosaix/contracts";
 import type { LoadedMiddlewareRegistration } from "@mosaix/contracts/bac";
@@ -84,27 +84,6 @@ function passThroughShell(): ShellModule {
       return null;
     },
   };
-}
-
-/**
- * Caractérisation dette Phase 2 (lot a) — reproduction fidèle de l'adaptateur
- * du composition root. `createLoadedMiddlewareRegistryAdapter`
- * (start-mosaix.ts:337-350) n'est pas exporté et transmet les
- * `LoadedMiddlewareRegistration` par identité avec un cast unique
- * (`handler as unknown as MiddlewareHandler`) ; ce helper de test reproduit
- * ce forwarding à l'identique, sans toucher au code de production. À retirer
- * au lot adaptateur (b), quand le vrai adaptateur sera utilisé.
- */
-function registerLoadedMiddlewareLikeAdapter(
-  pipeline: MiddlewarePipeline,
-  registration: LoadedMiddlewareRegistration,
-): void {
-  pipeline.registerMiddleware({
-    phase: registration.phase,
-    priority: registration.priority,
-    match: registration.match,
-    handler: registration.handler as unknown as MiddlewareHandler,
-  });
 }
 
 describe("handleKernelRequest (ADR-0040 U2)", () => {
@@ -411,27 +390,20 @@ describe("handleKernelRequest (ADR-0040 U2)", () => {
 });
 
 /**
- * Caractérisation dette Phase 2 (lot a) — comportement temporaire figé,
- * à inverser au lot adaptateur (b).
- *
- * Depuis start-mosaix.ts, les middlewares BAC chargés sont des handlers
- * route-shaped ((req, res, parsedUrl, context) => boolean) transmis par
- * identité au pipeline (cast unique de l'adaptateur). Le pipeline attend
- * (context, response, next) => MiddlewareResult et ne normalise pas le
- * retour : un booléen produit `.continue === undefined`, donc un
- * court-circuit — le handler de route n'est jamais appelé et la réponse
- * produite est celle, par défaut, du pipeline (200 vide). true/false sont
- * indistinguables : un refus d'auth (false) comme un acquiescement (true)
- * rendent exactement la même issue.
+ * Lot (b) Phase 2 — adaptateur sémantique réel (`adaptLoadedMiddleware`
+ * côté api-runtime, utilisé par le composition root). Inverse les goldens
+ * du lot (a) : les handlers BAC route-shaped ((req, res, parsedUrl, context)
+ * => boolean) sont désormais convertis — true atteint le handler de route,
+ * false nu produit un refus terminal 403 problem+json réel sur la réponse.
  */
-describe("caractérisation dette Phase 2 — middlewares BAC via l'adaptateur (lot a)", () => {
-  it("caractérisation dette Phase 2 : un middleware BAC route-shaped retournant true empêche le handler de route et produit la réponse par défaut du pipeline (200 vide)", async () => {
+describe("middlewares BAC via l'adaptateur réel Phase 2 (lot b)", () => {
+  it("adaptateur réel : un middleware BAC route-shaped retournant true laisse atteindre le handler de route", async () => {
     const apiRuntime = new MiddlewarePipeline();
-    registerLoadedMiddlewareLikeAdapter(apiRuntime, {
+    apiRuntime.registerMiddleware(adaptLoadedMiddleware({
       phase: "request",
       priority: 50,
       handler: async () => true,
-    });
+    }));
 
     let routeCalls = 0;
     apiRouteRegistry.registerEntry({
@@ -453,24 +425,23 @@ describe("caractérisation dette Phase 2 — middlewares BAC via l'adaptateur (l
       { ...deps(passThroughShell()), apiRuntime },
     );
 
-    expect(routeCalls).toBe(0);
-    // Réponse réelle constatée (pas seulement les spies) : le kernel écrit la
-    // réponse partagée par défaut du pipeline — statut 200, aucun body.
-    expect(state.status).toBe(200);
-    expect(state.body).toBe("");
-    expect(state.headers).toEqual({});
+    expect(routeCalls).toBe(1);
+    // Réponse réelle constatée (pas seulement les spies) : la réponse du
+    // handler de route est écrite telle quelle.
+    expect(state.status).toBe(201);
+    expect(state.body).toContain('"reached":true');
     expect(state.ended).toBe(true);
   });
 
-  it("caractérisation dette Phase 2 : un middleware BAC retournant false (auth refusée) rend le même 200 vide — refus rendu invisible", async () => {
+  it("adaptateur réel : un middleware BAC retournant false nu (auth refusée) produit un 403 problem+json réel", async () => {
     const apiRuntime = new MiddlewarePipeline();
-    registerLoadedMiddlewareLikeAdapter(apiRuntime, {
+    apiRuntime.registerMiddleware(adaptLoadedMiddleware({
       phase: "request",
       priority: 50,
-      // Forme d'un garde d'auth BAC : false = accès refusé. Aujourd'hui ce
-      // refus est invisible pour le client (voir assertions ci-dessous).
+      // Forme historique d'un garde d'auth BAC : false = accès refusé.
+      // L'adaptateur Phase 2 le convertit en refus terminal 403.
       handler: async () => false,
-    });
+    }));
 
     let routeCalls = 0;
     apiRouteRegistry.registerEntry({
@@ -493,41 +464,44 @@ describe("caractérisation dette Phase 2 — middlewares BAC via l'adaptateur (l
     );
 
     expect(routeCalls).toBe(0);
-    // Même issue que `true` : 200 vide constaté — ni 401/403, ni body d'erreur.
-    expect(state.status).toBe(200);
-    expect(state.body).toBe("");
-    expect(state.headers).toEqual({});
+    // Refus réel constaté sur la réponse : statut 403, problem+json.
+    expect(state.status).toBe(403);
+    expect(state.headers["Content-Type"]).toContain("application/problem+json");
+    const problem = JSON.parse(state.body) as { type: string; title: string; status: number };
+    expect(problem).toEqual({ type: "about:blank", title: "Forbidden", status: 403 });
     expect(state.ended).toBe(true);
   });
 
-  it("caractérisation dette Phase 2 : la mutation du contexte partagé par le middleware BAC reste visible même quand le handler final n'est pas atteint", async () => {
+  it("adaptateur réel : la mutation auth du contexte partagé par le middleware BAC est visible par le handler de route", async () => {
     type MutatedContext = {
       auth?: { userId: string; roles: string[] };
       state: Record<string, unknown>;
     };
-    let capturedContext: MutatedContext | undefined;
+    let authSeenByRoute: MutatedContext["auth"];
+    let stateSeenByRoute: string | undefined;
 
     const apiRuntime = new MiddlewarePipeline();
-    registerLoadedMiddlewareLikeAdapter(apiRuntime, {
+    apiRuntime.registerMiddleware(adaptLoadedMiddleware({
       phase: "request",
       priority: 50,
-      // Le pipeline invoque handle(context, response, next) : le 1er argument
-      // reçu par ce handler route-shaped EST l'objet contexte partagé
-      // (apiContext de kernel-request), bien que sa signature annonce `req`.
-      handler: async (reqLike) => {
-        const context = reqLike as unknown as MutatedContext;
+      // Handler route-shaped : le 4e paramètre EST le même objet contexte
+      // partagé (apiContext de kernel-request) que voit le handler de route.
+      handler: async (_req, _res, _parsedUrl, contextLike) => {
+        const context = contextLike as MutatedContext;
         context.auth = { userId: "phase2-user", roles: ["reader"] };
         context.state.phase2Auth = "present";
-        capturedContext = context;
         return true;
       },
-    });
+    }));
 
     let routeCalls = 0;
     apiRouteRegistry.registerEntry({
       match: (_method, pathname) => pathname === "/api/phase2-mutation",
-      handler: async (_req, res) => {
+      handler: async (_req, res, _parsedUrl, contextLike) => {
         routeCalls += 1;
+        const context = contextLike as MutatedContext;
+        authSeenByRoute = context.auth;
+        stateSeenByRoute = context.state.phase2Auth as string | undefined;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ reached: true }));
         return true;
@@ -543,20 +517,19 @@ describe("caractérisation dette Phase 2 — middlewares BAC via l'adaptateur (l
       { ...deps(passThroughShell()), apiRuntime },
     );
 
-    expect(routeCalls).toBe(0);
-    expect(state.status).toBe(200);
-    expect(state.body).toBe("");
-    // Mutation bien appliquée à l'objet contexte partagé, malgré le
-    // court-circuit : auth posée et état visible après la requête.
-    expect(capturedContext?.auth).toEqual({ userId: "phase2-user", roles: ["reader"] });
-    expect(capturedContext?.state.phase2Auth).toBe("present");
+    expect(routeCalls).toBe(1);
+    expect(state.status).toBe(201);
+    expect(state.body).toContain('"reached":true');
+    // Mutation visible par le handler de route via le même objet contexte.
+    expect(authSeenByRoute).toEqual({ userId: "phase2-user", roles: ["reader"] });
+    expect(stateSeenByRoute).toBe("present");
   });
 
-  it("caractérisation dette Phase 2 : cas conforme pipeline (fixture type testHeader retournant next()) — exception fonctionnelle, le handler de route est atteint", async () => {
-    // Exception fonctionnelle identifiée : la fixture bacs/test-bac-middleware
-    // est un vrai MiddlewareHandler (context, response, next) casté en sens
-    // inverse dans son loader. C'est le seul cas qui fonctionne via le
-    // pipeline aujourd'hui — ce test le fige comme tel.
+  it("adaptateur réel : cas conforme pipeline inchangé (fixture type testHeader retournant next()) — passthrough, le handler de route est atteint", async () => {
+    // La fixture bacs/test-bac-middleware est un vrai MiddlewareHandler
+    // (context, response, next) déclaré en mode pipeline EXPLICITE
+    // (invocation: "pipeline", correctif 2b) ; l'adaptateur l'invoque tel
+    // quel et transmet son résultat en passthrough. Aucune détection d'arité.
     const testHeaderLike: MiddlewareHandler = async (context, response, next) => {
       response.headers["X-Test-BAC-Middleware"] = "test-bac-middleware-active";
       response.headers["X-Request-ID"] = context.requestId;
@@ -564,11 +537,12 @@ describe("caractérisation dette Phase 2 — middlewares BAC via l'adaptateur (l
     };
 
     const apiRuntime = new MiddlewarePipeline();
-    registerLoadedMiddlewareLikeAdapter(apiRuntime, {
+    apiRuntime.registerMiddleware(adaptLoadedMiddleware({
       phase: "request",
       priority: 50,
+      invocation: "pipeline",
       handler: testHeaderLike as unknown as LoadedMiddlewareRegistration["handler"],
-    });
+    }));
 
     let routeCalls = 0;
     apiRouteRegistry.registerEntry({

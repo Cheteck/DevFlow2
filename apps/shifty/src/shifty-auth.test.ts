@@ -73,7 +73,7 @@ describe("shifty auth.required — verified JWT", () => {
 
     const ok = await middleware(reqWithAuthHeader(`Bearer ${forged}`), undefined, { pathname: "/api/shifty/payment-intents" }, context);
 
-    expect(ok).toBe(false);
+    expect(ok).toEqual({ continue: false, status: 401 });
     expect(context.auth).toBeUndefined();
   });
 
@@ -84,7 +84,7 @@ describe("shifty auth.required — verified JWT", () => {
 
     const ok = await middleware(reqWithAuthHeader(`Bearer ${token}`), undefined, { pathname: "/api/shifty/payment-intents" }, context);
 
-    expect(ok).toBe(false);
+    expect(ok).toEqual({ continue: false, status: 401 });
   });
 
   it("rejects an expired token and a missing Authorization header", async () => {
@@ -95,8 +95,11 @@ describe("shifty auth.required — verified JWT", () => {
     });
     expect(
       await middleware(reqWithAuthHeader(`Bearer ${expired}`), undefined, { pathname: "/x" }, freshContext()),
-    ).toBe(false);
-    expect(await middleware(reqWithAuthHeader(), undefined, { pathname: "/x" }, freshContext())).toBe(false);
+    ).toEqual({ continue: false, status: 401 });
+    expect(await middleware(reqWithAuthHeader(), undefined, { pathname: "/x" }, freshContext())).toEqual({
+      continue: false,
+      status: 401,
+    });
   });
 });
 
@@ -112,7 +115,10 @@ describe("shifty tenant.resolve / space.resolve — from verified claims", () =>
 
   it("fails without verified auth claims", async () => {
     const context = freshContext();
-    expect(await tenantResolve(reqWithAuthHeader(), undefined, { pathname: "/x" }, context)).toBe(false);
+    expect(await tenantResolve(reqWithAuthHeader(), undefined, { pathname: "/x" }, context)).toEqual({
+      continue: false,
+      status: 401,
+    });
     expect(context.tenantId).toBeUndefined();
   });
 
