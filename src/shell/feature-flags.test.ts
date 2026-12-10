@@ -7,6 +7,7 @@ import type { DatabasePort } from "@mosaix/ports-database";
 import {
   PersistentFeatureFlagsManager,
   getPlatformFeatureFlags,
+  platformFeatureFlags,
 } from "./feature-flags.js";
 
 function createFakeDatabasePort(): DatabasePort {
@@ -35,6 +36,16 @@ describe("PersistentFeatureFlagsManager fail-fast", () => {
     expect(() => getPlatformFeatureFlags()).toThrow(/not initialized/);
   });
 
+  it("proxy sync read degrades to the caller default only while uninitialized", () => {
+    // Standalone SSR renders legitimately reach the proxy before boot; the
+    // sync read must answer the caller's default instead of crashing.
+    expect(platformFeatureFlags.isEnabledSync("apps.commerce.enabled", true)).toBe(true);
+    expect(platformFeatureFlags.isEnabledSync("apps.commerce.enabled", false)).toBe(false);
+    // Async reads and mutations stay fail-fast before boot.
+    expect(() => platformFeatureFlags.isEnabled).toThrow(/not initialized/);
+    expect(() => platformFeatureFlags.setFlag).toThrow(/not initialized/);
+  });
+
   it("initializes with a DatabasePort and returns the same instance afterwards", () => {
     const first = getPlatformFeatureFlags(createFakeDatabasePort());
     expect(first).toBeInstanceOf(PersistentFeatureFlagsManager);
@@ -45,5 +56,10 @@ describe("PersistentFeatureFlagsManager fail-fast", () => {
     const manager = new PersistentFeatureFlagsManager(createFakeDatabasePort());
     expect(manager.isEnabledSync("platform.mcp.gateway_enabled", false)).toBe(false);
     expect(manager.isEnabledSync("platform.mcp.gateway_enabled", true)).toBe(true);
+  });
+
+  it("proxy sync read delegates to the initialized instance", () => {
+    expect(platformFeatureFlags.isEnabledSync("platform.mcp.gateway_enabled", true)).toBe(true);
+    expect(platformFeatureFlags.isEnabledSync("platform.mcp.gateway_enabled", false)).toBe(false);
   });
 });

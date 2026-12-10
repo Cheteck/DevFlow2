@@ -377,12 +377,18 @@ export function getPlatformFeatureFlags(db?: DatabasePort): PersistentFeatureFla
 // Backward compatibility - delegates to the boot-initialized instance
 // (getPlatformFeatureFlags(dbAdapter) in http-pipeline); access before boot
 // fails fast instead of silently serving in-memory flags.
+// Exception: the synchronous read degrades to the caller's defaultValue when
+// (and only when) no instance exists yet, so standalone SSR renders that run
+// outside the boot path do not crash. Once initialized, it delegates strictly.
 export const platformFeatureFlags = {
   get isEnabled(): PersistentFeatureFlagsManager["isEnabled"] {
     return getPlatformFeatureFlags().isEnabled.bind(getPlatformFeatureFlags());
   },
   get isEnabledSync(): PersistentFeatureFlagsManager["isEnabledSync"] {
-    return getPlatformFeatureFlags().isEnabledSync.bind(getPlatformFeatureFlags());
+    if (!platformFeatureFlagsInstance) {
+      return (_key: string, defaultValue = false) => defaultValue;
+    }
+    return platformFeatureFlagsInstance.isEnabledSync.bind(platformFeatureFlagsInstance);
   },
   get listFlags(): PersistentFeatureFlagsManager["listFlags"] {
     return getPlatformFeatureFlags().listFlags.bind(getPlatformFeatureFlags());
