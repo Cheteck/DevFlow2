@@ -38,6 +38,10 @@ export interface MosaixServer {
   getKernel(): ServerKernel;
 }
 
+/**
+ * @deprecated No production caller — use `startMosaix` via `src/start.ts`
+ * (`pnpm start`) instead. Kept for API compatibility only.
+ */
 export function createServer(options: CreateServerOptions): MosaixServer {
   const apiRuntime = options.apiRuntime ?? new MiddlewarePipeline();
   const kernel = createServerKernel(

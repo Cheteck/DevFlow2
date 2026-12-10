@@ -155,7 +155,7 @@ Un plugin MosaiX (`plugins/*`) est un Bounded Extension Context :
   "scripts": {
     "dev": "mosaix dev",
     "build": "mosaix build",
-    "start": "mosaix start",
+    "start": "tsx src/start.ts",
     "clean": "mosaix clean"
   },
   "devDependencies": {
@@ -235,7 +235,7 @@ Lors de l'exécution de `mosaix build` :
 
 - **`mosaix dev`** : Démarre le RuntimeKernel en mode développement, crée le dossier `.mosaix/`, surveille les manifestes et fichiers TS à chaud avec SWC.
 - **`mosaix build`** : Compile l'ensemble du monorepo, génère les tokens de thèmes, synthétise le registre unifié et produit le bundle autonome dans `.mosaix/standalone/`.
-- **`mosaix start`** : Démarre le serveur de production à partir des artefacts pré-compilés dans `.mosaix/standalone/`.
+- **`pnpm start`** : Démarre le serveur de production (`tsx src/start.ts`). Il n'existe pas de commande `mosaix start` (ancien stub supprimé — lot C / M-006).
 - **`mosaix clean`** : Supprime intégralement le dossier `.mosaix/` et les répertoires `dist/` des sous-projets.
 - **`mosaix inspect`** : Affiche l'état du registre synthétisé (`.mosaix/manifests/aggregated-manifest.json`), les capabilities enregistrées et le graphe de dépendances des BACs.
 
