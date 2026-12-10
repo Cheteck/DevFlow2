@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { loadConfig } from "@mosaix/core";
 import { SecurityGuard } from "../src/shell/security-guard.ts";
 import { resolveBacAccess } from "../src/shell/bac-access.js";
 import { CANONICAL_BAC_IDS, validateUserPermissions, USER_PROFILES } from "../src/shell/profiles.js";
@@ -87,10 +88,13 @@ describe("SHELL-SEC-01 — Shell Production Security Boundaries", () => {
         process.env.MOSAIX_AUTH_JWT_SECRET = "short";
 
         // Mais la config injectée dit "development" avec un secret valide
+        // (loadConfig sur env synthétique isolé : process.env est volontairement pollué ci-dessus)
+        const base = loadConfig({});
         const guard = new SecurityGuard({
-          env: { nodeEnv: "development", isProduction: false },
-          security: { jwtSecret: "super-secure-production-jwt-secret-with-high-entropy-256bits-or-more" },
-        } as any);
+          ...base,
+          env: { ...base.env, nodeEnv: "development", isProduction: false },
+          security: { ...base.security, jwtSecret: "super-secure-production-jwt-secret-with-high-entropy-256bits-or-more" },
+        });
         const val = guard.validateEnvironment();
         expect(val.valid).toBe(true);
         expect(val.errors).toHaveLength(0);
@@ -109,10 +113,12 @@ describe("SHELL-SEC-01 — Shell Production Security Boundaries", () => {
         process.env.MOSAIX_AUTH_JWT_SECRET = undefined;
 
         // Config injectée dit production avec secret manquant
+        const base = loadConfig({});
         const guard = new SecurityGuard({
-          env: { nodeEnv: "production", isProduction: true },
-          security: { jwtSecret: undefined },
-        } as any);
+          ...base,
+          env: { ...base.env, nodeEnv: "production", isProduction: true },
+          security: { ...base.security, jwtSecret: undefined },
+        });
         const val = guard.validateEnvironment();
         expect(val.valid).toBe(false);
         expect(val.errors.some(e => e.includes("FATAL_SECURITY"))).toBe(true);
