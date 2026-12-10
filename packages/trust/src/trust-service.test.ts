@@ -79,14 +79,14 @@ function setup(deps?: Parameters<typeof createTrustService>[1]) {
 }
 
 describe("record -> evaluate (cycle complet)", () => {
-  it("produces the named indicator with ruleIds and statementIds, no score", () => {
+  it("produces the named indicator with ruleIds and statementIds, no score", async () => {
     const { service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
+    const statement = await service.recordStatement(makeInput(), ctx());
 
     expect(statement.id).toBeTruthy();
     expect(statement.provenance.tenantId).toBe("tenant-1");
 
-    const result = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const result = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(result.indicators).toEqual({ authorVerified: true });
     expect(result.ruleIds).toEqual(["rule-author-verified"]);
     expect(result.statementIds).toEqual([statement.id]);
@@ -95,15 +95,15 @@ describe("record -> evaluate (cycle complet)", () => {
     );
   });
 
-  it("filters by statementKinds: absent counts every kind, present only listed kinds", () => {
+  it("filters by statementKinds: absent counts every kind, present only listed kinds", async () => {
     const { service } = setup();
-    const author = service.recordStatement(makeInput(), ctx());
-    const membership = service.recordStatement(
+    const author = await service.recordStatement(makeInput(), ctx());
+    const membership = await service.recordStatement(
       makeInput({ kind: "membership", observedAt: "2026-12-02T00:00:00.000Z" }),
       ctx({ correlationId: "corr-2" }),
     );
 
-    const filtered = service.evaluate(
+    const filtered = await service.evaluate(
       makePolicy([makeRule({ statementKinds: ["membership"] })]),
       CONTEXT,
       SUBJECT,
@@ -112,23 +112,23 @@ describe("record -> evaluate (cycle complet)", () => {
     expect(filtered.ruleIds).toEqual(["rule-author-verified"]);
     expect(filtered.statementIds).toEqual([membership.id]);
 
-    const all = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const all = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(all.statementIds).toEqual(expect.arrayContaining([author.id, membership.id]));
     expect(all.statementIds).toHaveLength(2);
   });
 });
 
 describe("isolation tenant", () => {
-  it("makes statements of another tenant invisible even with matching kind and verified evidence", () => {
+  it("makes statements of another tenant invisible even with matching kind and verified evidence", async () => {
     const { service } = setup();
-    const foreign = service.recordStatement(
+    const foreign = await service.recordStatement(
       makeInput({
         provenance: { source: "solara", contextRef: "card/card-1", tenantId: "tenant-2" },
       }),
       ctx(),
     );
 
-    const result = service.evaluate(
+    const result = await service.evaluate(
       makePolicy([makeRule({ statementKinds: ["author-verified"] })]),
       CONTEXT,
       SUBJECT,
@@ -139,31 +139,31 @@ describe("isolation tenant", () => {
     expect(result.statementIds).toEqual([]);
     expect(result.statementIds).not.toContain(foreign.id);
 
-    const own = service.recordStatement(makeInput(), ctx({ correlationId: "corr-2" }));
-    const mixed = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const own = await service.recordStatement(makeInput(), ctx({ correlationId: "corr-2" }));
+    const mixed = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(mixed.statementIds).toEqual([own.id]);
   });
 
-  it("refuses to record a statement without provenance.tenantId, without writing", () => {
+  it("refuses to record a statement without provenance.tenantId, without writing", async () => {
     const { store, service } = setup();
     const withoutTenant = makeInput({
       provenance: { source: "solara", contextRef: "card/card-1" } as NewTrustStatement["provenance"],
     });
 
-    expect(() => service.recordStatement(withoutTenant, ctx())).toThrow(TrustServiceError);
-    expect(() => service.recordStatement(withoutTenant, ctx())).toThrow(/tenantId/);
-    expect(store.journal()).toHaveLength(0);
-    expect(store.listStatementsBySubject(SUBJECT)).toHaveLength(0);
+    await expect(service.recordStatement(withoutTenant, ctx())).rejects.toThrow(TrustServiceError);
+    await expect(service.recordStatement(withoutTenant, ctx())).rejects.toThrow(/tenantId/);
+    expect(await store.journal()).toHaveLength(0);
+    expect(await store.listStatementsBySubject(SUBJECT)).toHaveLength(0);
   });
 
-  it("never considers a stored statement lacking a compatible tenant as eligible", () => {
+  it("never considers a stored statement lacking a compatible tenant as eligible", async () => {
     const { store, service } = setup();
     const tenantless = {
       ...makeInput(),
       id: "statement-tenantless",
       provenance: { source: "solara", contextRef: "card/card-1" },
     } as unknown as TrustStatement;
-    store.appendStatement(tenantless, [
+    await store.appendStatement(tenantless, [
       {
         type: "trust.statement.recorded",
         actorId: "actor-1",
@@ -173,26 +173,26 @@ describe("isolation tenant", () => {
       },
     ]);
 
-    const result = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const result = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(result.indicators).toEqual({});
     expect(result.statementIds).toEqual([]);
   });
 });
 
 describe("preuve vérifiée requise par règle", () => {
-  it("excludes unverified statements only for rules requiring verified evidence", () => {
+  it("excludes unverified statements only for rules requiring verified evidence", async () => {
     const { service } = setup();
-    const unverified = service.recordStatement(
+    const unverified = await service.recordStatement(
       makeInput({ evidence: [{ kind: "declaration", ref: "evidence://declared-1" }] }),
       ctx(),
     );
 
-    const strict = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const strict = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(strict.indicators).toEqual({});
     expect(strict.ruleIds).toEqual([]);
     expect(strict.statementIds).toEqual([]);
 
-    const lenient = service.evaluate(
+    const lenient = await service.evaluate(
       makePolicy([makeRule({ requiresVerifiedEvidence: false })]),
       CONTEXT,
       SUBJECT,
@@ -204,101 +204,101 @@ describe("preuve vérifiée requise par règle", () => {
 });
 
 describe("contestation", () => {
-  it("excludes a contested statement, then reintegrates it when the challenge is rejected", () => {
+  it("excludes a contested statement, then reintegrates it when the challenge is rejected", async () => {
     const { service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "Attestation does not match the card author" },
       ctx({ correlationId: "corr-2" }),
     );
 
-    const contested = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const contested = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(contested.indicators).toEqual({});
     expect(contested.statementIds).toEqual([]);
 
-    const resolved = service.resolveChallenge(
+    const resolved = await service.resolveChallenge(
       challenge.id,
       { outcome: "rejected" },
       ctx({ correlationId: "corr-3" }),
     );
     expect(resolved.resolution?.outcome).toBe("rejected");
 
-    const restored = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const restored = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(restored.indicators).toEqual({ authorVerified: true });
     expect(restored.statementIds).toEqual([statement.id]);
   });
 
-  it("durably excludes a statement whose challenge was upheld", () => {
+  it("durably excludes a statement whose challenge was upheld", async () => {
     const { service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "Forged attestation" },
       ctx({ correlationId: "corr-2" }),
     );
-    service.resolveChallenge(challenge.id, { outcome: "upheld" }, ctx({ correlationId: "corr-3" }));
+    await service.resolveChallenge(challenge.id, { outcome: "upheld" }, ctx({ correlationId: "corr-3" }));
 
-    const result = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const result = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(result.indicators).toEqual({});
     expect(result.statementIds).toEqual([]);
   });
 
-  it("refuses raising a challenge on an unknown statement, without writing", () => {
+  it("refuses raising a challenge on an unknown statement, without writing", async () => {
     const { store, service } = setup();
-    expect(() =>
+    await expect(
       service.raiseChallenge({ statementId: "missing", reason: "x" }, ctx()),
-    ).toThrow(/statement not found/);
-    expect(store.journal()).toHaveLength(0);
+    ).rejects.toThrow(/statement not found/);
+    expect(await store.journal()).toHaveLength(0);
   });
 
-  it("refuses resolving an unknown or already resolved challenge", () => {
+  it("refuses resolving an unknown or already resolved challenge", async () => {
     const { store, service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "x" },
       ctx({ correlationId: "corr-2" }),
     );
 
-    expect(() =>
+    await expect(
       service.resolveChallenge("missing", { outcome: "rejected" }, ctx({ correlationId: "corr-3" })),
-    ).toThrow(/challenge not found/);
+    ).rejects.toThrow(/challenge not found/);
 
-    service.resolveChallenge(challenge.id, { outcome: "rejected" }, ctx({ correlationId: "corr-3" }));
-    const journalLength = store.journal().length;
-    expect(() =>
+    await service.resolveChallenge(challenge.id, { outcome: "rejected" }, ctx({ correlationId: "corr-3" }));
+    const journalLength = (await store.journal()).length;
+    await expect(
       service.resolveChallenge(challenge.id, { outcome: "upheld" }, ctx({ correlationId: "corr-4" })),
-    ).toThrow(/already resolved/);
-    expect(store.journal()).toHaveLength(journalLength);
+    ).rejects.toThrow(/already resolved/);
+    expect(await store.journal()).toHaveLength(journalLength);
   });
 });
 
 describe("correction par supersession", () => {
-  it("makes the previous statement ineligible and the correction eligible (independent correction)", () => {
+  it("makes the previous statement ineligible and the correction eligible (independent correction)", async () => {
     const { store, service } = setup();
-    const previous = service.recordStatement(makeInput(), ctx());
-    const correction = service.recordStatement(
+    const previous = await service.recordStatement(makeInput(), ctx());
+    const correction = await service.recordStatement(
       makeInput({ supersedesId: previous.id, observedAt: "2026-12-09T00:00:00.000Z" }),
       ctx({ correlationId: "corr-2" }),
     );
 
-    const result = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const result = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(result.statementIds).toEqual([correction.id]);
     expect(result.indicators).toEqual({ authorVerified: true });
-    expect(store.journal().map((entry) => entry.type)).toContain("trust.statement.superseded");
+    expect((await store.journal()).map((entry) => entry.type)).toContain("trust.statement.superseded");
   });
 
-  it("resolves a challenge as corrected towards a superseding statement", () => {
+  it("resolves a challenge as corrected towards a superseding statement", async () => {
     const { service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "Wrong author" },
       ctx({ correlationId: "corr-2" }),
     );
-    const correction = service.recordStatement(
+    const correction = await service.recordStatement(
       makeInput({ supersedesId: statement.id, observedAt: "2026-12-09T00:00:00.000Z" }),
       ctx({ correlationId: "corr-3" }),
     );
 
-    const resolved = service.resolveChallenge(
+    const resolved = await service.resolveChallenge(
       challenge.id,
       { outcome: "corrected", correctedToId: correction.id },
       ctx({ correlationId: "corr-4" }),
@@ -306,37 +306,37 @@ describe("correction par supersession", () => {
     expect(resolved.resolution?.outcome).toBe("corrected");
     expect(resolved.resolution?.correctedToId).toBe(correction.id);
 
-    const result = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const result = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(result.statementIds).toEqual([correction.id]);
   });
 
-  it("refuses a correction whose correctedToId does not supersede the challenged statement", () => {
+  it("refuses a correction whose correctedToId does not supersede the challenged statement", async () => {
     const { store, service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "Wrong author" },
       ctx({ correlationId: "corr-2" }),
     );
-    const unrelated = service.recordStatement(
+    const unrelated = await service.recordStatement(
       makeInput({ observedAt: "2026-12-09T00:00:00.000Z" }),
       ctx({ correlationId: "corr-3" }),
     );
-    const journalLength = store.journal().length;
+    const journalLength = (await store.journal()).length;
 
-    expect(() =>
+    await expect(
       service.resolveChallenge(
         challenge.id,
         { outcome: "corrected", correctedToId: unrelated.id },
         ctx({ correlationId: "corr-4" }),
       ),
-    ).toThrow(/does not supersede/);
-    expect(store.journal()).toHaveLength(journalLength);
+    ).rejects.toThrow(/does not supersede/);
+    expect(await store.journal()).toHaveLength(journalLength);
   });
 
-  it("refuses a correctedToId with the wrong subject or the wrong tenant", () => {
+  it("refuses a correctedToId with the wrong subject or the wrong tenant", async () => {
     const { store, service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "Wrong author" },
       ctx({ correlationId: "corr-2" }),
     );
@@ -352,68 +352,68 @@ describe("correction par supersession", () => {
       }),
       id: "statement-wrong-tenant",
     };
-    store.appendStatement(wrongSubject, []);
-    store.appendStatement(wrongTenant, []);
-    const journalLength = store.journal().length;
+    await store.appendStatement(wrongSubject, []);
+    await store.appendStatement(wrongTenant, []);
+    const journalLength = (await store.journal()).length;
 
-    expect(() =>
+    await expect(
       service.resolveChallenge(
         challenge.id,
         { outcome: "corrected", correctedToId: wrongSubject.id },
         ctx({ correlationId: "corr-3" }),
       ),
-    ).toThrow(/subject mismatch/);
-    expect(() =>
+    ).rejects.toThrow(/subject mismatch/);
+    await expect(
       service.resolveChallenge(
         challenge.id,
         { outcome: "corrected", correctedToId: wrongTenant.id },
         ctx({ correlationId: "corr-3" }),
       ),
-    ).toThrow(/tenant mismatch/);
-    expect(store.journal()).toHaveLength(journalLength);
+    ).rejects.toThrow(/tenant mismatch/);
+    expect(await store.journal()).toHaveLength(journalLength);
   });
 
-  it("refuses correctedToId outside outcome corrected, and outcome corrected without correctedToId", () => {
+  it("refuses correctedToId outside outcome corrected, and outcome corrected without correctedToId", async () => {
     const { store, service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "x" },
       ctx({ correlationId: "corr-2" }),
     );
 
-    expect(() =>
+    await expect(
       service.resolveChallenge(
         challenge.id,
         { outcome: "rejected", correctedToId: statement.id },
         ctx({ correlationId: "corr-3" }),
       ),
-    ).toThrow(/correctedToId is only allowed/);
-    expect(() =>
+    ).rejects.toThrow(/correctedToId is only allowed/);
+    await expect(
       service.resolveChallenge(
         challenge.id,
         { outcome: "corrected" },
         ctx({ correlationId: "corr-3" }),
       ),
-    ).toThrow(/requires a non-empty correctedToId/);
+    ).rejects.toThrow(/requires a non-empty correctedToId/);
     // Challenge toujours ouvert : aucune résolution n'a été écrite.
-    expect(store.journal().filter((e) => e.type === "trust.challenge.resolved")).toHaveLength(0);
+    expect((await store.journal()).filter((e) => e.type === "trust.challenge.resolved")).toHaveLength(0);
   });
 
-  it("refuses recording a superseding statement with unknown target, wrong subject or wrong tenant", () => {
+  it("refuses recording a superseding statement with unknown target, wrong subject or wrong tenant", async () => {
     const { store, service } = setup();
-    const previous = service.recordStatement(makeInput(), ctx());
-    const journalLength = store.journal().length;
+    const previous = await service.recordStatement(makeInput(), ctx());
+    const journalLength = (await store.journal()).length;
 
-    expect(() =>
+    await expect(
       service.recordStatement(makeInput({ supersedesId: "missing" }), ctx({ correlationId: "c2" })),
-    ).toThrow(/superseded statement not found/);
-    expect(() =>
+    ).rejects.toThrow(/superseded statement not found/);
+    await expect(
       service.recordStatement(
         makeInput({ supersedesId: previous.id, subject: OTHER_SUBJECT }),
         ctx({ correlationId: "c2" }),
       ),
-    ).toThrow(/subject mismatch/);
-    expect(() =>
+    ).rejects.toThrow(/subject mismatch/);
+    await expect(
       service.recordStatement(
         makeInput({
           supersedesId: previous.id,
@@ -421,48 +421,48 @@ describe("correction par supersession", () => {
         }),
         ctx({ correlationId: "c2" }),
       ),
-    ).toThrow(/tenant mismatch/);
-    expect(store.journal()).toHaveLength(journalLength);
-    expect(store.listStatementsBySubject(SUBJECT)).toHaveLength(1);
+    ).rejects.toThrow(/tenant mismatch/);
+    expect(await store.journal()).toHaveLength(journalLength);
+    expect(await store.listStatementsBySubject(SUBJECT)).toHaveLength(1);
   });
 });
 
 describe("correlationId", () => {
-  it("refuses every mutation with an empty correlationId, before any write", () => {
+  it("refuses every mutation with an empty correlationId, before any write", async () => {
     const { store, service } = setup();
 
-    expect(() => service.recordStatement(makeInput(), ctx({ correlationId: "" }))).toThrow(/correlationId/);
-    expect(() => service.recordStatement(makeInput(), ctx({ correlationId: "   " }))).toThrow(
+    await expect(service.recordStatement(makeInput(), ctx({ correlationId: "" }))).rejects.toThrow(/correlationId/);
+    await expect(service.recordStatement(makeInput(), ctx({ correlationId: "   " }))).rejects.toThrow(
       TrustServiceError,
     );
-    expect(store.journal()).toHaveLength(0);
+    expect(await store.journal()).toHaveLength(0);
 
-    const statement = service.recordStatement(makeInput(), ctx());
-    expect(() =>
+    const statement = await service.recordStatement(makeInput(), ctx());
+    await expect(
       service.raiseChallenge({ statementId: statement.id, reason: "x" }, ctx({ correlationId: "" })),
-    ).toThrow(/correlationId/);
-    const challenge = service.raiseChallenge(
+    ).rejects.toThrow(/correlationId/);
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "x" },
       ctx({ correlationId: "corr-2" }),
     );
-    expect(() =>
+    await expect(
       service.resolveChallenge(challenge.id, { outcome: "rejected" }, ctx({ correlationId: "" })),
-    ).toThrow(/correlationId/);
-    expect(store.journal().filter((e) => e.type === "trust.challenge.resolved")).toHaveLength(0);
+    ).rejects.toThrow(/correlationId/);
+    expect((await store.journal()).filter((e) => e.type === "trust.challenge.resolved")).toHaveLength(0);
   });
 });
 
 describe("journal chaîné", () => {
-  it("keeps seq continuous, links prevHash, hashes each entry, and verifies", () => {
+  it("keeps seq continuous, links prevHash, hashes each entry, and verifies", async () => {
     const { store, service } = setup();
-    const statement = service.recordStatement(makeInput(), ctx());
-    const challenge = service.raiseChallenge(
+    const statement = await service.recordStatement(makeInput(), ctx());
+    const challenge = await service.raiseChallenge(
       { statementId: statement.id, reason: "x" },
       ctx({ correlationId: "corr-2" }),
     );
-    service.resolveChallenge(challenge.id, { outcome: "rejected" }, ctx({ correlationId: "corr-3" }));
+    await service.resolveChallenge(challenge.id, { outcome: "rejected" }, ctx({ correlationId: "corr-3" }));
 
-    const journal = store.journal();
+    const journal = await store.journal();
     expect(journal.map((entry) => entry.seq)).toEqual([1, 2, 3]);
     expect(journal[1].prevHash).toBe(journal[0].hash);
     expect(journal[2].prevHash).toBe(journal[1].hash);
@@ -470,20 +470,20 @@ describe("journal chaîné", () => {
       const { hash, ...withoutHash } = entry;
       expect(hashJournalEntry(entry.prevHash, withoutHash)).toBe(hash);
     }
-    expect(store.verifyChain()).toBe(true);
+    expect(await store.verifyChain()).toBe(true);
   });
 
-  it("detects a tampered stored entry (direct mutation of the internal array)", () => {
+  it("detects a tampered stored entry (direct mutation of the internal array)", async () => {
     const { store, service } = setup();
-    service.recordStatement(makeInput(), ctx());
-    expect(store.verifyChain()).toBe(true);
+    await service.recordStatement(makeInput(), ctx());
+    expect(await store.verifyChain()).toBe(true);
 
-    const internal = store.journal() as unknown as Array<TrustJournalEntry & { hash: string }>;
+    const internal = (await store.journal()) as unknown as Array<TrustJournalEntry & { hash: string }>;
     internal[0].hash = "tampered-hash";
-    expect(store.verifyChain()).toBe(false);
+    expect(await store.verifyChain()).toBe(false);
   });
 
-  it("canonicalises deterministically regardless of key insertion order", () => {
+  it("canonicalises deterministically regardless of key insertion order", async () => {
     expect(canonicalStringify({ b: 1, a: { d: 4, c: 3 } })).toBe(
       canonicalStringify({ a: { c: 3, d: 4 }, b: 1 }),
     );
@@ -504,16 +504,16 @@ describe("journal chaîné", () => {
       actorId: "actor-1",
       type: "trust.challenge.raised",
     };
-    const [entryA] = storeA.appendBatch([intentA]);
-    const [entryB] = storeB.appendBatch([intentB]);
+    const [entryA] = await storeA.appendBatch([intentA]);
+    const [entryB] = await storeB.appendBatch([intentB]);
     expect(entryB.hash).toBe(entryA.hash);
-    expect(storeA.verifyChain()).toBe(true);
-    expect(storeB.verifyChain()).toBe(true);
+    expect(await storeA.verifyChain()).toBe(true);
+    expect(await storeB.verifyChain()).toBe(true);
   });
 });
 
 describe("publisher en échec", () => {
-  it("keeps the journal intact, reports via onPublishError, and still returns the result (sync failure)", () => {
+  it("keeps the journal intact, reports via onPublishError, and still returns the result (sync failure)", async () => {
     const failure = new Error("publisher down");
     const onPublishError = vi.fn();
     const { store, service } = setup({
@@ -525,15 +525,15 @@ describe("publisher en échec", () => {
       onPublishError,
     });
 
-    const statement = service.recordStatement(makeInput(), ctx());
+    const statement = await service.recordStatement(makeInput(), ctx());
     expect(statement.id).toBeTruthy();
     expect(onPublishError).toHaveBeenCalledTimes(1);
     expect(onPublishError).toHaveBeenCalledWith(failure, expect.objectContaining({ seq: 1 }));
-    expect(store.journal()).toHaveLength(1);
-    expect(store.verifyChain()).toBe(true);
-    expect(store.getStatement(statement.id)?.id).toBe(statement.id);
+    expect(await store.journal()).toHaveLength(1);
+    expect(await store.verifyChain()).toBe(true);
+    expect((await store.getStatement(statement.id))?.id).toBe(statement.id);
 
-    const result = service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
+    const result = await service.evaluate(makePolicy([makeRule()]), CONTEXT, SUBJECT, NOW);
     expect(result.statementIds).toEqual([statement.id]);
   });
 
@@ -545,15 +545,15 @@ describe("publisher en échec", () => {
       onPublishError,
     });
 
-    service.recordStatement(makeInput(), ctx());
+    await service.recordStatement(makeInput(), ctx());
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(onPublishError).toHaveBeenCalledWith(failure, expect.objectContaining({ seq: 1 }));
-    expect(store.journal()).toHaveLength(1);
-    expect(store.verifyChain()).toBe(true);
+    expect(await store.journal()).toHaveLength(1);
+    expect(await store.verifyChain()).toBe(true);
   });
 
-  it("notifies the publisher after commit for each journal entry", () => {
+  it("notifies the publisher after commit for each journal entry", async () => {
     const published: TrustJournalEntry[] = [];
     const { service } = setup({
       publisher: {
@@ -562,11 +562,11 @@ describe("publisher en échec", () => {
         },
       },
     });
-    const statement = service.recordStatement(
+    const statement = await service.recordStatement(
       makeInput({ supersedesId: undefined }),
       ctx(),
     );
-    service.recordStatement(
+    await service.recordStatement(
       makeInput({ supersedesId: statement.id, observedAt: "2026-12-09T00:00:00.000Z" }),
       ctx({ correlationId: "corr-2" }),
     );
@@ -581,14 +581,14 @@ describe("publisher en échec", () => {
 });
 
 describe("store atomique", () => {
-  it("refuses duplicate statement/challenge ids without writing", () => {
+  it("refuses duplicate statement/challenge ids without writing", async () => {
     const store: TrustStore = createInMemoryTrustStore();
     const statement: TrustStatement = { ...makeInput(), id: "statement-1" };
-    store.appendStatement(statement, []);
-    expect(() => store.appendStatement(statement, [])).toThrow(/already exists/);
-    expect(store.journal()).toHaveLength(0);
+    await store.appendStatement(statement, []);
+    await expect(store.appendStatement(statement, [])).rejects.toThrow(/already exists/);
+    expect(await store.journal()).toHaveLength(0);
 
-    expect(() =>
+    await expect(
       store.appendChallenge(
         {
           id: "challenge-1",
@@ -599,6 +599,6 @@ describe("store atomique", () => {
         },
         [],
       ),
-    ).toThrow(/statement not found/);
+    ).rejects.toThrow(/statement not found/);
   });
 });

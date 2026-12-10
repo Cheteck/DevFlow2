@@ -2,12 +2,14 @@
  * @mosaix/trust — store mémoire du port `TrustStore` (ADR-0053, lot 2).
  *
  * Adapter mémoire EXPLICITE et opt-in : volatil, jamais sélectionné
- * implicitement ailleurs. Toutes les mutations sont synchrones : les
- * entrées et leur chaînage sont calculés depuis l'état courant AVANT tout
- * commit, puis la mutation métier et les appends sont appliqués ensemble,
- * sans `await` intermédiaire — tout ou rien en mémoire.
+ * implicitement ailleurs. L'implémentation interne reste synchrone : les
+ * méthodes du port sont `async` (résolution immédiate, refus en rejet de
+ * promesse) mais leur corps ne contient aucun `await` — les entrées et leur
+ * chaînage sont calculés depuis l'état courant AVANT tout commit, puis la
+ * mutation métier et les appends sont appliqués ensemble, dans la même
+ * exécution synchrone — tout ou rien en mémoire.
  *
- * `journal()` retourne le tableau interne (vue `readonly`) : les entrées
+ * `journal()` résout vers le tableau interne (vue `readonly`) : les entrées
  * exposées sont des références vivantes, comme les statements stockés.
  * C'est un adapter de test/démonstration opt-in, pas une frontière
  * d'encapsulation forte ; `verifyChain()` détecte toute altération.
@@ -65,13 +67,13 @@ export function createTrustStore(): TrustStore {
   }
 
   return {
-    appendBatch(intents) {
+    async appendBatch(intents) {
       const committed = buildEntries(intents);
       entries.push(...committed);
       return committed;
     },
 
-    appendStatement(statement, intents) {
+    async appendStatement(statement, intents) {
       if (statements.has(statement.id)) {
         throw new TrustServiceError(
           `Trust statement refused: statement already exists: ${statement.id}`,
@@ -83,7 +85,7 @@ export function createTrustStore(): TrustStore {
       return committed;
     },
 
-    appendChallenge(challenge, intents) {
+    async appendChallenge(challenge, intents) {
       if (challenges.has(challenge.id)) {
         throw new TrustServiceError(
           `Trust challenge refused: challenge already exists: ${challenge.id}`,
@@ -100,7 +102,7 @@ export function createTrustStore(): TrustStore {
       return committed;
     },
 
-    resolveChallenge(challengeId, resolution, intents) {
+    async resolveChallenge(challengeId, resolution, intents) {
       const existing = challenges.get(challengeId);
       if (existing === undefined) {
         throw new TrustServiceError(
@@ -118,27 +120,27 @@ export function createTrustStore(): TrustStore {
       return committed;
     },
 
-    getStatement(id) {
+    async getStatement(id) {
       return statements.get(id) ?? null;
     },
 
-    listStatementsBySubject(subject) {
+    async listStatementsBySubject(subject) {
       return [...statements.values()].filter((statement) =>
         isSameSubject(statement.subject, subject),
       );
     },
 
-    listChallengesForStatement(statementId) {
+    async listChallengesForStatement(statementId) {
       return [...challenges.values()].filter(
         (challenge) => challenge.statementId === statementId,
       );
     },
 
-    journal() {
+    async journal() {
       return entries;
     },
 
-    verifyChain() {
+    async verifyChain() {
       let prevHash = GENESIS_PREV_HASH;
       for (let index = 0; index < entries.length; index += 1) {
         const entry = entries[index];

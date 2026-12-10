@@ -45,7 +45,7 @@ export interface TrustJournalRefs {
 /**
  * Intention d'entrée de journal : tout ce qui ne dépend pas de la position
  * dans la chaîne. `seq`, `prevHash` et `hash` sont attribués par le store
- * au moment du commit, dans une seule section critique synchrone.
+ * au moment du commit, dans une seule opération atomique.
  */
 export interface TrustJournalIntent {
   readonly type: TrustJournalEventType;
@@ -126,33 +126,42 @@ export function hashJournalEntry(
 }
 
 /**
- * Port de persistance Trust : mutations SYNCHRONES et atomiques.
+ * Port de persistance Trust : toutes les méthodes sont asynchrones et les
+ * mutations sont atomiques.
  *
  * `appendBatch` attribue `seq`/`prevHash`/`hash` à toutes les entrées dans
- * une seule section critique synchrone (aucun `await` entre la lecture du
- * `prevHash` courant et les appends). Les méthodes `appendStatement`,
+ * une seule opération atomique de l'implémentation (pour l'adapter mémoire :
+ * une seule section critique sans `await` entre la lecture du `prevHash`
+ * courant et les appends). Les méthodes `appendStatement`,
  * `appendChallenge` et `resolveChallenge` committent la mutation métier et
- * son batch de journal dans la même opération : tout ou rien en mémoire.
- * Un refus (doublon, challenge inconnu ou déjà résolu…) ne écrit rien.
+ * son batch de journal dans la même opération : tout ou rien. Un refus
+ * (doublon, challenge inconnu ou déjà résolu…) n'écrit rien et rejette la
+ * promesse retournée.
  */
 export interface TrustStore {
-  appendBatch(intents: readonly TrustJournalIntent[]): TrustJournalEntry[];
+  appendBatch(
+    intents: readonly TrustJournalIntent[],
+  ): Promise<TrustJournalEntry[]>;
   appendStatement(
     statement: TrustStatement,
     intents: readonly TrustJournalIntent[],
-  ): TrustJournalEntry[];
+  ): Promise<TrustJournalEntry[]>;
   appendChallenge(
     challenge: TrustChallenge,
     intents: readonly TrustJournalIntent[],
-  ): TrustJournalEntry[];
+  ): Promise<TrustJournalEntry[]>;
   resolveChallenge(
     challengeId: string,
     resolution: TrustChallengeResolution,
     intents: readonly TrustJournalIntent[],
-  ): TrustJournalEntry[];
-  getStatement(id: string): TrustStatement | null;
-  listStatementsBySubject(subject: ActorReference): readonly TrustStatement[];
-  listChallengesForStatement(statementId: string): readonly TrustChallenge[];
-  journal(): readonly TrustJournalEntry[];
-  verifyChain(): boolean;
+  ): Promise<TrustJournalEntry[]>;
+  getStatement(id: string): Promise<TrustStatement | null>;
+  listStatementsBySubject(
+    subject: ActorReference,
+  ): Promise<readonly TrustStatement[]>;
+  listChallengesForStatement(
+    statementId: string,
+  ): Promise<readonly TrustChallenge[]>;
+  journal(): Promise<readonly TrustJournalEntry[]>;
+  verifyChain(): Promise<boolean>;
 }

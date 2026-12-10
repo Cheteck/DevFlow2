@@ -14,9 +14,9 @@ Service Trust générique : faits déclarés et preuves vérifiables, contestati
 
 - Enregistrer des statements (`recordStatement`) avec validation fail-fast (tenant requis, `correlationId` non vide, cohérence de supersession).
 - Lever et résoudre des contestations (`raiseChallenge` / `resolveChallenge`) ; correction = supersession explicite.
-- Tenir le journal (`TrustJournalEntry` : `seq` continu, `prevHash`, `hash` sha256 sur forme canonique) via le port `TrustStore` à mutations synchrones atomiques.
+- Tenir le journal (`TrustJournalEntry` : `seq` continu, `prevHash`, `hash` sha256 sur forme canonique) via le port `TrustStore` asynchrone à mutations atomiques (adapter mémoire : implémentation interne synchrone exposée en `Promise`).
 - Évaluer (`evaluate`) : filtrage tenant strict, éligibilité dérivée des contrats `@mosaix/contracts`, `statementKinds` et preuve vérifiée par règle ; résultat explicable (`indicators`, `ruleIds`, `statementIds`).
-- Notifier le `TrustEventPublisher` optionnel **après** commit ; un échec publisher est signalé via `onPublishError` sans rollback ni perte du journal.
+- Notifier le `TrustEventPublisher` optionnel **après** commit (awaité dans le flux de la mutation) ; un échec publisher est signalé via `onPublishError` sans rollback ni perte du journal.
 - Adapter mémoire explicite opt-in (`createInMemoryTrustService`, `createInMemoryTrustStore`) : jamais sélectionné implicitement ailleurs.
 
 ## Interactions
