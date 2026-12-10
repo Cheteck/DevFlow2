@@ -93,7 +93,12 @@ export interface MediaService {
   /**
    * Upload complet. Politique absente = refus fail-closed (jamais
    * d'upload illimité implicite) ; quotas owner+tenant vérifiés avant
-   * toute écriture ; métadonnées persistées en dernier.
+   * toute écriture ; métadonnées persistées en dernier. Les uploads
+   * concurrents du même propriétaire dans le même tenant sont
+   * sérialisés par le service : les quotas ne peuvent pas être
+   * dépassés en agrégé dans une même instance (atomicité
+   * multi-processus = responsabilité de l'adapter persistant).
+   * `actor.now` (horodatage injecté) est exigé.
    */
   upload(
     input: MediaUploadInput,
@@ -157,7 +162,10 @@ function validateOwnerSubject(owner: ActorReference, label: string): void {
 
 const SPACE_ROLES: ReadonlySet<string> = new Set(["member", "admin", "owner"]);
 
-function isAuthorizedForOwner(actor: MediaActor, owner: ActorReference): boolean {
+function isAuthorizedForOwner(
+  actor: MediaActor,
+  owner: ActorReference,
+): boolean {
   if (!isNonEmpty(actor?.id)) {
     return false;
   }
@@ -247,15 +255,19 @@ function validateCustomDefinition(
     convert: definition.convert,
     generateThumbnail: definition.generateThumbnail,
   } as const;
-  for (const operation of operations as Array<
-    keyof typeof declared
-  >) {
-    if (operation === definition.operation && declared[operation] === undefined) {
+  for (const operation of operations as Array<keyof typeof declared>) {
+    if (
+      operation === definition.operation &&
+      declared[operation] === undefined
+    ) {
       throw new MediaServiceError(
         `Media upload refused: custom variant ${role} operation ${operation} requires its ${operation} options in policy`,
       );
     }
-    if (operation !== definition.operation && declared[operation] !== undefined) {
+    if (
+      operation !== definition.operation &&
+      declared[operation] !== undefined
+    ) {
       throw new MediaServiceError(
         `Media upload refused: custom variant ${role} declares ${operation} options for operation ${definition.operation}`,
       );
@@ -264,7 +276,10 @@ function validateCustomDefinition(
   if (
     definition.operation === "resize" &&
     definition.resize !== undefined &&
-    !(definition.resize.width !== undefined || definition.resize.height !== undefined)
+    !(
+      definition.resize.width !== undefined ||
+      definition.resize.height !== undefined
+    )
   ) {
     throw new MediaServiceError(
       `Media upload refused: custom variant ${role} resize requires width or height in policy`,
@@ -518,178 +533,254 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
     return planned;
   }
 
+  // Sérialisation des uploads par (tenant, propriétaire) : le contrôle
+  // de quota (lecture des assets existants) et le commit final
+  // (métadonnées) doivent être atomiques vis-à-vis des uploads
+  // concurrents du même propriétaire dans la même instance de service,
+  // sinon deux uploads peuvent passer le quota ensemble. Le verrou est
+  // en mémoire, par instance : un adapter persistant multi-processus
+  // devra en plus garantir l'atomicité côté store (voir
+  // responsibilities.md). Les propriétaires/tenants distincts ne se
+  // bloquent jamais entre eux ; `delete` ne prend pas ce verrou (il ne
+  // fait que libérer du quota, et ses effets sont idempotents).
+  const uploadLocks = new Map<string, Promise<void>>();
+
+  function ownerLockKey(input: MediaUploadInput): string | null {
+    const owner = input?.ownerSubject;
+    if (
+      !isNonEmpty(input?.tenantId) ||
+      !isNonEmpty(owner?.namespace) ||
+      !isNonEmpty(owner?.type) ||
+      !isNonEmpty(owner?.id)
+    ) {
+      return null;
+    }
+    return JSON.stringify([
+      input.tenantId,
+      owner.namespace,
+      owner.type,
+      owner.id,
+    ]);
+  }
+
+  async function withOwnerLock<T>(
+    key: string,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const previous = uploadLocks.get(key) ?? Promise.resolve();
+    let release: () => void = () => undefined;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = previous.then(() => current);
+    uploadLocks.set(key, chained);
+    await previous;
+    try {
+      return await run();
+    } finally {
+      release();
+      if (uploadLocks.get(key) === chained) {
+        uploadLocks.delete(key);
+      }
+    }
+  }
+
+  async function uploadOnce(
+    input: MediaUploadInput,
+    actor: MediaActor,
+    policy?: MediaPolicy,
+  ): Promise<MediaAsset> {
+    if (policy === undefined) {
+      throw new MediaServiceError(
+        "Media upload refused: policy is required (fail-closed, no implicit unlimited upload)",
+      );
+    }
+    if (
+      !Array.isArray(policy.allowedMimes) ||
+      policy.allowedMimes.length === 0
+    ) {
+      throw new MediaServiceError(
+        "Media upload refused: policy.allowedMimes must be a non-empty list (fail-closed)",
+      );
+    }
+    assertQuotaValue(policy.maxAssetsPerOwner, "maxAssetsPerOwner");
+    assertQuotaValue(policy.maxBytesPerAsset, "maxBytesPerAsset");
+    assertQuotaValue(policy.maxTotalBytesPerOwner, "maxTotalBytesPerOwner");
+
+    validateOwnerSubject(input.ownerSubject, "upload");
+    if (!isNonEmpty(input.tenantId)) {
+      throw new MediaServiceError(
+        "Media upload refused: tenantId is required (non-empty string)",
+      );
+    }
+    if (!isNonEmpty(input.mime)) {
+      throw new MediaServiceError(
+        "Media upload refused: mime is required (non-empty string)",
+      );
+    }
+    const hasBuffer = input.buffer !== undefined;
+    const hasBytes = input.bytes !== undefined;
+    if (hasBuffer === hasBytes) {
+      throw new MediaServiceError(
+        "Media upload refused: exactly one of buffer/bytes must carry the source bytes",
+      );
+    }
+    const source = Buffer.from(
+      (input.buffer ?? input.bytes) as Buffer | Uint8Array,
+    );
+    if (source.length === 0) {
+      throw new MediaServiceError(
+        "Media upload refused: source bytes must not be empty",
+      );
+    }
+    if (
+      input.visibility !== undefined &&
+      input.visibility !== "public" &&
+      input.visibility !== "private"
+    ) {
+      throw new MediaServiceError(
+        `Media upload refused: unknown visibility ${String(input.visibility)}`,
+      );
+    }
+
+    assertAuthorizedForOwner(
+      actor,
+      input.ownerSubject,
+      input.tenantId,
+      "upload",
+    );
+    const operationAt = operationNow(actor, "upload");
+
+    if (!policy.allowedMimes.includes(input.mime)) {
+      throw new MediaServiceError(
+        `Media upload refused: mime ${input.mime} is not allowed by policy`,
+      );
+    }
+    const sizeBytes = source.length;
+    if (
+      policy.maxBytesPerAsset !== undefined &&
+      sizeBytes > policy.maxBytesPerAsset
+    ) {
+      throw new MediaServiceError(
+        `Media upload refused: size ${sizeBytes} bytes exceeds maxBytesPerAsset ${policy.maxBytesPerAsset}`,
+      );
+    }
+
+    const existing = await metadataStore.listByOwner(
+      input.ownerSubject,
+      input.tenantId,
+    );
+    if (
+      policy.maxAssetsPerOwner !== undefined &&
+      existing.length >= policy.maxAssetsPerOwner
+    ) {
+      throw new MediaServiceError(
+        `Media upload refused: quota maxAssetsPerOwner ${policy.maxAssetsPerOwner} reached for owner in tenant ${input.tenantId}`,
+      );
+    }
+    if (policy.maxTotalBytesPerOwner !== undefined) {
+      const total = existing.reduce(
+        (sum, asset) => sum + asset.sizeBytes,
+        sizeBytes,
+      );
+      if (total > policy.maxTotalBytesPerOwner) {
+        throw new MediaServiceError(
+          `Media upload refused: quota maxTotalBytesPerOwner ${policy.maxTotalBytesPerOwner} would be exceeded in tenant ${input.tenantId}`,
+        );
+      }
+    }
+
+    const roles = resolveVariantRoles(input, policy, input.mime);
+    const assetId = idGenerator();
+    if (!isNonEmpty(assetId)) {
+      throw new MediaServiceError(
+        "Media upload refused: idGenerator returned an empty asset id",
+      );
+    }
+
+    let derived: PlannedVariant[];
+    try {
+      derived = await generateVariants(
+        roles,
+        { buffer: source, mimeType: input.mime, filename: input.filename },
+        policy,
+      );
+    } catch (error) {
+      if (error instanceof MediaServiceError) {
+        throw error;
+      }
+      throw new MediaServiceError(
+        `Media upload refused: variant generation failed: ${errorMessage(error)}`,
+      );
+    }
+
+    const planned: PlannedVariant[] = [
+      { role: "original", buffer: source, format: formatFromMime(input.mime) },
+      ...derived,
+    ];
+    const keys = planned.map((variant) =>
+      blobKeyFor(
+        input.tenantId,
+        input.ownerSubject,
+        assetId,
+        variant.role,
+        variant.format,
+      ),
+    );
+    const variants: MediaVariant[] = planned.map((variant, index) => ({
+      role: variant.role,
+      url: urlForKey(keys[index]),
+      ...(variant.width !== undefined ? { width: variant.width } : {}),
+      ...(variant.height !== undefined ? { height: variant.height } : {}),
+      format: variant.format,
+    }));
+
+    const written: string[] = [];
+    try {
+      for (let index = 0; index < planned.length; index += 1) {
+        await blobStore.put(keys[index], planned[index].buffer);
+        written.push(keys[index]);
+      }
+    } catch (error) {
+      const failures = await cleanupBlobs(written);
+      throw new MediaServiceError(
+        `Media upload failed: blob persistence failed (${errorMessage(error)}); rolled back ${written.length} blob(s)${failures > 0 ? ` with ${failures} cleanup failure(s)` : ""}`,
+      );
+    }
+
+    const asset: MediaAsset = {
+      id: assetId,
+      ownerSubject: input.ownerSubject,
+      tenantId: input.tenantId,
+      mime: input.mime,
+      sizeBytes,
+      variants,
+      provenance: {
+        source: isNonEmpty(input.source) ? input.source : "media-upload",
+        uploadedBy: actor.id,
+        at: operationAt,
+      },
+      visibility: input.visibility ?? "private",
+    };
+
+    try {
+      await metadataStore.put(asset);
+    } catch (error) {
+      const failures = await cleanupBlobs(keys);
+      throw new MediaServiceError(
+        `Media upload failed: metadata persistence failed (${errorMessage(error)}); rolled back ${keys.length} blob(s)${failures > 0 ? ` with ${failures} cleanup failure(s)` : ""}`,
+      );
+    }
+    return asset;
+  }
+
   return {
     async upload(input, actor, policy) {
-      if (policy === undefined) {
-        throw new MediaServiceError(
-          "Media upload refused: policy is required (fail-closed, no implicit unlimited upload)",
-        );
+      const lockKey = ownerLockKey(input);
+      if (lockKey === null) {
+        return uploadOnce(input, actor, policy);
       }
-      if (!Array.isArray(policy.allowedMimes) || policy.allowedMimes.length === 0) {
-        throw new MediaServiceError(
-          "Media upload refused: policy.allowedMimes must be a non-empty list (fail-closed)",
-        );
-      }
-      assertQuotaValue(policy.maxAssetsPerOwner, "maxAssetsPerOwner");
-      assertQuotaValue(policy.maxBytesPerAsset, "maxBytesPerAsset");
-      assertQuotaValue(policy.maxTotalBytesPerOwner, "maxTotalBytesPerOwner");
-
-      validateOwnerSubject(input.ownerSubject, "upload");
-      if (!isNonEmpty(input.tenantId)) {
-        throw new MediaServiceError(
-          "Media upload refused: tenantId is required (non-empty string)",
-        );
-      }
-      if (!isNonEmpty(input.mime)) {
-        throw new MediaServiceError(
-          "Media upload refused: mime is required (non-empty string)",
-        );
-      }
-      const hasBuffer = input.buffer !== undefined;
-      const hasBytes = input.bytes !== undefined;
-      if (hasBuffer === hasBytes) {
-        throw new MediaServiceError(
-          "Media upload refused: exactly one of buffer/bytes must carry the source bytes",
-        );
-      }
-      const source = Buffer.from((input.buffer ?? input.bytes) as Buffer | Uint8Array);
-      if (source.length === 0) {
-        throw new MediaServiceError(
-          "Media upload refused: source bytes must not be empty",
-        );
-      }
-      if (
-        input.visibility !== undefined &&
-        input.visibility !== "public" &&
-        input.visibility !== "private"
-      ) {
-        throw new MediaServiceError(
-          `Media upload refused: unknown visibility ${String(input.visibility)}`,
-        );
-      }
-
-      assertAuthorizedForOwner(
-        actor,
-        input.ownerSubject,
-        input.tenantId,
-        "upload",
-      );
-
-      if (!policy.allowedMimes.includes(input.mime)) {
-        throw new MediaServiceError(
-          `Media upload refused: mime ${input.mime} is not allowed by policy`,
-        );
-      }
-      const sizeBytes = source.length;
-      if (
-        policy.maxBytesPerAsset !== undefined &&
-        sizeBytes > policy.maxBytesPerAsset
-      ) {
-        throw new MediaServiceError(
-          `Media upload refused: size ${sizeBytes} bytes exceeds maxBytesPerAsset ${policy.maxBytesPerAsset}`,
-        );
-      }
-
-      const existing = await metadataStore.listByOwner(
-        input.ownerSubject,
-        input.tenantId,
-      );
-      if (
-        policy.maxAssetsPerOwner !== undefined &&
-        existing.length >= policy.maxAssetsPerOwner
-      ) {
-        throw new MediaServiceError(
-          `Media upload refused: quota maxAssetsPerOwner ${policy.maxAssetsPerOwner} reached for owner in tenant ${input.tenantId}`,
-        );
-      }
-      if (policy.maxTotalBytesPerOwner !== undefined) {
-        const total = existing.reduce(
-          (sum, asset) => sum + asset.sizeBytes,
-          sizeBytes,
-        );
-        if (total > policy.maxTotalBytesPerOwner) {
-          throw new MediaServiceError(
-            `Media upload refused: quota maxTotalBytesPerOwner ${policy.maxTotalBytesPerOwner} would be exceeded in tenant ${input.tenantId}`,
-          );
-        }
-      }
-
-      const roles = resolveVariantRoles(input, policy, input.mime);
-      const assetId = idGenerator();
-      if (!isNonEmpty(assetId)) {
-        throw new MediaServiceError(
-          "Media upload refused: idGenerator returned an empty asset id",
-        );
-      }
-
-      let derived: PlannedVariant[];
-      try {
-        derived = await generateVariants(
-          roles,
-          { buffer: source, mimeType: input.mime, filename: input.filename },
-          policy,
-        );
-      } catch (error) {
-        if (error instanceof MediaServiceError) {
-          throw error;
-        }
-        throw new MediaServiceError(
-          `Media upload refused: variant generation failed: ${errorMessage(error)}`,
-        );
-      }
-
-      const planned: PlannedVariant[] = [
-        { role: "original", buffer: source, format: formatFromMime(input.mime) },
-        ...derived,
-      ];
-      const keys = planned.map((variant) =>
-        blobKeyFor(input.tenantId, input.ownerSubject, assetId, variant.role, variant.format),
-      );
-      const variants: MediaVariant[] = planned.map((variant, index) => ({
-        role: variant.role,
-        url: urlForKey(keys[index]),
-        ...(variant.width !== undefined ? { width: variant.width } : {}),
-        ...(variant.height !== undefined ? { height: variant.height } : {}),
-        format: variant.format,
-      }));
-
-      const written: string[] = [];
-      try {
-        for (let index = 0; index < planned.length; index += 1) {
-          await blobStore.put(keys[index], planned[index].buffer);
-          written.push(keys[index]);
-        }
-      } catch (error) {
-        const failures = await cleanupBlobs(written);
-        throw new MediaServiceError(
-          `Media upload failed: blob persistence failed (${errorMessage(error)}); rolled back ${written.length} blob(s)${failures > 0 ? ` with ${failures} cleanup failure(s)` : ""}`,
-        );
-      }
-
-      const asset: MediaAsset = {
-        id: assetId,
-        ownerSubject: input.ownerSubject,
-        tenantId: input.tenantId,
-        mime: input.mime,
-        sizeBytes,
-        variants,
-        provenance: {
-          source: isNonEmpty(input.source) ? input.source : "media-upload",
-          uploadedBy: actor.id,
-          at: now().toISOString(),
-        },
-        visibility: input.visibility ?? "private",
-      };
-
-      try {
-        await metadataStore.put(asset);
-      } catch (error) {
-        const failures = await cleanupBlobs(keys);
-        throw new MediaServiceError(
-          `Media upload failed: metadata persistence failed (${errorMessage(error)}); rolled back ${keys.length} blob(s)${failures > 0 ? ` with ${failures} cleanup failure(s)` : ""}`,
-        );
-      }
-      return asset;
+      return withOwnerLock(lockKey, () => uploadOnce(input, actor, policy));
     },
 
     async delete(assetId, actor, tenantId) {
@@ -717,7 +808,10 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
       assertAuthorizedForOwner(actor, asset.ownerSubject, tenantId, "delete");
 
       const tombstoned =
-        (await metadataStore.tombstone(assetId, now().toISOString())) ?? asset;
+        (await metadataStore.tombstone(
+          assetId,
+          operationNow(actor, "delete"),
+        )) ?? asset;
       const failures = await cleanupBlobs(
         tombstoned.variants.map((variant) => blobKeyFromUrl(variant.url)),
       );
@@ -787,13 +881,12 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
   };
 }
 
-/** Dépendances de la fabrique mémoire : ports optionnels injectés (tests), sinon adapters mémoire opt-in. */
+/** Dépendances de la fabrique mémoire : ports optionnels injectés (tests), sinon adapters mémoire opt-in. `now` reste par opération (`MediaActor.now`). */
 export interface InMemoryMediaServiceDeps {
   readonly metadataStore?: MediaMetadataStore;
   readonly blobStore?: MediaBlobStore;
   readonly imageProcessing?: MediaImageProcessingPort;
   readonly urlBase?: string;
-  readonly now?: () => Date;
   readonly idGenerator?: () => string;
 }
 
@@ -813,7 +906,6 @@ export function createInMemoryMediaService(
       ? { imageProcessing: deps.imageProcessing }
       : {}),
     ...(deps.urlBase !== undefined ? { urlBase: deps.urlBase } : {}),
-    ...(deps.now !== undefined ? { now: deps.now } : {}),
     ...(deps.idGenerator !== undefined
       ? { idGenerator: deps.idGenerator }
       : {}),

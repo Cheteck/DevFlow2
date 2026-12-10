@@ -34,9 +34,7 @@ export type KnownMediaVariantRole = "gallery" | "avatar" | "cover";
  * est déclaré et borné par la politique du consommateur.
  */
 export type MediaVariantRole =
-  | KnownMediaVariantRole
-  | "original"
-  | (string & {});
+  KnownMediaVariantRole | "original" | (string & {});
 
 /** Une variante servable d'un asset : URL persistée + dimensions/format du produit transformé. */
 export interface MediaVariant {

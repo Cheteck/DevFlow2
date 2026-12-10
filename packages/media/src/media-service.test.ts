@@ -33,7 +33,7 @@ const SPACE_OWNER: ActorReference = {
 const BYTES = Buffer.from("0123456789");
 
 function ownerActor(overrides: Partial<MediaActor> = {}): MediaActor {
-  return { id: "user-1", tenantId: "tenant-1", ...overrides };
+  return { id: "user-1", tenantId: "tenant-1", now: NOW, ...overrides };
 }
 
 function makeInput(
@@ -78,8 +78,15 @@ interface RecordedCall {
   readonly options?: unknown;
 }
 
-function makeFakeImagePort(options: { failAvatar?: boolean } = {}) {
+function makeFakeImagePort(
+  options: { failAvatar?: boolean; delayMs?: number } = {},
+) {
   const calls: RecordedCall[] = [];
+  async function maybeDelay(): Promise<void> {
+    if (options.delayMs !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, options.delayMs));
+    }
+  }
   const port: MediaImageProcessingPort = {
     async resize(input, resizeOptions) {
       calls.push({ op: "resize", options: resizeOptions });
@@ -125,6 +132,7 @@ function makeFakeImagePort(options: { failAvatar?: boolean } = {}) {
       };
     },
     async processForAvatar(input, avatarOptions) {
+      await maybeDelay();
       calls.push({ op: "processForAvatar", options: avatarOptions });
       if (options.failAvatar === true) {
         throw new Error("sharp boom");
@@ -176,15 +184,19 @@ function setup(
     failAvatar?: boolean;
     failOnPut?: number;
     withImagePort?: boolean;
+    delayMs?: number;
   } = {},
 ) {
   const metadataStore = createMediaMetadataStore();
   const blobFake = makeFakeBlobStore(
     options.failOnPut !== undefined ? { failOnPut: options.failOnPut } : {},
   );
-  const imageFake = makeFakeImagePort(
-    options.failAvatar !== undefined ? { failAvatar: options.failAvatar } : {},
-  );
+  const imageFake = makeFakeImagePort({
+    ...(options.failAvatar !== undefined
+      ? { failAvatar: options.failAvatar }
+      : {}),
+    ...(options.delayMs !== undefined ? { delayMs: options.delayMs } : {}),
+  });
   let seq = 0;
   const service = createMediaService({
     metadataStore,
@@ -192,7 +204,6 @@ function setup(
     ...(options.withImagePort === false
       ? {}
       : { imageProcessing: imageFake.port }),
-    now: () => NOW,
     idGenerator: () => `asset-${++seq}`,
   });
   return { service, metadataStore, blobFake, imageFake };
@@ -240,7 +251,9 @@ describe("upload complet", () => {
       "gallery-sm",
       "avatar",
     ]);
-    const gallery = asset.variants.find((variant) => variant.role === "gallery");
+    const gallery = asset.variants.find(
+      (variant) => variant.role === "gallery",
+    );
     expect(gallery).toMatchObject({ width: 1200, height: 800, format: "jpeg" });
     expect(gallery?.url).toBe(
       "/media/tenant-1/solara/user/user-1/asset-1/gallery.jpeg",
@@ -250,14 +263,12 @@ describe("upload complet", () => {
       const content = await blobFake.store.get(blobKeyOf(variant.url));
       expect(content).not.toBeNull();
     }
-    const original = await blobFake.store.get(
-      blobKeyOf(asset.variants[0].url),
-    );
+    const original = await blobFake.store.get(blobKeyOf(asset.variants[0].url));
     expect(original?.equals(BYTES)).toBe(true);
 
-    expect((await service.listByOwner(USER_OWNER, "tenant-1")).map((a) => a.id)).toEqual([
-      "asset-1",
-    ]);
+    expect(
+      (await service.listByOwner(USER_OWNER, "tenant-1")).map((a) => a.id),
+    ).toEqual(["asset-1"]);
     expect(await metadataStore.get("asset-1")).toMatchObject({ id: "asset-1" });
   });
 
@@ -314,10 +325,18 @@ describe("politique fail-closed et validation", () => {
     const { service } = setup();
 
     await expect(
-      service.upload(makeInput(), ownerActor(), makePolicy({ allowedMimes: [] })),
+      service.upload(
+        makeInput(),
+        ownerActor(),
+        makePolicy({ allowedMimes: [] }),
+      ),
     ).rejects.toThrow(/allowedMimes/);
     await expect(
-      service.upload(makeInput({ mime: "image/gif" }), ownerActor(), makePolicy()),
+      service.upload(
+        makeInput({ mime: "image/gif" }),
+        ownerActor(),
+        makePolicy(),
+      ),
     ).rejects.toThrow(/not allowed by policy/);
     expect(await service.listByOwner(USER_OWNER, "tenant-1")).toHaveLength(0);
   });
@@ -366,9 +385,7 @@ describe("politique fail-closed et validation", () => {
       }),
     );
 
-    expect(imageFake.calls).toEqual([
-      { op: "resize", options: { width: 64 } },
-    ]);
+    expect(imageFake.calls).toEqual([{ op: "resize", options: { width: 64 } }]);
     expect(asset.variants.map((variant) => variant.role)).toEqual([
       "original",
       "card-art",
@@ -381,7 +398,11 @@ describe("quotas propriétaire+tenant", () => {
     const { service, blobFake } = setup();
     const quotaPolicy = makePolicy({ maxAssetsPerOwner: 1 });
 
-    await service.upload(makeInput({ variantRoles: [] }), ownerActor(), quotaPolicy);
+    await service.upload(
+      makeInput({ variantRoles: [] }),
+      ownerActor(),
+      quotaPolicy,
+    );
     const putsAfterFirst = blobFake.puts.length;
 
     await expect(
@@ -422,6 +443,78 @@ describe("quotas propriétaire+tenant", () => {
   });
 });
 
+describe("horodatage injecté par opération (discipline Trust)", () => {
+  it("refuse upload et delete sans actor.now valide, sans écriture", async () => {
+    const { service, blobFake } = setup();
+
+    await expect(
+      service.upload(
+        makeInput({ variantRoles: [] }),
+        ownerActor({ now: undefined }),
+        makePolicy(),
+      ),
+    ).rejects.toThrow(/actor\.now/);
+    expect(blobFake.puts).toHaveLength(0);
+
+    const asset = await service.upload(
+      makeInput({ variantRoles: [] }),
+      ownerActor(),
+      makePolicy(),
+    );
+    await expect(
+      service.delete(asset.id, ownerActor({ now: undefined }), "tenant-1"),
+    ).rejects.toThrow(/actor\.now/);
+    expect(await service.getAsset(asset.id)).not.toBeNull();
+  });
+
+  it("accepte l'entrée bytes du périmètre (alternative à buffer)", async () => {
+    const { service } = setup();
+
+    const asset = await service.upload(
+      makeInput({ buffer: undefined, bytes: BYTES, variantRoles: [] }),
+      ownerActor(),
+      makePolicy(),
+    );
+
+    expect(asset.sizeBytes).toBe(BYTES.length);
+    expect(asset.provenance.at).toBe(NOW.toISOString());
+  });
+});
+
+describe("uploads concurrents du même propriétaire", () => {
+  it("sérialise par propriétaire+tenant : le quota agrégé n'est jamais dépassé", async () => {
+    const { service } = setup({ delayMs: 20 });
+    const quotaPolicy = makePolicy({ maxAssetsPerOwner: 2 });
+
+    const results = await Promise.allSettled([
+      service.upload(
+        makeInput({ variantRoles: ["avatar"] }),
+        ownerActor(),
+        quotaPolicy,
+      ),
+      service.upload(
+        makeInput({ variantRoles: ["avatar"] }),
+        ownerActor(),
+        quotaPolicy,
+      ),
+      service.upload(
+        makeInput({ variantRoles: ["avatar"] }),
+        ownerActor(),
+        quotaPolicy,
+      ),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(2);
+    expect(rejected).toHaveLength(1);
+    expect(
+      String(rejected[0].status === "rejected" ? rejected[0].reason : ""),
+    ).toMatch(/maxAssetsPerOwner/);
+    expect(await service.listByOwner(USER_OWNER, "tenant-1")).toHaveLength(2);
+  });
+});
+
 describe("suppression", () => {
   it("pose le tombstone, supprime les blobs et masque l'asset", async () => {
     const { service, blobFake } = setup();
@@ -449,9 +542,7 @@ describe("suppression", () => {
     for (const variant of asset.variants) {
       expect(await blobFake.store.get(blobKeyOf(variant.url))).toBeNull();
     }
-    await expect(
-      service.resolveUrl(asset.id, "gallery"),
-    ).resolves.toBeNull();
+    await expect(service.resolveUrl(asset.id, "gallery")).resolves.toBeNull();
   });
 
   it("refuse un delete par un autre propriétaire et par un autre tenant", async () => {
@@ -576,6 +667,7 @@ describe("propriété space via contexte explicite", () => {
     const member: MediaActor = {
       id: "user-9",
       tenantId: "tenant-1",
+      now: NOW,
       spaceMembership: { spaceSubject: SPACE_OWNER, role: "member" },
     };
 
@@ -594,7 +686,11 @@ describe("propriété space via contexte explicite", () => {
       ),
     ).rejects.toThrow(/not the owner/);
     await expect(
-      service.delete(asset.id, { id: "user-9", tenantId: "tenant-1" }, "tenant-1"),
+      service.delete(
+        asset.id,
+        { id: "user-9", tenantId: "tenant-1" },
+        "tenant-1",
+      ),
     ).rejects.toThrow(/not the owner/);
 
     const deleted = await service.delete(asset.id, member, "tenant-1");
