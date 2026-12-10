@@ -21,6 +21,7 @@ import type { IdentityStore } from "@mosaix/ports-identity-store";
 import type { MiddlewareResponse } from "@mosaix/contracts/bac";
 import {
   apiRouteRegistry as frameworkApiRouteRegistry,
+  isWebhookExemption,
   systemRouteRegistry as frameworkSystemRouteRegistry,
   type ApiRouteHandler as FrameworkApiRouteHandler,
 } from "@mosaix/api-runtime";
@@ -244,14 +245,10 @@ export function isBacActivationWebhookExemption(
   method: string,
   pathname: string,
 ): boolean {
-  if (method.toUpperCase() !== "POST") return false;
-  if (
-    pathname === "/api/payments/webhook" ||
-    pathname === "/api/commerce/checkout/webhook"
-  ) {
-    return true;
-  }
-  return /^\/api\/shifty\/webhooks\/[^/]+$/u.test(pathname);
+  // M-006 T2-2 Lot A : prédicat canonique UNIQUE dans @mosaix/contracts
+  // (ré-exporté par @mosaix/api-runtime), partagé avec le tagging d'owner
+  // de BacRuntime.activateBacs — plus aucune copie locale de la logique.
+  return isWebhookExemption(method, pathname);
 }
 
 export type ApiRouteHandler = (
@@ -267,10 +264,22 @@ export type ApiRouteHandler = (
 // `@mosaix/api-runtime`. Il n'existe plus de second registre concurrent ni de
 // pont de recopie à maintenir en synchronisation.
 export const apiRouteRegistry = {
-  register(handler: ApiRouteHandler): void {
+  /**
+   * Enregistre un handler agrégé. `owner` (M-006 T2-2 Lot A) = bacId
+   * canonique du BAC propriétaire de la surface : l'entrée est alors
+   * retirable sélectivement via `removeByOwner(owner)` du registre
+   * framework (ci-dessous), sans toucher les autres surfaces. Absent =
+   * entrée historique/système, jamais retirée par owner.
+   */
+  register(handler: ApiRouteHandler, owner?: string): void {
     frameworkApiRouteRegistry.register(
       handler as unknown as FrameworkApiRouteHandler,
+      owner,
     );
+  },
+  /** Retrait sélectif par owner canonique (M-006 T2-2 Lot A) — délègue au registre framework unique. Retourne le nombre retiré. */
+  removeByOwner(owner: string): number {
+    return frameworkApiRouteRegistry.removeByOwner(owner);
   },
   getHandlers(): ApiRouteHandler[] {
     return frameworkApiRouteRegistry.getHandlers() as unknown as ApiRouteHandler[];
@@ -455,7 +464,7 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
       break;
   }
   return false;
-});
+}, "citadelle");
 
 // 6a-bis. Imperia governance API — /api/imperia/*.
 // The controller comes from the BAC's public composition root; the dispatcher
@@ -474,7 +483,7 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     tenantId: ctx.tenantId,
     controller,
   });
-});
+}, "imperia");
 
 // 6a-ter. Solara social API — /api/solara/*. The controller/router come from
 // the BAC's public composition root via the injected factory; without it the
@@ -494,11 +503,21 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     router,
     db: ctx.db,
   });
-});
+}, "solara");
 
 // 6a-ter-bis. Commerce orders API — /api/commerce/*. The controller/router
 // come from the BAC's public composition root via the injected factory;
 // without it the route stays unregistered (honest 404).
+// M-006 T2-2 Lot A — LIMITE PRÉCISE, closure NON tagguée : ce handler
+// agrégé sert sur le MÊME Router les routes métier ET
+// POST /api/commerce/checkout/webhook (monté par
+// mountCommerceControllerRoutes, apps/commerce). Le tagguer owner
+// "commerce" permettrait un retrait physique qui tuerait aussi le
+// webhook exempté — la séparation exigerait de scinder la route webhook
+// hors du Router agrégé (restructuration hors lot). Fermeture physique
+// actuelle : gate T1 uniquement (le webhook passe, le reste est gaté).
+// Commerce n'a par ailleurs aucun descripteur runtime SSR à shutdown
+// (BacDescriptor render-only) : aucun cycle de vie à isoler ici.
 apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
   if (!parsedUrl.pathname.startsWith("/api/commerce/")) {
     return false;
@@ -533,11 +552,15 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     isAuthenticated: ctx.isAuthenticated,
     controller,
   });
-});
+}, "portfolio");
 
 // 6a-quinquies. Trust API — /api/trust/* (ADR-0053 lot 4a). The service
 // comes from @mosaix/trust via the injected factory; without it the route
 // stays unregistered (honest 404) instead of serving fabricated trust data.
+// M-006 T2-2 Lot A : volontairement SANS owner — /api/trust/* est une
+// exemption plateforme permanente du gate (jamais dans la table T1), pas
+// la surface d'un BAC désactivable ; un owner "trust" soumettrait à tort
+// cette surface au retrait physique par owner.
 apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
   if (!parsedUrl.pathname.startsWith("/api/trust/")) {
     return false;
@@ -568,7 +591,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     currentUserId: ctx.currentUser.id,
     proposalService,
   });
-});
+}, "spaces");
 
 // 6c. Space creation — POST /api/spaces (powers the "Créer un Space" form).
 // The domain service comes from the project's composition root; without it the
@@ -586,7 +609,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     tenantId: ctx.tenantId,
     spaceService,
   });
-});
+}, "spaces");
 
 // 6d. Space profile update — POST /api/spaces/:spaceId/profile.
 // Editable identity only (name/category/customDomain): slug and plan are
@@ -612,7 +635,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     spaceService: spaceProfileService,
     canManage: canManageSpace,
   });
-});
+}, "spaces");
 
 // 6e. Space module toggle (formulaire dashboard + JSON) —
 // POST /api/spaces/:spaceId/capabilities. Bascule persistée via le port
@@ -639,7 +662,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     spaceService: spaceModuleService,
     canManage: canManageSpace,
   });
-});
+}, "spaces");
 
 // 7. Feed & Realtime Posts API
 apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
@@ -668,7 +691,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     currentUserId: ctx.isAuthenticated === false ? "guest" : ctx.currentUser.id,
     messagingService,
   });
-});
+}, "beam");
 
 // 8. Compliance (PSP, GDPR, SSE)
 apiRouteRegistry.register((req, res, parsedUrl, ctx) =>

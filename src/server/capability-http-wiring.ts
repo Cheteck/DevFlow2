@@ -27,6 +27,13 @@ import type { ApiDispatcherContext } from "./api-dispatcher.js";
 export const CAPABILITY_GRANTS_FILE = "config/capability-grants.json";
 
 /**
+ * Owner canonique (bacId nettoyé) du handler agrégé Portfolio passé à la
+ * façade dispatcher (M-006 T2-2 Lot A) : `removeByOwner("portfolio")` sur
+ * le registre framework retire exactement cette surface capability.
+ */
+export const PORTFOLIO_CAPABILITY_OWNER = "portfolio";
+
+/**
  * Pilot A routes. Paths mirror the BAC controller's public contract
  * (`/portfolio/vendables/{id}`, `/portfolio/vendables/search`) under the BAC
  * route prefix. Inputs are shaped for the capability executors; they never
@@ -193,7 +200,7 @@ export async function wirePortfolioCapabilityHttpSurface(
     options.mount(handler);
   } else {
     const { apiRouteRegistry } = await import("./api-dispatcher.js");
-    apiRouteRegistry.register(handler);
+    apiRouteRegistry.register(handler, PORTFOLIO_CAPABILITY_OWNER);
   }
 
   wired = true;

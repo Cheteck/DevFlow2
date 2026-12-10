@@ -29,6 +29,13 @@ import {
 
 export const SOLARA_POST_PERMISSION = "solara:post:create:tenant";
 
+/**
+ * Owner canonique (bacId nettoyé) du handler agrégé Solara passé à la
+ * façade dispatcher (M-006 T2-2 Lot A) : `removeByOwner("solara")` sur le
+ * registre framework retire exactement cette surface capability.
+ */
+export const SOLARA_CAPABILITY_OWNER = "solara";
+
 const SOLARA_EVENT_PUBLISH_PERMISSIONS = [
   "*:solara.post.published:publish:tenant",
   "*:solara.comment.created:publish:tenant",
@@ -217,7 +224,7 @@ export async function wireSolaraCapabilityHttpSurface(
     options.mount(handler);
   } else {
     const { apiRouteRegistry } = await import("./api-dispatcher.js");
-    apiRouteRegistry.register(handler);
+    apiRouteRegistry.register(handler, SOLARA_CAPABILITY_OWNER);
   }
 
   wired = true;

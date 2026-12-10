@@ -12,11 +12,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Router } from "@mosaix/http";
 import {
   BAC_ACTIVATION_GATE_TABLE,
+  apiRouteRegistry,
   dispatchApiRequest,
   isBacActivationWebhookExemption,
   resolveBacActivationGate,
   type ApiDispatcherContext,
+  type ApiRouteHandler,
 } from "./api-dispatcher.js";
+import { apiRouteRegistry as frameworkApiRouteRegistry } from "@mosaix/api-runtime";
+import { PORTFOLIO_CAPABILITY_OWNER } from "./capability-http-wiring.js";
+import { SOLARA_CAPABILITY_OWNER } from "./solara-capability-wiring.js";
 import { handleSolaraMediaServing } from "./routes/solara-routes.js";
 import type { BacActivationService } from "./bac-activation.js";
 
@@ -727,5 +732,65 @@ describe("serving média Solara gaté (/media/assets)", () => {
       ),
     ).rejects.toThrow("store should not be reached");
     expect(mediaServices).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("façade dispatcher — retrait sélectif capability par owner (M-006 T2-2 Lot A)", () => {
+  it("deux surfaces tagguées via register(handler, owner) : removeByOwner retire portfolio seule, solara reste servie via dispatchApiRequest réel", async () => {
+    const portfolioHandler: ApiRouteHandler = async (req, res, parsedUrl) => {
+      if (req.method !== "POST" || parsedUrl.pathname !== "/api/portfolio/vendables/search") {
+        return false;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ surface: "portfolio" }));
+      return true;
+    };
+    const solaraHandler: ApiRouteHandler = async (req, res, parsedUrl) => {
+      if (req.method !== "POST" || parsedUrl.pathname !== "/api/solara/posts") {
+        return false;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ surface: "solara" }));
+      return true;
+    };
+
+    apiRouteRegistry.register(portfolioHandler, PORTFOLIO_CAPABILITY_OWNER);
+    apiRouteRegistry.register(solaraHandler, SOLARA_CAPABILITY_OWNER);
+    try {
+      expect(frameworkApiRouteRegistry.hasOwner(PORTFOLIO_CAPABILITY_OWNER)).toBe(true);
+      expect(frameworkApiRouteRegistry.hasOwner(SOLARA_CAPABILITY_OWNER)).toBe(true);
+
+      const portfolioBefore = await run("POST", "/api/portfolio/vendables/search");
+      expect(portfolioBefore.handled).toBe(true);
+      expect(portfolioBefore.state.status).toBe(200);
+      expect(JSON.parse(portfolioBefore.state.body)).toEqual({ surface: "portfolio" });
+
+      const solaraBefore = await run("POST", "/api/solara/posts");
+      expect(solaraBefore.handled).toBe(true);
+      expect(JSON.parse(solaraBefore.state.body)).toEqual({ surface: "solara" });
+
+      // Retrait sélectif via la façade (délègue au registre framework).
+      // Compteur >= 1 : l'owner portfolio porte aussi la closure média
+      // tagguée du dispatcher lui-même (enregistrée à l'import du module)
+      // en plus de la surface capability factice ci-dessus — le retrait
+      // par owner métier les retire toutes, aucune autre.
+      expect(apiRouteRegistry.removeByOwner(PORTFOLIO_CAPABILITY_OWNER)).toBeGreaterThanOrEqual(1);
+      expect(frameworkApiRouteRegistry.hasOwner(PORTFOLIO_CAPABILITY_OWNER)).toBe(false);
+      expect(frameworkApiRouteRegistry.hasOwner(SOLARA_CAPABILITY_OWNER)).toBe(true);
+
+      // Portfolio : surface retirée -> fallback 404 problem+json identique.
+      const portfolioAfter = await run("POST", "/api/portfolio/vendables/search");
+      expect(portfolioAfter.handled).toBe(true);
+      expectGate404(portfolioAfter.state, "/api/portfolio/vendables/search");
+
+      // Solara : autre owner, toujours servie par le dispatcher réel.
+      const solaraAfter = await run("POST", "/api/solara/posts");
+      expect(solaraAfter.handled).toBe(true);
+      expect(solaraAfter.state.status).toBe(200);
+      expect(JSON.parse(solaraAfter.state.body)).toEqual({ surface: "solara" });
+    } finally {
+      frameworkApiRouteRegistry.removeByOwner(PORTFOLIO_CAPABILITY_OWNER);
+      frameworkApiRouteRegistry.removeByOwner(SOLARA_CAPABILITY_OWNER);
+    }
   });
 });

@@ -29,6 +29,13 @@ import {
 
 export const SPACES_MODULE_TOGGLE_PERMISSION = "spaces:module:toggle:tenant";
 
+/**
+ * Owner canonique (bacId nettoyé) du handler agrégé Spaces passé à la
+ * façade dispatcher (M-006 T2-2 Lot A) : `removeByOwner("spaces")` sur le
+ * registre framework retire exactement cette surface capability.
+ */
+export const SPACES_CAPABILITY_OWNER = "spaces";
+
 const SPACES_EVENT_PUBLISH_PERMISSIONS = [
   "*:spaces.space.created:publish:tenant",
   "*:spaces.module.enabled:publish:tenant",
@@ -145,7 +152,7 @@ export async function wireSpacesCapabilityHttpSurface(
     options.mount(handler);
   } else {
     const { apiRouteRegistry } = await import("./api-dispatcher.js");
-    apiRouteRegistry.register(handler);
+    apiRouteRegistry.register(handler, SPACES_CAPABILITY_OWNER);
   }
 
   wired = true;
