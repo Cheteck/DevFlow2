@@ -26,7 +26,6 @@ import { sendProblemResponse } from "./http-errors.js";
 import {
   PostgresPlatformSettingsStore,
   createPlatformSettingsService,
-  loadConfig,
   ConsoleLogger,
   FileLogger,
   type Logger,
@@ -171,18 +170,12 @@ const logger: Logger = {
   },
 };
 
-// La configuration est chargée et validée par initializeShell() (fail-fast
-// explicite à l'initialisation, jamais à l'import — M-006 Lot 1).
-// Immuable après validation : pas de reload, pas de cache, pas de résolution DB dans ce lot.
-
-// Détection de l'environnement de production pour le fail-fast conditionnel.
-// MOSAIX_ENV est canonique, NODE_ENV est l'alias legacy (convention S-05).
-function appEnvIsProduction(): boolean {
-  return (
-    (process.env.MOSAIX_ENV ?? process.env.NODE_ENV ?? "development") ===
-    "production"
-  );
-}
+// La validation de l'environnement est portée par createApplication()
+// (bootstrap/app.ts : dotenv → validateEnv → loadConfig, fail-fast explicite
+// à l'initialisation, jamais à l'import — M-006 Lots 1-2). L'ancien appel
+// loadConfig jeté d'initializeShell était redondant avec cette validation :
+// supprimé au Lot 2, aucun autre usage dans ce fichier.
+// Immuable après validation : pas de reload, pas de cache, pas de résolution DB dans ces lots.
 
 // Server decoupling modules
 import { handleMaintenanceGate } from "../server/middleware/maintenance-gate.js";
@@ -236,7 +229,7 @@ import { renderHomePage } from "./pages/home-page.js";
 // n'exécute plus aucun bootstrap (ni await, ni registration, ni connexion DB).
 // L'état de module est assigné par initializeShell() puis lu au moment de la
 // requête par les fonctions de ce fichier (inchangé).
-let initializationPromise: Promise<void> | null = null;
+let initializationPromise: Promise<ShellConfiguration> | null = null;
 
 let app!: Awaited<ReturnType<typeof createApplication>>;
 let compositionOverrideManager!: Awaited<
@@ -247,18 +240,23 @@ let platformSettingsService!: ReturnType<typeof createPlatformSettingsService>;
 let persistedPlatformThemeId: string | null = null;
 
 /**
- * Initialise le Shell : loggers → configuration validée → createApplication
- * (DB, garde migrations fail-fast) → thème → configuration déclarative →
- * règles d'accès BAC → composition auth partagée → feature flags → réglages
- * plateforme → descriptors BAC → thème plateforme persisté.
+ * Initialise le Shell : loggers → createApplication (dotenv + validation
+ * fail-fast de l'environnement, DB, garde migrations) → thème →
+ * configuration déclarative → règles d'accès BAC → composition auth
+ * partagée → feature flags → réglages plateforme → descriptors BAC →
+ * thème plateforme persisté.
+ *
+ * @returns la ShellConfiguration normalisée : même instance que l'état de
+ * module lu par les composants Shell (M-006 Lot 2 — jamais une copie),
+ * transmise par start.ts à startMosaix pour la configuration unique.
  *
  * Idempotente et sûre concurrente : deux appels simultanés partagent la même
  * promesse d'initialisation ; un appel après complétion est un no-op résolu.
  * Si l'initialisation échoue, la promesse est libérée pour permettre un
  * nouvel essai.
  */
-export function initializeShell(): Promise<void> {
-  initializationPromise ??= (async (): Promise<void> => {
+export function initializeShell(): Promise<ShellConfiguration> {
+  initializationPromise ??= (async (): Promise<ShellConfiguration> => {
     shellConfigLoader = new FileShellConfigLoader(
       FileShellConfigLoader.defaultConfigPath(process.cwd()),
     );
@@ -270,8 +268,9 @@ export function initializeShell(): Promise<void> {
     );
     consoleLogger = new ConsoleLogger("info", { component: "ShellServer" });
 
-    // Configuration chargée et validée au démarrage (fail-fast explicite).
-    loadConfig(undefined, { isProduction: appEnvIsProduction() });
+    // Validation fail-fast de l'environnement : portée par createApplication()
+    // ci-dessous (bootstrap/app.ts charge dotenv puis validateEnv + loadConfig).
+    // Aucun second loadConfig ici : son résultat était jeté (M-006 Lot 2).
 
     logger.info("Boot: createApplication starting");
     app = await createApplication();
@@ -360,6 +359,11 @@ export function initializeShell(): Promise<void> {
         { message: err instanceof Error ? err.message : String(err) },
       );
     }
+
+    // M-006 Lot 2 : l'instance unique de module, retournée telle quelle —
+    // start.ts la transmet à startMosaix (configuration unique, pas de copie,
+    // pas de seconde lecture de shell.config.json côté serveur).
+    return configResult.config;
   })();
   // Échec : libérer la promesse pour autoriser un nouvel essai (les appelants
   // concurrents partagent la promesse rejetée d'origine).

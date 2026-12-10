@@ -24,8 +24,12 @@ const control = createServerControl();
 // Initialisation explicite du Shell (M-006 Lot 1, ADR-0056 §Décision 1-2) :
 // DB + garde migrations fail-fast AVANT startMosaix — importer le Shell ne
 // monte plus rien. startMosaix seul (hôte tiers) reste un mode sans DB.
-await initializeShell();
+// M-006 Lot 2 (configuration unique) : l'instance retournée par
+// initializeShell — même référence que celle des composants Shell — est
+// transmise à startMosaix : shell.config.json n'est lu qu'une seule fois.
+const shellConfiguration = await initializeShell();
 const server = await startMosaix({
+  shellConfig: shellConfiguration,
   shellModule: withServerControl(createProjectShell(), control),
   logger,
   container,

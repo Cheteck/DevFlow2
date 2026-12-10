@@ -1,8 +1,13 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadAppConfig, resolveEnvPort } from "./config-loader.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  loadAllConfig,
+  loadAppConfig,
+  resolveEnvPort,
+  type ShellConfiguration,
+} from "./config-loader.js";
 
 const PORT_KEYS = ["MOSAIX_PORT", "APP_PORT", "PORT"] as const;
 
@@ -80,5 +85,93 @@ describe("resolveEnvPort", () => {
     expect(() => resolveEnvPort({ MOSAIX_PORT: "0" })).toThrow(/MOSAIX_PORT/);
     expect(() => resolveEnvPort({ MOSAIX_PORT: "65536" })).toThrow(/MOSAIX_PORT/);
     expect(() => resolveEnvPort({ APP_PORT: "abc" })).toThrow(/APP_PORT/);
+  });
+});
+
+/**
+ * M-006 Lot 2 (configuration unique) — lecture unique prouvée par le
+ * comportement fichier, sans espionner loadShellConfig : loadAllConfig
+ * (même module) appelle loadShellConfig directement, sans point d'injection
+ * namespace espionnable proprement (un vi.mock du module lui-même serait un
+ * auto-mock fragile du code testé). La preuve directe de non-lecture : avec
+ * override, un fichier ABSENT puis CORROMPU est toléré (une lecture/parse
+ * échouerait) et l'objet retourné est l'override lui-même (même référence) ;
+ * sans override, le fichier présent est bien lu et l'absence échoue
+ * (chemin historique inchangé).
+ */
+describe("loadAllConfig — override shellConfig (M-006 Lot 2)", () => {
+  const dirs: string[] = [];
+
+  const override: ShellConfiguration = {
+    branding: { platformName: "OverrideSentinel" },
+    navigation: { primary: [] },
+    layouts: {},
+    workspaces: {},
+  };
+
+  beforeEach(() => {
+    for (const key of PORT_KEYS) vi.stubEnv(key, "");
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await Promise.all(
+      dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+    );
+  });
+
+  async function writeProject(shellFile: string | null): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), "mosaix-loadall-"));
+    dirs.push(dir);
+    const configDir = join(dir, "config");
+    await mkdir(configDir);
+    await writeFile(
+      join(configDir, "app.config.ts"),
+      `export default { port: 0, host: "127.0.0.1" };\n`,
+      "utf8",
+    );
+    await writeFile(join(configDir, "bacs.json"), `{ "bacs": [] }\n`, "utf8");
+    if (shellFile !== null) {
+      await writeFile(join(configDir, "shell.config.json"), shellFile, "utf8");
+    }
+    return dir;
+  }
+
+  it("avec override : fichier absent toléré, override retourné tel quel (même référence)", async () => {
+    const dir = await writeProject(null);
+
+    const config = await loadAllConfig(dir, { shellConfig: override });
+
+    expect(config.shell).toBe(override);
+  });
+
+  it("avec override : fichier présent mais corrompu ignoré (aucune relecture)", async () => {
+    const dir = await writeProject("{ ceci n'est pas du JSON");
+
+    const config = await loadAllConfig(dir, { shellConfig: override });
+
+    expect(config.shell).toBe(override);
+    expect(config.shell.branding.platformName).toBe("OverrideSentinel");
+  });
+
+  it("sans override : le fichier shell.config.json est lu (chemin historique)", async () => {
+    const dir = await writeProject(
+      JSON.stringify({
+        branding: { platformName: "FileSentinel" },
+        navigation: { primary: [] },
+        layouts: {},
+        workspaces: {},
+      }),
+    );
+
+    const config = await loadAllConfig(dir);
+
+    expect(config.shell.branding.platformName).toBe("FileSentinel");
+  });
+
+  it("sans override : fichier absent -> échec historique (throw ENOENT)", async () => {
+    const dir = await writeProject(null);
+
+    await expect(loadAllConfig(dir)).rejects.toThrow(/ENOENT/);
   });
 });

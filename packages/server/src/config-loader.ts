@@ -18,9 +18,20 @@ export interface PlatformConfigExt extends PlatformConfig {
 
 export interface ShellConfiguration {
   readonly branding: { readonly platformName: string; readonly logo?: string };
-  readonly navigation: { readonly primary: readonly unknown[] };
-  readonly layouts: Record<string, unknown>;
-  readonly workspaces: Record<string, unknown>;
+  // M-006 Lot 2 : `navigation` décrit les deux formes réelles — brute
+  // historique (`primary`, absente du fichier actuel) et normalisée du loader
+  // pipeline (`groups`/`globalItems`/`defaultAfterLoginRoute`, transmise en
+  // override par l'hôte). `layouts`/`workspaces` sont optionnels : ni la
+  // forme normalisée ni le fichier brut actuel ne les portent. Le chemin
+  // sans override conserve sa forme brute telle quelle.
+  readonly navigation: {
+    readonly primary?: readonly unknown[];
+    readonly groups?: readonly unknown[];
+    readonly globalItems?: readonly unknown[];
+    readonly defaultAfterLoginRoute?: string;
+  };
+  readonly layouts?: Record<string, unknown>;
+  readonly workspaces?: Record<string, unknown>;
 }
 
 export interface AppConfig {
@@ -145,11 +156,25 @@ export async function loadBacsConfig(configPath: string): Promise<BacConfig> {
   return loadJsonFile(configPath);
 }
 
-/** Charge tous les fichiers de config */
-export async function loadAllConfig(basePath: string): Promise<AppConfig> {
+/**
+ * Charge tous les fichiers de config.
+ *
+ * M-006 Lot 2 (configuration unique) : si `options.shellConfig` est fourni
+ * (ShellConfiguration déjà chargée et normalisée par l'hôte — même instance
+ * que celle utilisée par les composants Shell), shell.config.json n'est PAS
+ * relu. Fallback fichier absent : avec override, un fichier absent (ou
+ * illisible) est toléré — l'override fait foi (le loader pipeline retombe
+ * alors sur la configuration minimale) ; sans override, le chemin historique
+ * relit le fichier brut via loadShellConfig et échoue s'il est absent. Les
+ * hôtes tiers sans override conservent donc le comportement historique.
+ */
+export async function loadAllConfig(
+  basePath: string,
+  options?: { readonly shellConfig?: ShellConfiguration },
+): Promise<AppConfig> {
   const config = await loadAppConfig(`${basePath}/config/app.config.ts`);
   const [shell, bacs] = await Promise.all([
-    loadShellConfig(`${basePath}/config/shell.config.json`),
+    options?.shellConfig ?? loadShellConfig(`${basePath}/config/shell.config.json`),
     loadBacsConfig(`${basePath}/config/bacs.json`),
   ]);
   return { ...config, shell, bacs };

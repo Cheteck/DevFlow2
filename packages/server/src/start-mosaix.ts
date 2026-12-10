@@ -8,7 +8,7 @@ import { createServerKernel, type ServerKernel, createFailFastMiddleware, create
 import { MiddlewarePipeline, adaptLoadedMiddleware, apiRouteRegistry } from "@mosaix/api-runtime";
 import { type BacRuntimeInitContext } from "@mosaix/bac-runtime";
 import type { ShellModule, ExperienceResolverLike } from "@mosaix/contracts";
-import { loadAllConfig } from "./config-loader.js";
+import { loadAllConfig, type ShellConfiguration } from "./config-loader.js";
 import {
   discoverAndLoadBacs,
   activateBacs,
@@ -119,6 +119,13 @@ function createConsoleLogger(): LoggingPort {
 export interface StartMosaixOptions {
   readonly configPath?: string;           // base path (default: process.cwd())
   readonly shellModule?: ShellModule;     // override pour tests
+  /**
+   * M-006 Lot 2 (configuration unique) : ShellConfiguration déjà chargée et
+   * normalisée par l'hôte (même instance que celle des composants Shell),
+   * transmise à loadAllConfig — shell.config.json n'est alors pas relu.
+   * Absent = relecture brute historique du fichier (hôtes tiers inchangés).
+   */
+  readonly shellConfig?: ShellConfiguration;
   readonly logger?: LoggingPort;
   /**
    * Conteneur parent pour l'initialisation des BACs. Permet aux BACs de
@@ -160,7 +167,10 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 
   // 1. LOAD CONFIG
   logger.info("[Mosaix] Loading configuration...");
-  const config = await loadAllConfig(basePath);
+  const config = await loadAllConfig(
+    basePath,
+    options.shellConfig ? { shellConfig: options.shellConfig } : undefined,
+  );
   logger.info("[Mosaix] Configuration loaded", {
     platform: config.platform.name,
     shell: config.shell.branding?.platformName,

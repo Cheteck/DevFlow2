@@ -9,10 +9,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-const { events, fakeKernel, capturedKernelConfig, capturedInitContext } = vi.hoisted(() => {
+const { events, fakeKernel, capturedKernelConfig, capturedInitContext, capturedLoadAllConfigOptions } = vi.hoisted(() => {
   const events: string[] = [];
   const capturedKernelConfig: { port?: number; host?: string } = {};
   const capturedInitContext: { context?: unknown } = {};
+  const capturedLoadAllConfigOptions: { options?: unknown } = {};
   const fakeKernel = {
     onRequest: () => {},
     start: async () => {
@@ -20,30 +21,36 @@ const { events, fakeKernel, capturedKernelConfig, capturedInitContext } = vi.hoi
     },
     stop: async () => {},
   };
-  return { events, fakeKernel, capturedKernelConfig, capturedInitContext };
+  return { events, fakeKernel, capturedKernelConfig, capturedInitContext, capturedLoadAllConfigOptions };
 });
 
 vi.mock("./config-loader.js", () => ({
-  loadAllConfig: async () => ({
-    platform: {
-      defaultBacId: "home",
-      fallbackBacId: "home",
-      compositionId: "default",
-      defaultThemeId: "default",
-      maintenanceMode: false,
-      requestTimeoutMs: 1000,
-      port: 0,
-      host: "127.0.0.1",
-    },
-    shell: {
-      branding: { platformName: "Test" },
-      navigation: { primary: [] },
-      layouts: {},
-      workspaces: {},
-    },
-    bacs: { bacs: [] },
-    plugins: [],
-  }),
+  loadAllConfig: async (
+    _basePath: string,
+    options?: { shellConfig?: unknown },
+  ) => {
+    capturedLoadAllConfigOptions.options = options;
+    return {
+      platform: {
+        defaultBacId: "home",
+        fallbackBacId: "home",
+        compositionId: "default",
+        defaultThemeId: "default",
+        maintenanceMode: false,
+        requestTimeoutMs: 1000,
+        port: 0,
+        host: "127.0.0.1",
+      },
+      shell: options?.shellConfig ?? {
+        branding: { platformName: "Test" },
+        navigation: { primary: [] },
+        layouts: {},
+        workspaces: {},
+      },
+      bacs: { bacs: [] },
+      plugins: [],
+    };
+  },
 }));
 
 vi.mock("@mosaix/http", () => ({
@@ -101,6 +108,8 @@ describe("startMosaix boot sequence", () => {
     });
 
     expect(initialize).toHaveBeenCalledTimes(1);
+    // Sans override shellConfig : aucun second argument transmis (historique).
+    expect(capturedLoadAllConfigOptions.options).toBeUndefined();
     expect(events).toEqual(["bac-init", "shell-init", "kernel-start"]);
     // Le port/hôte configurés parviennent au kernel : aucune valeur en dur.
     expect(capturedKernelConfig).toMatchObject({ port: 0, host: "127.0.0.1" });
@@ -109,6 +118,37 @@ describe("startMosaix boot sequence", () => {
       container: { get: (token: string) => unknown };
     }).container;
     expect(bacContainer.get("databasePort")).toBe(databasePort);
+
+    await server.stop();
+  });
+
+  it("transmet shellConfig à loadAllConfig (M-006 Lot 2 : aucun second argument sans override, override transmis sinon)", async () => {
+    const shellConfig = {
+      branding: { platformName: "OverrideBrand" },
+      navigation: { primary: [] },
+      layouts: {},
+      workspaces: {},
+    };
+
+    const server = await startMosaix({
+      configPath: ".",
+      shellConfig,
+      shellModule: {
+        handleRequest: async () => null,
+      },
+    });
+
+    // L'override de l'hôte parvient à loadAllConfig : shell.config.json
+    // n'est alors pas relu par le serveur (configuration unique).
+    expect(capturedLoadAllConfigOptions.options).toEqual({ shellConfig });
+    // Et il alimente le contexte d'init BAC via le merge inchangé
+    // {...config.platform, ...config.shell, bacs}.
+    const initConfig = (
+      capturedInitContext.context as {
+        config: { branding?: { platformName?: string } };
+      }
+    ).config;
+    expect(initConfig.branding?.platformName).toBe("OverrideBrand");
 
     await server.stop();
   });
