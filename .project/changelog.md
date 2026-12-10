@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-10 — UI/UX vague 2 : Lighthouse 1.00/1.00/1.00 sur 12 pages + Solidarity câblé PG
+
+### Fixed
+- **Contraste WCAG AA systématique en mode sombre** (`theme-bridge`) : token `767676` retiré au profit de garde-fous mesurés — `secondary`/`primary`/`on-surface-variant` éclaircis quand le ratio réel sur carte/teinte échoue (luminance + fond teinté 10-15 %), statuts texte (warning/success/error/info) éclaircis, fonds pleins assombris (`primary-solid`, texte blanc lisible), valeurs DIRECTES en sombre (le `var(--mx-*)` court-circuitait les fallbacks). Migration massive `bg-primary` → `bg-primary-solid` (33+67 occurrences, 21 fichiers). Accents Spaces en double variante texte/solide (usages incompatibles). Textes `on-surface-variant/50|70` portés en plein sur les vraies lectures.
+- **Ordre des titres** : h3→h2 (cartes home, consoles Imperia, compte Citadelle, dashboard Portfolio, Vue opérationnelle Solidarity). `inert` sur le tiroir compte utilisateur fermé.
+- **Solidarity câblé Postgres** : `createSolidarityWiredDescriptor(db)` + `bac-wiring` passe `db` — la vue lisait un service absent (toujours vide) alors que les tables contenaient 31 lignes seedées réalistes (couvertures 60/76/100/0 %). Vérifié bout-en-bout : compte réel `admin:create`, login, `/solidarity` affiche 6 besoins ouverts, 68 % couvert, 1480/2170 ; `?view=needs` affiche les 6 cartes avec barres de couverture.
+
+### Verified
+- **Lighthouse 12/12 pages à Accessibility 1.00, SEO 1.00, Best Practices 1.00, zéro échec** (accueil, commerce, solara, spaces, imperia, citadelle, beam, portfolio, booking, solidarity, login, developer-portal) — serveur éphémère :3010 après migration `trust.statements.v1.001`, 0 erreur console.
+- Tests : 47+42 verts sur les surfaces touchées ; tsc propre sur les fichiers modifiés.
+- Note : le commit portfolio `6808fc2` a embarqué 6 fichiers déjà stagés par un autre agent (media-management) — signalé, non réécrit.
+
 ## 2026-12-10 — UI/UX : HMR reload fonctionnel, a11y (inert/meta/label), launcher mobile
 
 ### Fixed
