@@ -31,7 +31,10 @@ import type { UserService } from "../../apps/citadelle/src/composition-root.js";
 import type { ImperiaGovernanceController } from "../../apps/imperia/src/composition-root.js";
 import { handleImperiaRoutes } from "./routes/imperia-routes.js";
 import type { Router as SdkRouter } from "@mosaix/http";
-import { handleSolaraRoutes } from "./routes/solara-routes.js";
+import {
+  handleSolaraMediaServing,
+  handleSolaraRoutes,
+} from "./routes/solara-routes.js";
 import { handleTrustRoutes } from "./routes/trust-routes.js";
 import type { TrustService } from "../../packages/trust/src/index.js";
 import type { PortfolioController } from "../../apps/portfolio/src/composition-root.js";
@@ -58,6 +61,7 @@ import {
   type SpacesProfileRouteDeps,
 } from "./routes/spaces-routes.js";
 import { handleMcpRoutes } from "./routes/mcp-routes.js";
+import { handleCommerceRoutes } from "./routes/commerce-routes.js";
 import { handleBeamRoutes, type BeamMessagingPort } from "./routes/beam-routes.js";
 import { handleFeedRoutes } from "./routes/feed-routes.js";
 import { handleComplianceAndSystemRoutes } from "./routes/compliance-routes.js";
@@ -123,6 +127,9 @@ export interface ApiDispatcherContext {
   // Solara social API (GET/POST /api/solara/*). Same OCP injection rule: the
   // dispatcher never imports the BAC's layers; without it routes stay 404.
   buildSolaraServices?: (db: DatabasePort) => { router: SdkRouter };
+  // Commerce orders API (GET/POST /api/commerce/*). Same OCP injection rule:
+  // without it the routes stay 404 (honest, never fabricated).
+  buildCommerceServices?: (db: DatabasePort) => { router: SdkRouter };
   // Portfolio media handlers only (ADR-0054 Media-1): POST/DELETE/PATCH
   // /api/portfolio/vendables/{id}/media… Same OCP injection rule: the
   // dispatcher never imports the BAC's layers; without it routes stay 404.
@@ -372,6 +379,26 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
   }
   const { router } = ctx.buildSolaraServices(ctx.db);
   return handleSolaraRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    router,
+    db: ctx.db,
+  });
+});
+
+// 6a-ter-bis. Commerce orders API — /api/commerce/*. The controller/router
+// come from the BAC's public composition root via the injected factory;
+// without it the route stays unregistered (honest 404).
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/commerce/")) {
+    return false;
+  }
+  if (!ctx.buildCommerceServices) {
+    return false;
+  }
+  const { router } = ctx.buildCommerceServices(ctx.db);
+  return handleCommerceRoutes(req, res, parsedUrl, {
     currentUser: ctx.currentUser,
     tenantId: ctx.tenantId,
     isAuthenticated: ctx.isAuthenticated,
@@ -756,6 +783,18 @@ systemRouteRegistry.register(
       ctx.anonymizationOrchestrator,
       ctx.eventBackplane,
     ),
+);
+
+// Serving média Solara gaté (ADR-0055 lot MEDIA-2) : GET /media/assets/{id}/{role}.
+systemRouteRegistry.register(
+  (p) => p.startsWith("/media/assets/"),
+  async (req, res, parsedUrl, ctx) =>
+    handleSolaraMediaServing(req, res, parsedUrl, {
+      db: ctx.db,
+      currentUser: ctx.currentUser,
+      tenantId: ctx.tenantId,
+      isAuthenticated: ctx.isAuthenticated,
+    }),
 );
 
 // ADR-0040 U4 — plus de pont de recopie : les enregistrements ci-dessus

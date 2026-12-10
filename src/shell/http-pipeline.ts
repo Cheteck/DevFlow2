@@ -191,6 +191,7 @@ import { buildBeamServices } from "../server/beam-api-wiring.js";
 import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
 import { buildImperiaServices } from "../server/imperia-api-wiring.js";
 import { buildSolaraServices } from "../server/solara-api-wiring.js";
+import { buildCommerceServices } from "../server/commerce-api-wiring.js";
 import { buildPortfolioServices } from "../server/portfolio-api-wiring.js";
 import { buildTrustServices } from "../server/trust-api-wiring.js";
 import { resolveTenantId } from "./tenant-context.js";
@@ -983,6 +984,8 @@ async function handleRequest(
         buildImperiaServices,
         // Solara : réseau social (GET/POST /api/solara/*).
         buildSolaraServices,
+        // Commerce : commandes (GET/POST /api/commerce/*).
+        buildCommerceServices,
         // Portfolio media (ADR-0054 Media-1) : handlers média uniquement.
         buildPortfolioServices,
         buildTrustServices,
@@ -1330,7 +1333,7 @@ async function handleRequest(
     const widgetsHtml = `
     <div class="glass-card p-4 rounded-xl space-y-2 border border-outline-variant/20">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-primary">Plateforme MosaiX</span>
+        <span class="text-xs font-bold text-secondary">Plateforme MosaiX</span>
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
       </div>
       <p class="text-[11px] text-on-surface-variant">Hub décentralisé d'applications et d'espaces de travail.</p>

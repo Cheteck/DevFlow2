@@ -223,6 +223,42 @@ export const EXCEPTIONS = [
       "bac-migrations.ts ci-dessus.",
   },
   {
+    fromPathPrefix: "src/server/media-api-wiring.ts",
+    toSpecifierPrefix: "../../packages/media/",
+    reason:
+      "wiring Média (lot MEDIA-2, ADR-0055) : compose le service générique @mosaix/media " +
+      "depuis l'entrée publique en relatif, le package n'étant pas encore lié dans " +
+      "node_modules — même résorption que trust-api-wiring.ts ci-dessus (spécifieur " +
+      "@mosaix/media après `pnpm install`).",
+  },
+  {
+    fromPathPrefix: "src/server/media-api-wiring.ts",
+    toSpecifierPrefix: "../../packages/image-processing/",
+    reason:
+      "wiring Média (lot MEDIA-2) : SharpAdapter réel injecté au service générique via " +
+      "l'entrée publique en relatif — même résorption que trust-api-wiring.ts.",
+  },
+  {
+    fromPathPrefix: "src/server/media-api-wiring.ts",
+    toSpecifierPrefix: "../../packages/adapters/storage-local/",
+    reason:
+      "wiring Média (lot MEDIA-2) : LocalStorageAdapter réel sur la racine physique " +
+      "Portfolio, import relatif faute de liaison node_modules — même résorption.",
+  },
+  {
+    fromPathPrefix: "src/server/routes/solara-routes.ts",
+    toSpecifierPrefix: "../../../packages/media/",
+    reason:
+      "routes Média Solara (lot MEDIA-2) : MediaServiceError depuis l'entrée publique " +
+      "en relatif (profondeur routes/) — même résorption que trust-routes.ts.",
+  },
+  {
+    fromPathPrefix: "src/server/routes/solara-media-routes.test.ts",
+    toSpecifierPrefix: "../../../packages/media/",
+    reason:
+      "tests routes Média Solara (lot MEDIA-2) : même import relatif — même résorption.",
+  },
+  {
     fromPathPrefix: "packages/adapters/otp-database/",
     toType: "primitive",
     reason:
