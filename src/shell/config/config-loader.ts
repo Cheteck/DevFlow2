@@ -144,16 +144,16 @@ export class FileShellConfigLoader implements ShellConfigLoader {
     const audience = this.normalizeAudience(b);
 
     let permissions = this.normalizeStringList(b.permissions);
-    if (b.adminOnly === true && !(permissions ?? []).includes("platform:admin")) {
-      permissions = [...(permissions ?? []), "platform:admin"];
+    if (b.adminOnly === true && !(permissions ?? []).includes("platform:admin:access:platform")) {
+      permissions = [...(permissions ?? []), "platform:admin:access:platform"];
     }
-    // `adminOnly` n'est qu'un sucre de compatibilité : `platform:admin` est la
+    // `adminOnly` n'est qu'un sucre de compatibilité : `platform:admin:access:platform` est la
     // source unique. Un `adminOnly: false` explicite ne peut donc pas annuler
-    // une permission `platform:admin` (même sémantique que
+    // une permission `platform:admin:access:platform` (même sémantique que
     // `buildBacAccessRule`, pour les configs brutes).
     const adminOnly =
       b.adminOnly === true ||
-      (permissions?.includes("platform:admin") ?? false);
+      (permissions?.includes("platform:admin:access:platform") ?? false);
 
     const publicViews =
       this.normalizeStringList(b.publicViews) ??
@@ -183,7 +183,7 @@ export class FileShellConfigLoader implements ShellConfigLoader {
     }
     if (b.adminOnly === true && !Array.isArray(b.permissions)) {
       this.warn(
-        '`adminOnly` est déprécié : déclarez `permissions: ["platform:admin"]`.',
+        '`adminOnly` est déprécié : déclarez `permissions: ["platform:admin:access:platform"]`.',
       );
     }
 

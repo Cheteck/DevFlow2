@@ -19,12 +19,12 @@ export function buildBacAccessRule(bac: BacContribution): BacAccessRule {
     bac.audience ?? (bac.requiresAuth === false ? "public" : "authenticated");
   const publicViews =
     bac.publicViews ?? bac.anonymousViews ?? (audience === "public" ? [""] : []);
-  // `permissions: ["platform:admin"]` remplace `adminOnly` ; dérivé ici pour
+  // `permissions: ["platform:admin:access:platform"]` remplace `adminOnly` ; dérivé ici pour
   // que les configs brutes (tests, intégrations) et normalisées se comportent
   // de la même façon.
   const adminOnly =
     bac.adminOnly === true ||
-    (bac.permissions?.includes("platform:admin") ?? false);
+    (bac.permissions?.includes("platform:admin:access:platform") ?? false);
 
   return {
     bacId: bac.id,

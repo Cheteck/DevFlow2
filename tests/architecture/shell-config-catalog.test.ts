@@ -605,7 +605,7 @@ describe("Audit T1.4 — aucune projection de permissions n'accorde d'autorisati
 
 // ─── Audit T1.4 — adminOnly = sucre de compatibilité, sans voie parallèle ────
 
-describe("Audit T1.4 — adminOnly dérive uniquement de platform:admin", () => {
+describe("Audit T1.4 — adminOnly dérive uniquement de platform:admin:access:platform", () => {
   function derivedAdminOnly(bac: {
     adminOnly?: boolean;
     permissions?: string[];
@@ -625,21 +625,21 @@ describe("Audit T1.4 — adminOnly dérive uniquement de platform:admin", () => 
     return rules[0]?.adminOnly ?? false;
   }
 
-  it("adminOnly legacy est projeté en platform:admin", () => {
+  it("adminOnly legacy est projeté en platform:admin:access:platform", () => {
     expect(derivedAdminOnly({ adminOnly: true })).toBe(true);
     expect(derivedAdminOnly({ adminOnly: false })).toBe(false);
   });
 
-  it("permissions:[platform:admin] suffit à dériver adminOnly", () => {
-    expect(derivedAdminOnly({ permissions: ["platform:admin"] })).toBe(true);
+  it("permissions:[platform:admin:access:platform] suffit à dériver adminOnly", () => {
+    expect(derivedAdminOnly({ permissions: ["platform:admin:access:platform"] })).toBe(true);
     expect(derivedAdminOnly({ permissions: ["reporting:view"] })).toBe(false);
     expect(derivedAdminOnly({ permissions: [] })).toBe(false);
   });
 
-  it("le catalogue réel n'expose adminOnly que via platform:admin", () => {
+  it("le catalogue réel n'expose adminOnly que via platform:admin:access:platform", () => {
     for (const bac of config.bacContributions) {
-      const expected = bac.permissions?.includes("platform:admin") ?? false;
-      // Le chargeur a normalisé : adminOnly est aligné sur platform:admin.
+      const expected = bac.permissions?.includes("platform:admin:access:platform") ?? false;
+      // Le chargeur a normalisé : adminOnly est aligné sur platform:admin:access:platform.
       expect(Boolean(bac.adminOnly)).toBe(expected);
     }
     // Aucune contribution n'utilise `adminOnly` seul avec une autre permission.
@@ -647,17 +647,17 @@ describe("Audit T1.4 — adminOnly dérive uniquement de platform:admin", () => 
     expect(rawAdminOnly).toEqual([]);
   });
 
-  it("un adminOnly:false explicite ne peut pas annuler platform:admin", () => {
+  it("un adminOnly:false explicite ne peut pas annuler platform:admin:access:platform", () => {
     // Config brute (consommateur qui caste le JSON sans passer par le loader).
     expect(
       derivedAdminOnly({
         adminOnly: false,
-        permissions: ["platform:admin"],
+        permissions: ["platform:admin:access:platform"],
       }),
     ).toBe(true);
   });
 
-  it("le chargeur harmonise adminOnly avec platform:admin (source unique)", async () => {
+  it("le chargeur harmonise adminOnly avec platform:admin:access:platform (source unique)", async () => {
     const directory = mkdtempSync(path.join(os.tmpdir(), "mosaix-shellcfg-"));
     const file = path.join(directory, "shell.config.json");
     try {
@@ -671,7 +671,7 @@ describe("Audit T1.4 — adminOnly dérive uniquement de platform:admin", () => 
               route: "/legacy-admin",
               visibleInNavigation: true,
               adminOnly: false,
-              permissions: ["platform:admin"],
+              permissions: ["platform:admin:access:platform"],
               actions: [],
             },
           ],
@@ -680,9 +680,9 @@ describe("Audit T1.4 — adminOnly dérive uniquement de platform:admin", () => 
       );
       const loaded = await new FileShellConfigLoader(file).load();
       const bac = loaded.config.bacContributions[0];
-      // `platform:admin` gagne : `adminOnly` n'est qu'une projection.
+      // `platform:admin:access:platform` gagne : `adminOnly` n'est qu'une projection.
       expect(bac.adminOnly).toBe(true);
-      expect(bac.permissions).toContain("platform:admin");
+      expect(bac.permissions).toContain("platform:admin:access:platform");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

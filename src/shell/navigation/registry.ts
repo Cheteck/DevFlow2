@@ -108,11 +108,11 @@ function fromBac(bac: BacContribution): NavRegistryEntry {
     route: bac.route,
     requiresAuth:
       audience === "authenticated" && !publicViews.includes(bac.defaultView ?? ""),
-    // `permissions: ["platform:admin"]` est le remplacement déclaratif de
+    // `permissions: ["platform:admin:access:platform"]` est le remplacement déclaratif de
     // `adminOnly` ; on dérive le drapeau pour les configs construites à la main.
     adminOnly:
       bac.adminOnly === true ||
-      (bac.permissions?.includes("platform:admin") ?? false),
+      (bac.permissions?.includes("platform:admin:access:platform") ?? false),
     ...(bac.permissions !== undefined
       ? { permissions: bac.permissions }
       : {}),

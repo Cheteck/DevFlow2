@@ -150,7 +150,7 @@ describe("buildNavRegistry", () => {
           route: "/imperia",
           visibleInNavigation: true,
           audience: "authenticated",
-          permissions: ["platform:admin"],
+          permissions: ["platform:admin:access:platform"],
           actions: [
             {
               id: "imp-status",
@@ -171,7 +171,7 @@ describe("buildNavRegistry", () => {
     expect(imperia).toMatchObject({
       requiresAuth: true,
       adminOnly: true,
-      permissions: ["platform:admin"],
+      permissions: ["platform:admin:access:platform"],
     });
     expect(registry.find((entry) => entry.id === "imp-status")?.group).toBe(
       "Gouvernance",
