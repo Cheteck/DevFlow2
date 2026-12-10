@@ -125,7 +125,14 @@ describe("createCapabilityHttpHandler (ADR-0043 G3)", () => {
     expect(res.status).toBe(200);
     expect(res.headers["Content-Type"]).toBe("application/json; charset=utf-8");
     expect(JSON.parse(String(res.body))).toEqual({ results: [{ id: "v1" }] });
-    expect(search).toHaveBeenCalledWith({ criteria: { limit: 5 } });
+    expect(search).toHaveBeenCalledWith(
+      { criteria: { limit: 5 } },
+      {
+        callerApp: "mosaix-http",
+        principal: { userId: "u1", roles: ["member"] },
+        tenant: TENANT,
+      },
+    );
   });
 
   it("maps a GET path param to the capability input", async () => {
