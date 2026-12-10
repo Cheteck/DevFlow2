@@ -7,6 +7,7 @@
 - **Déplacés** : 9 audits nov.–déc. 2026 → `.project/archive/audits-2026-12/` (historique, hors racine).
 - **Mis à jour (état code vérifié)** : `dashboard.md` (compteurs réels, P0-7/8/9 partiels, COD/delivery non livrés), `backlog/BACKLOG.md` (36 actifs ; `MIG-IMMUT-01`/`PLG-04` DONE ; namespace PROD-R03/R04/R08), `backlog/RELEASE-READINESS.md` (gate 2026-12-10, cases prouvées), `PRODUCTION_ROADMAP.md` (P0-7/8/9 PARTIEL), snapshots gelés (`PROJECT_OVERVIEW`, `PRODUCTION_AUDIT`, `CLEANUP_REPORT`).
 - **Données** : `scripts/seed-test-data-v2.mjs` — 703 lignes seed sur les tables vides de `mosaix_dev` (beam/booking/imperia/portfolio/spaces/solara/solidarity/developer-portal), idempotent, `--dry-run`/`--reset` ; savepoint doc `421ec56`.
+- **Vague 2 (même jour)** : `docs/` 40→26 (14 audits nov. archivés), `.project/reports/` 50→15 (36 pré-déc. archivés), `.project/working/` 10→4 (6 prompts one-shot supprimés), `.project/knowledge/` inchangé (0 expiré prouvé). Archive `audits-2026-12/` : 59 fichiers. Voir `DOC-CLEANUP-2026-12-10.md` §Vague 2.
 
 ## 2026-12-07 — Init BAC : conteneur enfant du conteneur applicatif
 

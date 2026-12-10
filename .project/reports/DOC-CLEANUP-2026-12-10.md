@@ -29,6 +29,19 @@ Résultat racine : **82 → 11 `.md`** (`AGENTS`, `README`, `FRAMEWORK`, `PACKAG
 | `.project/PRODUCTION_ROADMAP.md` | P0-7/8/9 : OPEN → PARTIEL avec preuves et manques précis. |
 | `.project/PROJECT_OVERVIEW.md`, `PRODUCTION_AUDIT.md`, `CLEANUP_REPORT.md` | Bannières « snapshot gelé » (ne plus éditer ; vérité = dashboard + AUDIT-ROADMAP 2026-12-09 + changelog). |
 
+## Vague 2 (même jour) — `docs/`, `.project/reports|working|knowledge`
+
+Inventaire complet re-fait (dates + suivi Git + références code). Critère identique : expiré = audit ponctuel nov. 2026 supersédé, zéro référence `*.{ts,js,mjs,json,yml}`.
+
+| Zone | Action | Détail |
+|---|---|---|
+| `docs/` (40 → 26) | 14 déplacés en archive | `dev-config-audit`, `nav-audit/nav-refonte-spec/nav-socle`, `plans/dev-server-modernization`, `UNIFIED_DEV_SERVER_ARCHITECTURE(.md+.html)`, `ui-package-audit*` (×2), `mobile-navbar-design-system`, `SERVER_CONTROL_API`, `IJIDEALS-ECOSYSTEM-ROADMAP`, `MOSAIX-ROADMAP-EVOLUTION`, `plans/citadelle-frontend-consolidation`. Restent : conventions BAC/architecture (déc.), `docs/bacs/*`, runbooks, `booking-payment-contract` (référencé par `packages/contracts`), ADR. |
+| `.project/reports/` (50 → 15) | 36 pré-décembre archivés, 0 supprimé | sessions + phases 01-05 du 2026-11-09/11, `strangler-*`, `quality-analysis-2026-11-03`, `architecture-sanity`, `DEV-SERVER-MIGRATION-PLAN`, `ETAT-DES-LIEUX`, `P0-MOSAIX-IJIDEALS-ETAT-DES-LIEUX`, `REPOSITORY_ECOSYSTEM_COHERENCE_AUDIT`, `migrations-*-2026-11-09` — conservés en archive (valeur historique), hors dossier actif. Restent : lots 1B/2C/2D/3/4/5/7 (déc.) + `AUDIT-ROADMAP` + ce rapport. |
+| `.project/working/` (10 → 4) | 6 supprimés | `chatgpt-context-bundle.md` + `chatgpt-prompt-2.md` (prompts ChatGPT one-shot du 2026-11-01), `commit-msg-7.txt`, `P1.1-P1.2-EXECUTION-PLAN.md`, `PLAN-GLOBAL-MVP-IJIDEALS.md`, `session-report-2026-10-31.md`. Restent : 4 plans déc. 2026 actifs. |
+| `.project/knowledge/` (11) | **0 touché** | Connaissance durable référencée (`auth-terminology`, GSD, runbooks C4, `component-documentation-convention` utilisé par `check-component-docs`) ; `mcp-tool-contracts` (déc.) et `capability-grants-inventory` (déc.) récents. Aucun expiré prouvé. |
+
+Archive totale `.project/archive/audits-2026-12/` : **59 fichiers**.
+
 ## Non touchés (volontaire)
 
 - ADR-0001→0047 (`.project/decisions/`) : mémoire verrouillée, seuls les récents ont été versionnés.
