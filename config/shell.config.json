@@ -173,6 +173,13 @@
         { "id": "sol-operations", "label": "Opérations", "icon": "emergency", "route": "/solidarity?view=list", "type": "navigate" },
         { "id": "sol-needs", "label": "Besoins", "icon": "inventory", "route": "/solidarity?view=needs", "type": "navigate" },
         { "id": "sol-volunteers", "label": "Bénévoles", "icon": "groups", "route": "/solidarity?view=volunteers", "type": "navigate" },
+        { "id": "sol-crises", "label": "Crises actives", "icon": "emergency", "route": "/solidarity?view=crises", "type": "navigate" },
+        { "id": "sol-donations", "label": "Dons & Ressources", "icon": "volunteer_activism", "route": "/solidarity?view=donations", "type": "navigate" },
+        { "id": "sol-hubs", "label": "Hubs logistiques", "icon": "warehouse", "route": "/solidarity?view=hubs", "type": "navigate" },
+        { "id": "sol-missions", "label": "Convois & Missions", "icon": "local_shipping", "route": "/solidarity?view=missions", "type": "navigate" },
+        { "id": "sol-map", "label": "Carte", "icon": "map", "route": "/solidarity?view=map", "type": "navigate" },
+        { "id": "sol-proposals", "label": "Propositions", "icon": "fact_check", "route": "/solidarity?view=proposals", "type": "navigate" },
+        { "id": "sol-audit", "label": "Audit", "icon": "shield", "route": "/solidarity?view=audit", "type": "navigate" },
         { "id": "sol-reports", "label": "Rapports OCHA / HXL", "icon": "summarize", "route": "/solidarity?view=reports", "type": "navigate" }
       ]
     },
