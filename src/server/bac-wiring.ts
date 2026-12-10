@@ -33,6 +33,7 @@ import { wirePortfolioCapabilityHttpSurface } from "./capability-http-wiring.js"
 import { wireSolaraCapabilityHttpSurface } from "./solara-capability-wiring.js";
 import { wireSpacesCapabilityHttpSurface } from "./spaces-capability-wiring.js";
 import { createSpacesPublicationsReader } from "./spaces-publications-wiring.js";
+import { createSolaraSuggestionsReader } from "./solara-suggestions-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
 
 interface BacDescriptorWiring {
@@ -86,13 +87,21 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
     },
     {
       id: "solara",
-      load: async () =>
-        (await import("../../apps/solara/src/composition-root.js"))
-          .createSolaraWiredDescriptor(db, {
-            // Lot 7 E1 étape 1 : le descriptor SSR consomme le chemin de
-            // gate partagé de solara.profile.read via le port Lot 1.
-            actorResolver: createActorResolverPort(db),
-          }),
+      load: async () => {
+        const { createSolaraWiredDescriptor } = await import(
+          "../../apps/solara/src/composition-root.js"
+        );
+        // Dogfooding Spaces : port consommateur des Spaces suggérables,
+        // assemblé sur la capability `spaces.space.read` (échec =
+        // repli sur les acteurs Space du feed, jamais de blocage du boot).
+        const suggestionsReader = await createSolaraSuggestionsReader(db);
+        return createSolaraWiredDescriptor(db, {
+          // Lot 7 E1 étape 1 : le descriptor SSR consomme le chemin de
+          // gate partagé de solara.profile.read via le port Lot 1.
+          actorResolver: createActorResolverPort(db),
+          ...(suggestionsReader ? { suggestionsReader } : {}),
+        });
+      },
     },
     {
       id: "beam",
