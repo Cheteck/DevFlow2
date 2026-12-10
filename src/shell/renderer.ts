@@ -21,14 +21,10 @@ import {
   type MobileNavItem,
 } from "./navigation/mobile.js";
 import type {
-  ShellUserViewModel,
-  ShellSpaceViewModel,
   ShellPrimaryNavViewModel,
   ShellSecondaryNavViewModel,
   ShellNavItemViewModel,
   ShellActionViewModel,
-  ShellPageContext,
-  ANONYMOUS_USER_VIEW_MODEL,
 } from "./config/view-models.js";
 
 /**
@@ -885,20 +881,11 @@ export function renderUserSwitcherWidget(
   if (typeof activeSpace === "string") {
     activeSpace = SPACES_LIST.find((s) => s.id === activeSpace) ?? null;
   }
-  const userSpaces = SPACES_LIST.filter((space) => {
-    if (user.role === "admin") return true;
-    return space.ownerUserRole === user.role;
-  });
-
   const displayAvatar = activeSpace ? activeSpace.avatar : user.avatar;
   const displayName = activeSpace ? activeSpace.name : user.name;
   const displayLabel = activeSpace
     ? `${activeSpace.badge} Space`
     : user.roleLabel;
-  // Identity line under the display name. Prefer the real session email when
-  // available (identity row); otherwise fall back to a neutral, non-misleading
-  // label.
-  const userEmail = user.email ? user.email : "Session authentifiée";
 
   return `
     <div class="relative" id="user-menu-container">
