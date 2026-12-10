@@ -9,6 +9,11 @@
  * 2. appels concurrents à initializeShell() — même promesse partagée,
  *    un seul « Boot: createApplication starting » ; avec une DB
  *    injoignable, l'initialisation échoue donc APRÈS ce log.
+ * 3. Lot dédup bacs.json : getActivatedBacIds() et getBacsConfig() avant
+ *    complétion de initializeShell() échouent avec un throw explicite
+ *    nommé — jamais une liste vide / config vide ambiguë. (Le chemin
+ *    post-init est prouvé par le boot réel src/start.ts — suite HTTP
+ *    bac-access.)
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -62,7 +67,19 @@ describe("http-pipeline — initializeShell explicite (M-006 Lot 1)", () => {
       probePath,
       [
         'const mod = await import(process.env.PIPELINE_PATH);',
-        'console.log("PIPELINE_IMPORTED initializeShell=" + typeof mod.initializeShell);',
+        'console.log("PIPELINE_IMPORTED initializeShell=" + typeof mod.initializeShell + " getActivatedBacIds=" + typeof mod.getActivatedBacIds + " getBacsConfig=" + typeof mod.getBacsConfig);',
+        "try {",
+        "  const ids = mod.getActivatedBacIds();",
+        '  console.log("ACCESSOR_BEFORE_INIT=no-throw ids=" + JSON.stringify(ids));',
+        "} catch (e) {",
+        '  console.log("ACCESSOR_BEFORE_INIT=throw " + e.message);',
+        "}",
+        "try {",
+        "  const cfg = mod.getBacsConfig();",
+        '  console.log("BACS_ACCESSOR_BEFORE_INIT=no-throw cfg=" + JSON.stringify(cfg));',
+        "} catch (e) {",
+        '  console.log("BACS_ACCESSOR_BEFORE_INIT=throw " + e.message);',
+        "}",
         'if (process.env.CALL_INIT === "1") {',
         "  const p1 = mod.initializeShell();",
         "  const p2 = mod.initializeShell();",
@@ -106,6 +123,40 @@ describe("http-pipeline — initializeShell explicite (M-006 Lot 1)", () => {
       expect(bootLogs).toHaveLength(1);
       expect(output).toContain("SAME_PROMISE=true");
       expect(output).toContain("INIT_SETTLED=rejected,rejected");
+    },
+  );
+
+  it(
+    "getActivatedBacIds() avant initializeShell() complète → throw explicite nommé (lot dédup bacs.json)",
+    { timeout: TEST_TIMEOUT_MS },
+    () => {
+      const { status, output } = runProbe({ CALL_INIT: "0" });
+
+      expect(status).toBe(0);
+      expect(output).toContain("getActivatedBacIds=function");
+      // Throw nommé : jamais « no-throw ids=[] » (liste vide ambiguë).
+      expect(output).toContain(
+        "ACCESSOR_BEFORE_INIT=throw [http-pipeline] getActivatedBacIds() appelé avant la fin de initializeShell()",
+      );
+      expect(output).not.toContain("ACCESSOR_BEFORE_INIT=no-throw");
+      expect(output).not.toContain("Boot:");
+    },
+  );
+
+  it(
+    "getBacsConfig() avant initializeShell() complète → throw explicite nommé (correction HOLD lot dédup bacs.json)",
+    { timeout: TEST_TIMEOUT_MS },
+    () => {
+      const { status, output } = runProbe({ CALL_INIT: "0" });
+
+      expect(status).toBe(0);
+      expect(output).toContain("getBacsConfig=function");
+      // Throw nommé : jamais « no-throw cfg={...} » (config vide ambiguë).
+      expect(output).toContain(
+        "BACS_ACCESSOR_BEFORE_INIT=throw [http-pipeline] getBacsConfig() appelé avant la fin de initializeShell()",
+      );
+      expect(output).not.toContain("BACS_ACCESSOR_BEFORE_INIT=no-throw");
+      expect(output).not.toContain("Boot:");
     },
   );
 });

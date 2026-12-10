@@ -6,6 +6,7 @@ import {
   loadAllConfig,
   loadAppConfig,
   resolveEnvPort,
+  type BacConfig,
   type ShellConfiguration,
 } from "./config-loader.js";
 
@@ -120,7 +121,10 @@ describe("loadAllConfig — override shellConfig (M-006 Lot 2)", () => {
     );
   });
 
-  async function writeProject(shellFile: string | null): Promise<string> {
+  async function writeProject(
+    shellFile: string | null,
+    bacsFile: string | null = `{ "bacs": [] }\n`,
+  ): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), "mosaix-loadall-"));
     dirs.push(dir);
     const configDir = join(dir, "config");
@@ -130,7 +134,9 @@ describe("loadAllConfig — override shellConfig (M-006 Lot 2)", () => {
       `export default { port: 0, host: "127.0.0.1" };\n`,
       "utf8",
     );
-    await writeFile(join(configDir, "bacs.json"), `{ "bacs": [] }\n`, "utf8");
+    if (bacsFile !== null) {
+      await writeFile(join(configDir, "bacs.json"), bacsFile, "utf8");
+    }
     if (shellFile !== null) {
       await writeFile(join(configDir, "shell.config.json"), shellFile, "utf8");
     }
@@ -171,6 +177,102 @@ describe("loadAllConfig — override shellConfig (M-006 Lot 2)", () => {
 
   it("sans override : fichier absent -> échec historique (throw ENOENT)", async () => {
     const dir = await writeProject(null);
+
+    await expect(loadAllConfig(dir)).rejects.toThrow(/ENOENT/);
+  });
+});
+
+/**
+ * Lot dédup bacs.json — même preuve comportementale que le lot 2 pour
+ * shellConfig, appliquée à bacs.json : avec override `bacs`, le fichier
+ * n'est pas relu (absent ou corrompu toléré, même référence retournée) ;
+ * sans override, le chemin historique lit le fichier et échoue s'il est
+ * absent. Le fichier shell est toujours valide ici pour isoler bacs.json.
+ */
+describe("loadAllConfig — override bacs (lot dédup bacs.json)", () => {
+  const dirs: string[] = [];
+
+  const bacsOverride: BacConfig = {
+    bacs: [
+      { id: "sentinel-bac", enabled: true, config: { customKey: "v" } },
+      { id: "sentinel-off", enabled: false, config: { customKey: "off" } },
+    ],
+  };
+
+  const VALID_SHELL = JSON.stringify({
+    branding: { platformName: "FileSentinel" },
+    navigation: { primary: [] },
+    layouts: {},
+    workspaces: {},
+  });
+
+  beforeEach(() => {
+    for (const key of PORT_KEYS) vi.stubEnv(key, "");
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await Promise.all(
+      dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+    );
+  });
+
+  async function writeProjectBacs(bacsFile: string | null): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), "mosaix-loadall-bacs-"));
+    dirs.push(dir);
+    const configDir = join(dir, "config");
+    await mkdir(configDir);
+    await writeFile(
+      join(configDir, "app.config.ts"),
+      `export default { port: 0, host: "127.0.0.1" };\n`,
+      "utf8",
+    );
+    await writeFile(join(configDir, "shell.config.json"), VALID_SHELL, "utf8");
+    if (bacsFile !== null) {
+      await writeFile(join(configDir, "bacs.json"), bacsFile, "utf8");
+    }
+    return dir;
+  }
+
+  it("avec override : fichier absent toléré, override retourné tel quel (même référence)", async () => {
+    const dir = await writeProjectBacs(null);
+
+    const config = await loadAllConfig(dir, { bacs: bacsOverride });
+
+    expect(config.bacs).toBe(bacsOverride);
+    // Correction HOLD : le champ `config` arbitraire par BAC et l'entrée
+    // désactivée survivent intacts à l'override (même référence, donc
+    // copie égale profonde par construction).
+    expect(config.bacs.bacs[0]?.config).toEqual({ customKey: "v" });
+    expect(config.bacs.bacs[1]).toEqual({
+      id: "sentinel-off",
+      enabled: false,
+      config: { customKey: "off" },
+    });
+  });
+
+  it("avec override : fichier présent mais corrompu ignoré (aucune relecture)", async () => {
+    const dir = await writeProjectBacs("{ ceci n'est pas du JSON");
+
+    const config = await loadAllConfig(dir, { bacs: bacsOverride });
+
+    expect(config.bacs).toBe(bacsOverride);
+    expect(config.bacs.bacs[0]?.id).toBe("sentinel-bac");
+  });
+
+  it("sans override : le fichier bacs.json est lu (chemin historique)", async () => {
+    const dir = await writeProjectBacs(
+      JSON.stringify({ bacs: [{ id: "file-bac", enabled: true }] }),
+    );
+
+    const config = await loadAllConfig(dir);
+
+    expect(config.bacs.bacs).toEqual([{ id: "file-bac", enabled: true }]);
+    expect(config.bacs).not.toBe(bacsOverride);
+  });
+
+  it("sans override : fichier bacs.json absent -> échec historique (throw ENOENT)", async () => {
+    const dir = await writeProjectBacs(null);
 
     await expect(loadAllConfig(dir)).rejects.toThrow(/ENOENT/);
   });

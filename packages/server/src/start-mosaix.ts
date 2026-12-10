@@ -8,7 +8,7 @@ import { createServerKernel, type ServerKernel, createFailFastMiddleware, create
 import { MiddlewarePipeline, adaptLoadedMiddleware, apiRouteRegistry } from "@mosaix/api-runtime";
 import { type BacRuntimeInitContext } from "@mosaix/bac-runtime";
 import type { ShellModule, ExperienceResolverLike } from "@mosaix/contracts";
-import { loadAllConfig, type ShellConfiguration } from "./config-loader.js";
+import { loadAllConfig, type BacConfig, type ShellConfiguration } from "./config-loader.js";
 import {
   discoverAndLoadBacs,
   activateBacs,
@@ -126,6 +126,13 @@ export interface StartMosaixOptions {
    * Absent = relecture brute historique du fichier (hôtes tiers inchangés).
    */
   readonly shellConfig?: ShellConfiguration;
+  /**
+   * Lot dédup bacs.json (configuration unique) : BacConfig déjà résolu par
+   * l'hôte depuis sa lecture unique de config/bacs.json, transmis à
+   * loadAllConfig — bacs.json n'est alors pas relu.
+   * Absent = relecture brute historique du fichier (hôtes tiers inchangés).
+   */
+  readonly bacsConfig?: BacConfig;
   readonly logger?: LoggingPort;
   /**
    * Conteneur parent pour l'initialisation des BACs. Permet aux BACs de
@@ -167,9 +174,16 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 
   // 1. LOAD CONFIG
   logger.info("[Mosaix] Loading configuration...");
+  // Aucun override (ni shellConfig ni bacsConfig) = second argument absent,
+  // chemin historique inchangé ; sinon seul(s) l(es) override(s) fourni(s)
+  // est/sont transmis — le(s) fichier(s) correspondant(s) n'est/ne sont pas relu(s).
+  const loadAllConfigOptions = {
+    ...(options.shellConfig ? { shellConfig: options.shellConfig } : {}),
+    ...(options.bacsConfig ? { bacs: options.bacsConfig } : {}),
+  };
   const config = await loadAllConfig(
     basePath,
-    options.shellConfig ? { shellConfig: options.shellConfig } : undefined,
+    Object.keys(loadAllConfigOptions).length > 0 ? loadAllConfigOptions : undefined,
   );
   logger.info("[Mosaix] Configuration loaded", {
     platform: config.platform.name,

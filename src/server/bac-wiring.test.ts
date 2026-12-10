@@ -14,14 +14,19 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { BacDescriptor, BacDescriptorWiringContext } from "@mosaix/contracts";
 import {
   buildBacDescriptorWiringContext,
   generateBacDescriptorWirings,
   readActivatedBacIds,
+  readActivatedBacsConfig,
   type BacCompositionRootImporter,
 } from "./bac-wiring.js";
+import {
+  loadAllConfig,
+  type ShellConfiguration,
+} from "../../packages/server/src/config-loader.js";
 
 function fakeDb() {
   return {
@@ -211,6 +216,98 @@ describe("generateBacDescriptorWirings — échecs fail-closed nommés", () => {
   });
 });
 
+/**
+ * Lot dédup bacs.json — revalidation descriptor.id : après exécution de la
+ * factory, l'id propre du descripteur (normalisé @ijideals// @apps/) doit
+ * égaler l'id activé demandé. Importateur factice (forme simulée des
+ * composition-roots, comme les suites ci-dessus) ; le boot réel prouve les
+ * ids réels via la suite HTTP bac-access.
+ */
+describe("generateBacDescriptorWirings — revalidation descriptor.id (lot dédup bacs.json)", () => {
+  function importerReturningId(id: unknown): BacCompositionRootImporter {
+    return async () => ({
+      createWiredDescriptor: () =>
+        ({ ...fakeDescriptor("placeholder"), id }) as unknown as BacDescriptor,
+    });
+  }
+
+  async function failureMessage(promise: Promise<unknown>): Promise<string> {
+    const failure = await promise.catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    return (failure as Error).message;
+  }
+
+  it("descriptor.id correct (sans préfixe) accepté", async () => {
+    const wirings = await generateBacDescriptorWirings(
+      fakeDb() as never,
+      ["gamma"],
+      {
+        importCompositionRoot: importerReturningId("gamma"),
+        wiringContext: SENTINEL_CONTEXT,
+      },
+    );
+    expect(wirings.map((w) => w.id)).toEqual(["gamma"]);
+  });
+
+  it("descriptor.id préfixé @ijideals/ accepté (normalisation canonique)", async () => {
+    const wirings = await generateBacDescriptorWirings(
+      fakeDb() as never,
+      ["gamma"],
+      {
+        importCompositionRoot: importerReturningId("@ijideals/gamma"),
+        wiringContext: SENTINEL_CONTEXT,
+      },
+    );
+    expect(wirings.map((w) => w.id)).toEqual(["gamma"]);
+  });
+
+  it("descriptor.id préfixé @apps/ accepté (normalisation canonique)", async () => {
+    const wirings = await generateBacDescriptorWirings(
+      fakeDb() as never,
+      ["gamma"],
+      {
+        importCompositionRoot: importerReturningId("@apps/gamma"),
+        wiringContext: SENTINEL_CONTEXT,
+      },
+    );
+    expect(wirings.map((w) => w.id)).toEqual(["gamma"]);
+  });
+
+  it("descriptor.id différent de l'id demandé → rejet nommé (BAC demandé + id reçu)", async () => {
+    const message = await failureMessage(
+      generateBacDescriptorWirings(fakeDb() as never, ["gamma"], {
+        importCompositionRoot: importerReturningId("autre-bac"),
+        wiringContext: SENTINEL_CONTEXT,
+      }),
+    );
+    expect(message).toContain('BAC "gamma": descriptor.id invalide');
+    expect(message).toContain('attendu "gamma"');
+    expect(message).toContain('reçu "autre-bac"');
+  });
+
+  it("descriptor.id vide → rejet nommé", async () => {
+    const message = await failureMessage(
+      generateBacDescriptorWirings(fakeDb() as never, ["gamma"], {
+        importCompositionRoot: importerReturningId(""),
+        wiringContext: SENTINEL_CONTEXT,
+      }),
+    );
+    expect(message).toContain('BAC "gamma": descriptor.id invalide');
+    expect(message).toContain('reçu ""');
+  });
+
+  it("descriptor.id absent/non-string (malformé) → rejet nommé", async () => {
+    const message = await failureMessage(
+      generateBacDescriptorWirings(fakeDb() as never, ["gamma"], {
+        importCompositionRoot: importerReturningId(undefined),
+        wiringContext: SENTINEL_CONTEXT,
+      }),
+    );
+    expect(message).toContain('BAC "gamma": descriptor.id invalide');
+    expect(message).toContain("reçu undefined");
+  });
+});
+
 describe("generateBacDescriptorWirings — vrai import dynamique (fixture temporaire)", () => {
   it("importe réellement un module ESM temporaire exposant le factory standard", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bac-wiring-fixture-"));
@@ -222,7 +319,9 @@ describe("generateBacDescriptorWirings — vrai import dynamique (fixture tempor
         modulePath,
         [
           "export function createWiredDescriptor(db, ctx) {",
-          "  return { fixtureMarker: 'fixture-bac', receivedCtx: ctx };",
+          // id propre requis par la revalidation descriptor.id (lot dédup
+          // bacs.json) : le fixture mime un vrai descripteur BAC.
+          "  return { id: 'fixture-bac', fixtureMarker: 'fixture-bac', receivedCtx: ctx };",
           "}",
           "",
         ].join("\n"),
@@ -310,5 +409,108 @@ describe("readActivatedBacIds", () => {
       .bacs.filter((b) => b.enabled)
       .map((b) => b.id.replace(/^@(?:apps|ijideals)\//, ""));
     await expect(readActivatedBacIds(process.cwd())).resolves.toEqual(expected);
+  });
+});
+
+/**
+ * Correction HOLD (lot dédup bacs.json) — conservation de la BacConfig
+ * COMPLÈTE sur le trajet : readActivatedBacsConfig (lecture unique) →
+ * copie défensive profonde (structuredClone — exactement l'implémentation
+ * de getBacsConfig() ; l'accessor avant-init est prouvé en sous-processus
+ * dans http-pipeline-initialize.test.ts, le post-init par le boot réel
+ * tests/http/bac-access.http.test.ts) → override loadAllConfig.
+ * Un champ `config` arbitraire par BAC, une entrée désactivée et des
+ * champs d'extension (par entrée et top-level) doivent SURVIVRE, copie
+ * égale profonde à l'appui — jamais reconstruits depuis les ids activés.
+ */
+describe("readActivatedBacsConfig — conservation BacConfig complète (correction HOLD)", () => {
+  const PORT_KEYS = ["MOSAIX_PORT", "APP_PORT", "PORT"] as const;
+
+  it("config par BAC + entrée désactivée + extensions survivent jusqu'à loadAllConfig (copie égale profonde)", async () => {
+    for (const key of PORT_KEYS) vi.stubEnv(key, "");
+    const dir = await mkdtemp(join(tmpdir(), "bac-wiring-bacs-conservation-"));
+    try {
+      const fileContent = {
+        bacs: [
+          {
+            id: "@ijideals/alpha",
+            enabled: true,
+            config: { customKey: "v", nested: { n: 1 } },
+            extensionField: "keep-me",
+          },
+          { id: "beta", enabled: false, config: { customKey: "off" } },
+          { id: "alpha", enabled: true },
+          { id: "gamma", enabled: true, config: { customKey: "g" } },
+        ],
+        extensionTopLevel: "keep-too",
+      };
+      await mkdir(join(dir, "config"), { recursive: true });
+      await writeFile(
+        join(dir, "config", "bacs.json"),
+        JSON.stringify(fileContent),
+        "utf8",
+      );
+      await writeFile(
+        join(dir, "config", "app.config.ts"),
+        `export default { port: 0, host: "127.0.0.1" };\n`,
+        "utf8",
+      );
+
+      const { config, activatedIds } = await readActivatedBacsConfig(dir);
+
+      // Ids dérivés de la même lecture : enabled seuls, nettoyés, dédupliqués.
+      expect(activatedIds).toEqual(["alpha", "gamma"]);
+      // Conservation à la lecture : copie égale profonde du fichier, tout
+      // compris (config par BAC, désactivée beta, doublon alpha, extensions).
+      expect(config).toEqual(fileContent);
+
+      // Jambe accessor : copie défensive profonde (getBacsConfig).
+      const transmitted = structuredClone(config);
+      expect(transmitted).not.toBe(config);
+      expect(transmitted).toEqual(fileContent);
+
+      // Jambe loadAllConfig override : même référence transmise, contenu
+      // intégral conservé (désactivées incluses).
+      const shellOverride: ShellConfiguration = {
+        branding: { platformName: "Sentinel" },
+        navigation: { primary: [] },
+      };
+      const loaded = await loadAllConfig(dir, {
+        shellConfig: shellOverride,
+        bacs: transmitted,
+      });
+      expect(loaded.bacs).toBe(transmitted);
+      expect(loaded.bacs).toEqual(fileContent);
+      expect(loaded.bacs.bacs).toHaveLength(4);
+      expect(loaded.bacs.bacs[0]?.config).toEqual({
+        customKey: "v",
+        nested: { n: 1 },
+      });
+      expect(loaded.bacs.bacs[1]).toEqual({
+        id: "beta",
+        enabled: false,
+        config: { customKey: "off" },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("format invalide (bacs non tableau) → erreur nommée fail-closed", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bac-wiring-bacs-config-format-"));
+    try {
+      await mkdir(join(dir, "config"), { recursive: true });
+      await writeFile(
+        join(dir, "config", "bacs.json"),
+        JSON.stringify({ bacs: "pas-un-tableau" }),
+        "utf8",
+      );
+      await expect(readActivatedBacsConfig(dir)).rejects.toThrow(
+        /format invalide/,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

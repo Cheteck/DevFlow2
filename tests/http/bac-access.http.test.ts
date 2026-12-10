@@ -253,6 +253,16 @@ describe(
       await server?.kill();
     });
 
+    it("GET /healthz answers 200 on the real start.ts boot (lot dédup bacs.json)", async () => {
+      // Le boot réel traverse initializeShell → getBacsConfig() →
+      // startMosaix({ bacsConfig }) : un accessor en throw ou une
+      // revalidation descriptor.id trop stricte ferait échouer ce boot.
+      const res = await fetch(`${server.baseUrl}/healthz`, {
+        redirect: "manual",
+      });
+      expect(res.status).toBe(200);
+    });
+
     it("GET / redirects to the public vitrine", async () => {
       const res = await getRaw(server.baseUrl, "/");
       expect(res.status).toBe(302);

@@ -5,7 +5,10 @@ import {
 } from "@mosaix/server";
 import { container } from "@mosaix/container";
 import { createProjectShell } from "./shell/shell.js";
-import { initializeShell } from "./shell/http-pipeline.js";
+import {
+  getBacsConfig,
+  initializeShell,
+} from "./shell/http-pipeline.js";
 import { experienceResolver } from "./server/experience-bootstrap.js";
 
 const logger = {
@@ -28,8 +31,14 @@ const control = createServerControl();
 // initializeShell — même référence que celle des composants Shell — est
 // transmise à startMosaix : shell.config.json n'est lu qu'une seule fois.
 const shellConfiguration = await initializeShell();
+// Lot dédup bacs.json (lecture unique, correction HOLD) : la BacConfig
+// COMPLÈTE déjà lue une fois par initializeShell (readActivatedBacsConfig
+// pour wireBacDescriptors) est transmise telle quelle à startMosaix —
+// champs `config` par BAC, entrées désactivées et extensions conservés ;
+// loadAllConfig ne relit plus config/bacs.json.
 const server = await startMosaix({
   shellConfig: shellConfiguration,
+  bacsConfig: getBacsConfig(),
   shellModule: withServerControl(createProjectShell(), control),
   logger,
   container,

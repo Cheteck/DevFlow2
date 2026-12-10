@@ -167,15 +167,22 @@ export async function loadBacsConfig(configPath: string): Promise<BacConfig> {
  * alors sur la configuration minimale) ; sans override, le chemin historique
  * relit le fichier brut via loadShellConfig et échoue s'il est absent. Les
  * hôtes tiers sans override conservent donc le comportement historique.
+ *
+ * Lot dédup bacs.json : même mécanique pour `options.bacs` — si fourni
+ * (BacConfig reconstruit par l'hôte depuis sa lecture unique de
+ * config/bacs.json), bacs.json n'est PAS relu ; avec override, un fichier
+ * absent ou corrompu est toléré (l'override fait foi) ; sans override, le
+ * chemin historique relit le fichier brut via loadBacsConfig et échoue
+ * s'il est absent, octet-pour-octet.
  */
 export async function loadAllConfig(
   basePath: string,
-  options?: { readonly shellConfig?: ShellConfiguration },
+  options?: { readonly shellConfig?: ShellConfiguration; readonly bacs?: BacConfig },
 ): Promise<AppConfig> {
   const config = await loadAppConfig(`${basePath}/config/app.config.ts`);
   const [shell, bacs] = await Promise.all([
     options?.shellConfig ?? loadShellConfig(`${basePath}/config/shell.config.json`),
-    loadBacsConfig(`${basePath}/config/bacs.json`),
+    options?.bacs ?? loadBacsConfig(`${basePath}/config/bacs.json`),
   ]);
   return { ...config, shell, bacs };
 }

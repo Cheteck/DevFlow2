@@ -27,7 +27,7 @@ const { events, fakeKernel, capturedKernelConfig, capturedInitContext, capturedL
 vi.mock("./config-loader.js", () => ({
   loadAllConfig: async (
     _basePath: string,
-    options?: { shellConfig?: unknown },
+    options?: { shellConfig?: unknown; bacs?: unknown },
   ) => {
     capturedLoadAllConfigOptions.options = options;
     return {
@@ -47,7 +47,8 @@ vi.mock("./config-loader.js", () => ({
         layouts: {},
         workspaces: {},
       },
-      bacs: { bacs: [] },
+      // Comme le vrai loadAllConfig : l'override bacs fourni fait foi.
+      bacs: options?.bacs ?? { bacs: [] },
       plugins: [],
     };
   },
@@ -141,6 +142,7 @@ describe("startMosaix boot sequence", () => {
     // L'override de l'hôte parvient à loadAllConfig : shell.config.json
     // n'est alors pas relu par le serveur (configuration unique).
     expect(capturedLoadAllConfigOptions.options).toEqual({ shellConfig });
+    expect(capturedLoadAllConfigOptions.options).not.toHaveProperty("bacs");
     // Et il alimente le contexte d'init BAC via le merge inchangé
     // {...config.platform, ...config.shell, bacs}.
     const initConfig = (
@@ -149,6 +151,51 @@ describe("startMosaix boot sequence", () => {
       }
     ).config;
     expect(initConfig.branding?.platformName).toBe("OverrideBrand");
+
+    await server.stop();
+  });
+
+  it("transmet bacsConfig à loadAllConfig (lot dédup bacs.json : aucun second argument sans override, override transmis sinon)", async () => {
+    const bacsConfig = {
+      bacs: [
+        { id: "alpha", enabled: true, config: { customKey: "v" } },
+        { id: "beta", enabled: true },
+        { id: "gamma-off", enabled: false, config: { customKey: "off" } },
+      ],
+    };
+
+    const server = await startMosaix({
+      configPath: ".",
+      bacsConfig,
+      shellModule: {
+        handleRequest: async () => null,
+      },
+    });
+
+    // L'override de l'hôte parvient à loadAllConfig sous la clé `bacs` :
+    // config/bacs.json n'est alors pas relu par le serveur ; aucun
+    // shellConfig n'est ajouté quand il n'est pas fourni.
+    expect(capturedLoadAllConfigOptions.options).toEqual({ bacs: bacsConfig });
+    // Et il alimente le contexte d'init BAC via config.bacs (même référence).
+    const initConfig = (
+      capturedInitContext.context as {
+        config: { bacs?: unknown };
+      }
+    ).config;
+    expect(initConfig.bacs).toBe(bacsConfig);
+    // Correction HOLD : champ `config` arbitraire et entrée désactivée
+    // conservés tels quels dans la config transmise à la discovery.
+    const transmittedBacs = (
+      initConfig.bacs as {
+        bacs: Array<{ id: string; enabled: boolean; config?: unknown }>;
+      }
+    ).bacs;
+    expect(transmittedBacs[0]?.config).toEqual({ customKey: "v" });
+    expect(transmittedBacs[2]).toEqual({
+      id: "gamma-off",
+      enabled: false,
+      config: { customKey: "off" },
+    });
 
     await server.stop();
   });

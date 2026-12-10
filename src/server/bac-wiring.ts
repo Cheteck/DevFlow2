@@ -21,8 +21,11 @@
  * Source of the activated ids: `config/bacs.json` — the same source the
  * discovery consumes later (`loadAllConfig` → `discoverAndLoadBacs` in
  * `@mosaix/server`). `initializeShell()` runs BEFORE `startMosaix()`, so at
- * this stage `bacs.json` is not loaded anywhere yet: it is read once by
- * `readActivatedBacIds()` and transmitted by the caller. The already-loaded
+ * this stage `bacs.json` is not loaded anywhere yet: it is read ONCE by
+ * `readActivatedBacsConfig()`, which returns BOTH the full `BacConfig`
+ * (per-BAC `config` fields, disabled entries and any extension field
+ * preserved) and the derived activated ids; the full config is transmitted
+ * by the caller to `startMosaix()`. The already-loaded
  * `shellConfiguration.bacContributions` (`shell.config.json`) is NOT the
  * activation authority: it is navigation/display configuration (it lists
  * `shell_search`, which has no app, and lists neither `inventory`,
@@ -39,6 +42,7 @@ import type {
   BacDescriptor,
   BacDescriptorWiringContext,
 } from "@mosaix/contracts";
+import type { BacConfig } from "@mosaix/server";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { bacOrchestrator } from "../shell/orchestrator/bac-orchestrator-instance.js";
@@ -98,14 +102,29 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Reads the single activation authority (`config/bacs.json`, same source as
- * the discovery) and returns the enabled BAC ids (clean, deduplicated,
- * declaration order). Read once by the caller at `initializeShell()` stage,
- * where `startMosaix()` has not loaded it yet.
+ * Result of the SINGLE read of the activation authority
+ * (`config/bacs.json`): the full `BacConfig` exactly as parsed (per-BAC
+ * `config` fields, disabled entries and any extension field preserved —
+ * the very object transmitted to `startMosaix()`/`loadAllConfig`) plus the
+ * activated ids DERIVED from that same parse (enabled only, clean,
+ * deduplicated, declaration order).
  */
-export async function readActivatedBacIds(
+export interface ReadActivatedBacsConfigResult {
+  readonly config: BacConfig;
+  readonly activatedIds: readonly string[];
+}
+
+/**
+ * Reads the single activation authority (`config/bacs.json`, same source as
+ * the discovery) ONCE and returns both the full `BacConfig` and the derived
+ * activated ids. Read once by the caller at `initializeShell()` stage,
+ * where `startMosaix()` has not loaded it yet. Fail-closed unchanged:
+ * unreadable file / invalid JSON / invalid format / enabled entry without
+ * a valid id = named throw (see below).
+ */
+export async function readActivatedBacsConfig(
   rootDir: string = process.cwd(),
-): Promise<string[]> {
+): Promise<ReadActivatedBacsConfigResult> {
   const configPath = join(rootDir, "config", "bacs.json");
   let raw: string;
   try {
@@ -146,7 +165,23 @@ export async function readActivatedBacIds(
     seen.add(cleanId);
     ids.push(cleanId);
   }
-  return ids;
+  // Full config EXACTLY as parsed (same shape `loadBacsConfig` would return
+  // for this file): `{ bacs: [...] }` validated as an array above — entries
+  // (enabled AND disabled, `config` and extension fields included) are
+  // transmitted untouched, never reconstructed from the derived ids.
+  return { config: parsed as BacConfig, activatedIds: ids };
+}
+
+/**
+ * Enabled BAC ids (clean, deduplicated, declaration order) derived from the
+ * single `readActivatedBacsConfig()` read — kept for callers that only need
+ * the ids. Same fail-closed throws as the underlying read.
+ */
+export async function readActivatedBacIds(
+  rootDir: string = process.cwd(),
+): Promise<string[]> {
+  const { activatedIds } = await readActivatedBacsConfig(rootDir);
+  return [...activatedIds];
 }
 
 /**
@@ -230,6 +265,13 @@ export async function buildBacDescriptorWiringContext(
  *
  * Each factory is executed exactly once here; the returned wiring loader
  * replays the already-validated descriptor.
+ *
+ * Descriptor identity revalidation (lot dédup bacs.json): after execution,
+ * the produced descriptor's own `id` is normalized with the canonical
+ * `cleanBacId()` (`@ijideals/`/`@apps/` prefix stripped) and must equal the
+ * requested activated id — an empty/malformed/different id is a named
+ * per-BAC failure (fail-closed, same aggregation as the other failures),
+ * so a factory can never register another BAC's descriptor under this id.
  */
 export async function generateBacDescriptorWirings(
   db: DatabasePort,
@@ -284,6 +326,18 @@ export async function generateBacDescriptorWirings(
       if (!descriptor || typeof descriptor !== "object") {
         throw new Error(
           `[bac-wiring] BAC "${bacId}": factory "${BAC_DESCRIPTOR_FACTORY_NAME}" n'a produit aucun descripteur`,
+        );
+      }
+      // Revalidation d'identité : l'id propre du descripteur produit,
+      // normalisé par la règle canonique cleanBacId (préfixes @ijideals/
+      // et @apps/ retirés), doit égaler l'id activé demandé. Vide,
+      // non-string (malformé) ou différent = échec nommé fail-closed.
+      const receivedId = (descriptor as { id?: unknown }).id;
+      const cleanReceivedId =
+        typeof receivedId === "string" ? cleanBacId(receivedId) : "";
+      if (cleanReceivedId === "" || cleanReceivedId !== bacId) {
+        throw new Error(
+          `[bac-wiring] BAC "${bacId}": descriptor.id invalide après exécution de la factory "${BAC_DESCRIPTOR_FACTORY_NAME}": attendu "${bacId}", reçu ${JSON.stringify(receivedId) ?? String(receivedId)}`,
         );
       }
       return descriptor as BacDescriptor;

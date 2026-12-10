@@ -128,6 +128,56 @@ import { resolveSurfaceContext } from "./navigation/surface-context.js";
 let shellConfigLoader!: FileShellConfigLoader;
 let shellConfiguration: ShellConfiguration | null = null;
 
+// Ids BAC activés + BacConfig complète (lot dédup bacs.json, correction
+// HOLD) : état de module issu de la lecture unique
+// `readActivatedBacsConfig()` (config/bacs.json) effectuée par
+// initializeShell() pour wireBacDescriptors — la config complète (champs
+// `config` par BAC, entrées désactivées, extensions) est conservée telle
+// quelle, jamais reconstruite depuis les ids. Publiées UNIQUEMENT en fin
+// d'initialisation réussie : avant ce point, les accessors ci-dessous
+// échouent explicitement au lieu de retourner un état vide ambigu.
+let activatedBacIds: readonly string[] | null = null;
+let bacsConfig: ReadActivatedBacsConfigResult["config"] | null = null;
+
+/**
+ * Ids des BAC activés résolus par initializeShell() (lecture unique de
+ * config/bacs.json, même source que la discovery @mosaix/server).
+ *
+ * Avant la complétion de initializeShell() : throw explicite nommé —
+ * jamais une liste vide silencieuse.
+ * Après : COPIE DÉFENSIVE à chaque appel (`[...ids]`) — l'état de module
+ * n'est jamais exposé en référence mutable partagée.
+ */
+export function getActivatedBacIds(): readonly string[] {
+  if (activatedBacIds === null) {
+    throw new Error(
+      "[http-pipeline] getActivatedBacIds() appelé avant la fin de initializeShell() : aucun id BAC activé résolu (appeler initializeShell() d'abord)",
+    );
+  }
+  return [...activatedBacIds];
+}
+
+/**
+ * BacConfig COMPLÈTE résolue par initializeShell() (lecture unique de
+ * config/bacs.json, même source que la discovery @mosaix/server) : entrées
+ * activées ET désactivées, champs `config` par BAC et extensions conservés
+ * tels que lus — transmise telle quelle à startMosaix par start.ts.
+ *
+ * Avant la complétion de initializeShell() : throw explicite nommé —
+ * jamais une config vide silencieuse.
+ * Après : COPIE DÉFENSIVE PROFONDE à chaque appel (`structuredClone` —
+ * contenu JSON pur issu du parse, donc clonable tel quel) — l'état de
+ * module n'est jamais exposé en référence mutable partagée.
+ */
+export function getBacsConfig(): ReadActivatedBacsConfigResult["config"] {
+  if (bacsConfig === null) {
+    throw new Error(
+      "[http-pipeline] getBacsConfig() appelé avant la fin de initializeShell() : aucune configuration BAC résolue (appeler initializeShell() d'abord)",
+    );
+  }
+  return structuredClone(bacsConfig);
+}
+
 // ─── Configuration centralisée (Lot 1 — socle) ─────────────────────
 // Chargement et validation de l'environnement au point de composition.
 // Aucun consommateur métier ne lit process.env directement : la configuration
@@ -181,7 +231,11 @@ const logger: Logger = {
 import { handleMaintenanceGate } from "../server/middleware/maintenance-gate.js";
 import { dispatchApiRequest } from "../server/api-dispatcher.js";
 import { injectReloadClient } from "../server/routes/reload-routes.js";
-import { readActivatedBacIds, wireBacDescriptors } from "../server/bac-wiring.js";
+import {
+  readActivatedBacsConfig,
+  wireBacDescriptors,
+  type ReadActivatedBacsConfigResult,
+} from "../server/bac-wiring.js";
 import { buildSpaceServices } from "../server/space-api-wiring.js";
 import { buildBeamServices } from "../server/beam-api-wiring.js";
 import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
@@ -350,10 +404,14 @@ export function initializeShell(): Promise<ShellConfiguration> {
     // it. A missing/broken standard factory on an activated BAC (outside
     // the {inventory, payment-processing} allowlist) fails the boot with a
     // named error; trust/readers degradations stay logged `undefined`.
-    await wireBacDescriptors(
-      app.dbAdapter,
-      await readActivatedBacIds(process.cwd()),
-    );
+    // Lot dédup bacs.json : cette lecture unique fournit les ids activés
+    // (wireBacDescriptors) ET la BacConfig complète exposée par
+    // getBacsConfig() — start.ts la transmet telle quelle à startMosaix,
+    // qui ne relit plus bacs.json. Publication de l'état de module
+    // uniquement en fin d'initialisation réussie (ci-dessous, avant le
+    // return).
+    const readResult = await readActivatedBacsConfig(process.cwd());
+    await wireBacDescriptors(app.dbAdapter, readResult.activatedIds);
 
     // Resolve and apply persisted platform theme at boot (admin choice in platform_settings)
     // This establishes the platform-level theme before per-request resolution.
@@ -370,6 +428,12 @@ export function initializeShell(): Promise<ShellConfiguration> {
     // M-006 Lot 2 : l'instance unique de module, retournée telle quelle —
     // start.ts la transmet à startMosaix (configuration unique, pas de copie,
     // pas de seconde lecture de shell.config.json côté serveur).
+    // Lot dédup bacs.json : publier ids activés + BacConfig complète lus
+    // pour wireBacDescriptors — seulement maintenant que l'init a réussi
+    // (un échec plus haut laisse les accessors en throw nommé). Les
+    // accessors retournent des copies défensives à chaque appel.
+    activatedBacIds = [...readResult.activatedIds];
+    bacsConfig = readResult.config;
     return configResult.config;
   })();
   // Échec : libérer la promesse pour autoriser un nouvel essai (les appelants
@@ -1172,6 +1236,14 @@ async function handleRequest(
       // another. Public auth pages (Citadelle) are mounted on `?page=`, while
       // legacy BAC sub-views use `?view=` — both must go through the same key.
       const parsedView = parseBacAccessKey(parsedUrl.searchParams, cleanAppId);
+      // M-006 T1 Lot C : la coupure d'activation vit dans
+      // `resolveBacAccess` (test avant les règles, `login` anonyme /
+      // `forbidden` authentifié) — elle précède le rendu descripteur,
+      // le fallback `renderView` (carte discoverApps) et
+      // `renderBacAdminSafely` ci-dessous, donc aucun 404 explicite
+      // n'est requis sur cette route : aucun chemin ne contourne le
+      // garde. La branche ambiguë manuelle produit les mêmes kinds
+      // (`login`/`forbidden`), un BAC désactivé y reste bloqué aussi.
       // Ambiguous key (repeated param, or `?view=` conflicting with `?page=`)
       // is refused outright — never authorized under one interpretation and
       // rendered under another.
