@@ -34,6 +34,7 @@ import { wireSolaraCapabilityHttpSurface } from "./solara-capability-wiring.js";
 import { wireSpacesCapabilityHttpSurface } from "./spaces-capability-wiring.js";
 import { createSpacesPublicationsReader } from "./spaces-publications-wiring.js";
 import { createSolaraSuggestionsReader } from "./solara-suggestions-wiring.js";
+import { buildTrustServices } from "./trust-api-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
 
 interface BacDescriptorWiring {
@@ -50,6 +51,21 @@ interface BacDescriptorWiring {
  * discovery fallback until their BAC view lands.
  */
 function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
+  // Service Trust partagé (ADR-0053 lot 4b) : même instance pour les
+  // badges Solara et Spaces (buildTrustServices est mémoïsé par base).
+  // Échec d'assemblage → undefined journalisé : les descripteurs
+  // fonctionnent sans badges, jamais de blocage du boot.
+  const trustService = ((): ReturnType<typeof buildTrustServices>["service"] | undefined => {
+    try {
+      return buildTrustServices(db).service;
+    } catch (error) {
+      console.error(
+        "[trust] shared service assembly failed; descriptors render without badges:",
+        error,
+      );
+      return undefined;
+    }
+  })();
   return [
     {
       id: "commerce",
@@ -67,10 +83,10 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
         // Space, assemblé sur la capability `solara.feed.read` (échec =
         // section omise, jamais de blocage du boot).
         const publicationsReader = await createSpacesPublicationsReader(db);
-        return createSpacesWiredDescriptor(
-          db,
-          publicationsReader ? { publicationsReader } : {},
-        );
+        return createSpacesWiredDescriptor(db, {
+          ...(publicationsReader ? { publicationsReader } : {}),
+          ...(trustService ? { trustEvaluator: trustService } : {}),
+        });
       },
     },
     {
@@ -100,6 +116,7 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
           // gate partagé de solara.profile.read via le port Lot 1.
           actorResolver: createActorResolverPort(db),
           ...(suggestionsReader ? { suggestionsReader } : {}),
+          ...(trustService ? { trustEvaluator: trustService } : {}),
         });
       },
     },
@@ -119,7 +136,7 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
       id: "solidarity",
       load: async () =>
         (await import("../../apps/solidarity/src/composition-root.js"))
-          .createSolidarityDescriptor(),
+          .createSolidarityWiredDescriptor(db),
     },
     {
       id: "booking",
