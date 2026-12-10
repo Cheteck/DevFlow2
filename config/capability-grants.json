@@ -198,5 +198,15 @@
     "permission": "trust:challenge:resolve:tenant",
     "tenantId": "default",
     "subject": "role:superadmin"
+  },
+  {
+    "permission": "platform:admin:access:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "platform:admin:access:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
   }
 ]

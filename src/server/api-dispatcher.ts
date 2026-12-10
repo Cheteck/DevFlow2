@@ -37,6 +37,10 @@ import {
   handleSolaraRoutes,
 } from "./routes/solara-routes.js";
 import { handleTrustRoutes } from "./routes/trust-routes.js";
+import {
+  handleBacToggleRoutes,
+  matchBacToggleRoute,
+} from "./routes/bac-toggle-routes.js";
 import type { TrustService } from "../../packages/trust/src/index.js";
 import type { PortfolioController } from "../../apps/portfolio/src/composition-root.js";
 import { handlePortfolioMediaRoutes } from "./routes/portfolio-media-routes.js";
@@ -917,6 +921,24 @@ systemRouteRegistry.register(
       bacActivation: ctx.bacActivation,
     });
   },
+);
+
+// M-006 T1 Lot D — Toggle d'activation BAC, route SYSTÈME native Shell
+// (GET /api/admin/bacs, POST /api/admin/bacs/{id}/toggle). Enregistrée dans
+// le registre système donc exécutée AVANT le gate d'activation BAC de
+// `dispatchApiRequest` : le toggle reste joignable même quand le BAC cible
+// est désactivé (jamais sous /api/imperia/*, qui serait gaté). Le service
+// vient de `ctx.bacActivation`, injecté par le pipeline (lot B) ; absent
+// du contexte, le handler répond 503 problem+json (fail-closed).
+systemRouteRegistry.register(
+  (p) => matchBacToggleRoute(p),
+  async (req, res, parsedUrl, ctx) =>
+    handleBacToggleRoutes(req, res, parsedUrl, {
+      currentUser: ctx.currentUser,
+      tenantId: ctx.tenantId,
+      isAuthenticated: ctx.isAuthenticated,
+      bacActivation: ctx.bacActivation,
+    }),
 );
 
 // ADR-0040 U4 — plus de pont de recopie : les enregistrements ci-dessus

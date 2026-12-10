@@ -89,13 +89,15 @@ describe("capability grants (ADR-0043 G3)", () => {
       join(process.cwd(), "config", "capability-grants.json"),
     );
 
-    // Exact committed baseline (40 entries): the G3 pilot's two admin-only
+    // Exact committed baseline (42 entries): the G3 pilot's two admin-only
     // portfolio reads, the M-008 Solara/Spaces tenant grants, the Solara
     // feed/comment/reaction grants (member/moderator/admin/superadmin,
-    // tenant default) backing the /api/solara/* surface, and the lot 4a
+    // tenant default) backing the /api/solara/* surface, the lot 4a
     // Trust grants (tenant default) backing /api/trust/*:
     // statement:record + evidence:verify + challenge:resolve are
     // admin/superadmin only; challenge:raise also covers member/moderator.
+    // M-006 T1 lot D: platform:admin:access:platform (admin/superadmin)
+    // backing the BAC activation toggle endpoint.
     // Any widening of config/capability-grants.json must update this
     // expectation deliberately. No wildcard subject.
     expect(grants).toEqual([
@@ -296,6 +298,16 @@ describe("capability grants (ADR-0043 G3)", () => {
       },
       {
         permission: "trust:challenge:resolve:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "platform:admin:access:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "platform:admin:access:platform",
         tenantId: "default",
         subject: "role:superadmin",
       },
