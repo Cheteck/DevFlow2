@@ -32,6 +32,7 @@ import { registerAnonymizationContributors } from "./anonymization-wiring.js";
 import { wirePortfolioCapabilityHttpSurface } from "./capability-http-wiring.js";
 import { wireSolaraCapabilityHttpSurface } from "./solara-capability-wiring.js";
 import { wireSpacesCapabilityHttpSurface } from "./spaces-capability-wiring.js";
+import { createSpacesPublicationsReader } from "./spaces-publications-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
 
 interface BacDescriptorWiring {
@@ -57,9 +58,19 @@ function descriptorWirings(db: DatabasePort): BacDescriptorWiring[] {
     },
     {
       id: "spaces",
-      load: async () =>
-        (await import("../../apps/spaces/src/composition-root.js"))
-          .createSpacesWiredDescriptor(db),
+      load: async () => {
+        const { createSpacesWiredDescriptor } = await import(
+          "../../apps/spaces/src/composition-root.js"
+        );
+        // Dogfooding Solara : port consommateur des publications ciblant le
+        // Space, assemblé sur la capability `solara.feed.read` (échec =
+        // section omise, jamais de blocage du boot).
+        const publicationsReader = await createSpacesPublicationsReader(db);
+        return createSpacesWiredDescriptor(
+          db,
+          publicationsReader ? { publicationsReader } : {},
+        );
+      },
     },
     {
       id: "imperia",
