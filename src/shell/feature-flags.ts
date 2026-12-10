@@ -1,6 +1,5 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { MemoryFeatureFlagsAdapter } from "@mosaix/adapter-featureflags-memory";
 import { PostgresFeatureFlagsAdapter } from "@mosaix/adapter-featureflags-postgres";
 import type { DatabasePort } from "@mosaix/ports-database";
 import type {
@@ -160,9 +159,7 @@ export const DEFAULT_PLATFORM_FLAGS: Record<
 };
 
 export class PersistentFeatureFlagsManager {
-  private readonly adapter:
-    | MemoryFeatureFlagsAdapter
-    | PostgresFeatureFlagsAdapter;
+  private readonly adapter: PostgresFeatureFlagsAdapter;
   private readonly flagMetadata = new Map<
     string,
     {
@@ -175,11 +172,15 @@ export class PersistentFeatureFlagsManager {
   >();
 
   constructor(db?: DatabasePort) {
-    if (db) {
-      this.adapter = new PostgresFeatureFlagsAdapter(db);
-    } else {
-      this.adapter = new MemoryFeatureFlagsAdapter();
+    if (!db) {
+      // Fail fast: a silent in-memory fallback would freeze ephemeral flags
+      // as the process-wide instance ("first call wins"). The boot path
+      // always passes the real DatabasePort (http-pipeline).
+      throw new Error(
+        "PersistentFeatureFlagsManager requires a DatabasePort (in-memory fallback removed).",
+      );
     }
+    this.adapter = new PostgresFeatureFlagsAdapter(db);
     this.init();
   }
 
@@ -204,53 +205,11 @@ export class PersistentFeatureFlagsManager {
       });
     }
 
-    // 2. Load disk overrides if existing (only for memory adapter)
-    if (this.adapter instanceof MemoryFeatureFlagsAdapter) {
-      try {
-        if (fs.existsSync(FEATURE_FLAGS_FILE)) {
-          const raw = fs.readFileSync(FEATURE_FLAGS_FILE, "utf-8");
-          const parsed = JSON.parse(raw);
-          if (typeof parsed === "object" && parsed !== null) {
-            for (const [key, flagRecord] of Object.entries(parsed)) {
-              const record = flagRecord as {
-                value?: boolean | string;
-                description?: string;
-                rolesAllowlist?: string[];
-                usersAllowlist?: string[];
-                tenantsAllowlist?: string[];
-                plansAllowlist?: string[];
-                percentageRollout?: number;
-              };
-              const val = record?.value !== undefined ? record.value : flagRecord;
-              if (val !== undefined) {
-                const desc = record?.description;
-                this.adapter.setFlag(key, val as boolean | string, desc);
-                if (typeof flagRecord === "object" && flagRecord !== null) {
-                  this.flagMetadata.set(key, {
-                    rolesAllowlist: record.rolesAllowlist,
-                    usersAllowlist: record.usersAllowlist,
-                    tenantsAllowlist: record.tenantsAllowlist,
-                    plansAllowlist: record.plansAllowlist,
-                    percentageRollout: record.percentageRollout,
-                  });
-                }
-              }
-            }
-          }
-        }
-      } catch (e) {
-        console.warn(
-          "[FeatureFlags] Failed to read .mosaix/feature-flags.json:",
-          e,
-        );
-      }
-    }
-
-    // 3. Register as global SDK provider
+    // 2. Register as global SDK provider
     registerFeatureFlagsProvider(this.adapter);
   }
 
-  public getAdapter(): MemoryFeatureFlagsAdapter | PostgresFeatureFlagsAdapter {
+  public getAdapter(): PostgresFeatureFlagsAdapter {
     return this.adapter;
   }
 
@@ -331,11 +290,9 @@ export class PersistentFeatureFlagsManager {
 
   public isEnabledSync(key: string, defaultValue = false): boolean {
     // Aligned with async isEnabled(): unknown flags default to false (D-05).
-    // Only the memory adapter offers a sync read — same narrowing pattern as
-    // init() below; Postgres paths fall back to the default (T-01).
-    if (this.adapter instanceof MemoryFeatureFlagsAdapter) {
-      return this.adapter.isEnabledSync(key, defaultValue);
-    }
+    // The Postgres adapter has no sync read, so Postgres paths fall back to
+    // the default (T-01) — unchanged from the former memory-branch narrowing.
+    void key;
     return defaultValue;
   }
 
@@ -407,12 +364,19 @@ let platformFeatureFlagsInstance: PersistentFeatureFlagsManager | null = null;
 
 export function getPlatformFeatureFlags(db?: DatabasePort): PersistentFeatureFlagsManager {
   if (!platformFeatureFlagsInstance) {
+    if (!db) {
+      throw new Error(
+        "Platform feature flags are not initialized: boot must call getPlatformFeatureFlags(dbAdapter) first.",
+      );
+    }
     platformFeatureFlagsInstance = new PersistentFeatureFlagsManager(db);
   }
   return platformFeatureFlagsInstance;
 }
 
-// Backward compatibility - lazy initialization without DB (falls back to memory adapter)
+// Backward compatibility - delegates to the boot-initialized instance
+// (getPlatformFeatureFlags(dbAdapter) in http-pipeline); access before boot
+// fails fast instead of silently serving in-memory flags.
 export const platformFeatureFlags = {
   get isEnabled(): PersistentFeatureFlagsManager["isEnabled"] {
     return getPlatformFeatureFlags().isEnabled.bind(getPlatformFeatureFlags());
