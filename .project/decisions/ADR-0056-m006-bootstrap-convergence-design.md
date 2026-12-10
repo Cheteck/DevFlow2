@@ -1,10 +1,9 @@
 # ADR-0056 — M-006 : convergence du bootstrap (initialisation explicite du Shell)
 
-**Statut** : CONCEPTION — arbitrage ChatGPT le 2026-12-10 (GO documentaire, ajouts
-ci-dessous). **Deux décisions restent ouvertes** et bloquent l'implémentation :
-(1) le sort de la découverte manifest v2 (§3, arbitrage Admin requis) ;
-(2) l'atterrissage du programme Shell concurrent sur `http-pipeline.ts`
-(le fichier est activement édité en working tree — aucune implémentation avant).
+**Statut** : CONCEPTION — arbitrage ChatGPT le 2026-12-10 (GO documentaire).
+**Décision Admin du 2026-12-10** : §3 tranché — **option 1** (découverte génératrice,
+voir §3). Reste bloquant pour l'implémentation : l'atterrissage du programme Shell
+concurrent sur `http-pipeline.ts`/`bac-wiring.ts` (activement édités en working tree).
 **Date** : 2026-12-10
 **Liée à** : roadmap §M-006 (audit du 2026-12-10 intégré au journal de session) ;
 lot C d'assainissement commité (`9edd9cb` CLI dev/start, `db1eda9`, `ec1cef5`
@@ -61,25 +60,38 @@ convergence du chemin réel, ci-dessous.
 5. **Hôtes tiers documentés** : utiliser `startMosaix` seul est un mode sans DB
    **explicite et documenté** (pas d'accident d'import) — l'API publique le dit.
 
-## Décision ouverte (arbitrage Admin requis avant implémentation)
+## Décision tranchée (Admin, 2026-12-10) : découverte génératrice (option 1)
 
-Sort de la découverte manifest v2 — deux options comparées :
+Les deux options ont été comparées à l'arbitrage ; l'Admin retient **l'option 1** :
 
-- **Option 1 — découverte génératrice** : le loader convention-3 invoque réellement
-  les composition roots publics par id et produit les wirings ; recoupement
-  manifest ↔ wiring **fail-closed** (tout id manifest sans wiring, ou inverse,
-  est une erreur de boot explicite). Coût : aligner 14 BACs hétérogènes
-  (signatures de boot, tokens, double enregistrement possible avec les kernels
-  capability déjà séparés).
-- **Option 2 — découverte supprimée** (préférence de simplicité de l'arbitrage
-  ChatGPT tant qu'aucun besoin concret ne justifie la génération dynamique) :
-  `bac-wiring.ts` devient l'autorité unique assumée ; la découverte v2 est
-  supprimée comme doublon doc-only ; un test de cohérence id↔factory (chaque BAC
-  enabled de `bacs.json` a une wiring ou un fallback **explicite et testé**)
-  remplace la validation jetée.
+- **Option 1 — découverte génératrice (RETENUE)** : le loader convention-3 invoque
+  réellement les composition roots publics par id et produit les wirings ;
+  recoupement manifest ↔ wiring **fail-closed** (tout id manifest sans wiring, ou
+  inverse, est une erreur de boot explicite). Coût assumé : aligner les BACs sur un
+  contrat de factory standard et résoudre les signatures de boot hétérogènes.
+- **Option 2 — découverte supprimée** (écartée) : `bac-wiring.ts` autorité unique,
+  découverte supprimée comme doublon doc-only, test de cohérence id↔factory.
 
-Tant que ce choix n'est pas tranché par l'Admin, l'implémentation de la convergence
-ne démarre pas — les deux options partagent les points 1 à 5 ci-dessus.
+Contrat de génération retenu pour l'implémentation (à valider en lot d'implémentation) :
+
+- Chaque BAC convention-3 expose depuis son composition-root public un factory
+  standard `createWiredDescriptor(db, wiringContext)` (alias rétro-compatible des
+  factories historiques `createXWiredDescriptor`/`createXDescriptor` conservés) ;
+  `wiringContext` est un objet standard assemblé par le Shell
+  (`{ db, actorResolver, trustService?, capabilityKernels?... }` — chaque BAC prend
+  ce dont il a besoin, ignore le reste ; les readers optionnels actuels
+  (publications/suggestions/trust) sont assemblés par le Shell et passés dans ce
+  contexte, plus par des paramètres ad hoc par BAC).
+- La découverte charge le composition-root, exige le factory standard (absent =
+  erreur de boot explicite listant le BAC), et produit le descripteur SSR réel —
+  fini le loader no-op. Les BACs sans descripteur SSR (inventory,
+  payment-processing à ce jour) sont des fallbacks **explicites et testés**
+  (allowlist close dans le test de recoupement), jamais silencieux.
+- Recoupement fail-closed au boot : enabled (`bacs.json`) ↔ manifests découverts ↔
+  wirings produits ; tout écart non allowlisté est une erreur de boot nommée.
+
+L'implémentation reste bloquée par l'atterrissage du programme Shell sur
+`http-pipeline.ts` et `bac-wiring.ts` (voir Critère de réouverture).
 
 ## Risques et garde-fous
 
@@ -94,7 +106,7 @@ ne démarre pas — les deux options partagent les points 1 à 5 ci-dessus.
 
 ## Critère de réouverture (implémentation)
 
-Atterrissage du programme Shell sur `http-pipeline.ts` **et** arbitrage Admin
-sur §3 (option 1 ou 2). L'implémentation se fera alors en lots séparés
+Atterrissage du programme Shell sur `http-pipeline.ts`/`bac-wiring.ts`
+(l'arbitrage Admin §3 est tranché : option 1). L'implémentation se fera alors en lots séparés
 (initialize explicite → config unique → sort de la découverte), chacun avec
 preuve de boot réelle (§5 : `pnpm start` sert les mêmes surfaces qu'avant).
