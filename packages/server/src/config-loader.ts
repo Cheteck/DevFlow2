@@ -169,8 +169,8 @@ export async function loadBacsConfig(configPath: string): Promise<BacConfig> {
  * hôtes tiers sans override conservent donc le comportement historique.
  *
  * Lot dédup bacs.json : même mécanique pour `options.bacs` — si fourni
- * (BacConfig reconstruit par l'hôte depuis sa lecture unique de
- * config/bacs.json), bacs.json n'est PAS relu ; avec override, un fichier
+ * (BacConfig complète transmise telle quelle par l'hôte depuis sa lecture
+ * unique de config/bacs.json), bacs.json n'est PAS relu ; avec override, un fichier
  * absent ou corrompu est toléré (l'override fait foi) ; sans override, le
  * chemin historique relit le fichier brut via loadBacsConfig et échoue
  * s'il est absent, octet-pour-octet.

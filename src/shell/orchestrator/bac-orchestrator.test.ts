@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { BacOrchestrator } from "./bac-orchestrator.js";
+import {
+  setBacActivationService,
+  type BacActivationService,
+} from "../bac-access.js";
 import type { BacDescriptor, PlatformSettings } from "@mosaix/contracts";
 
 describe("BacOrchestrator", () => {
@@ -210,5 +214,109 @@ describe("BacOrchestrator", () => {
     expect(orchestrator.getDescriptor("@ijideals/commerce")?.name).toBe(
       "Commerce Marketplace (wired)",
     );
+  });
+
+  // M-006 T1 Lot C : les descripteurs codent isEnabled:true en dur — la
+  // coupure admin (service d'activation) doit exclure les désactivés de
+  // la résolution par défaut, sinon le pipeline les refuse après coup
+  // (403) au lieu de choisir le BAC suivant.
+  describe("activation BAC (M-006 T1 Lot C)", () => {
+    afterEach(() => {
+      setBacActivationService(null);
+    });
+
+    const fakeActivationService = (
+      state: Record<string, boolean>,
+    ): BacActivationService => ({
+      isEnabled: (bacId) => state[bacId] === true,
+      getState: () => ({ ...state }),
+      setEnabled: async () => {},
+    });
+
+    const makeDescriptor = (id: string): BacDescriptor => ({
+      id,
+      name: id,
+      version: "1.0.0",
+      routePrefix: `/${id}`,
+      icon: "x",
+      isEnabled: true, // codé en dur par les apps réelles — ne suffit pas
+      async isAvailable() {
+        return true;
+      },
+      async render() {
+        return { contentHtml: `<div>${id}</div>`, pageTitle: id };
+      },
+    });
+
+    const settings = (overrides: Partial<PlatformSettings> = {}): PlatformSettings => ({
+      defaultBacId: "solara",
+      fallbackBacId: "commerce",
+      platformName: "Test",
+      maintenanceMode: false,
+      allowedRolesInMaintenance: ["admin"],
+      unauthenticatedStrategy: "redirect_login",
+      authBacId: "citadelle",
+      ...overrides,
+    });
+
+    it("défaut désactivé → résout le fallback activé", async () => {
+      const orchestrator = new BacOrchestrator();
+      orchestrator.register(makeDescriptor("solara"));
+      orchestrator.register(makeDescriptor("commerce"));
+      setBacActivationService(
+        fakeActivationService({ solara: false, commerce: true }),
+      );
+
+      const resolved = await orchestrator.resolveDefaultBac(
+        settings(),
+        ["solara", "commerce"],
+      );
+      expect(resolved?.descriptor.id).toBe("commerce");
+      expect(resolved?.isFallback).toBe(true);
+    });
+
+    it("défaut et fallback désactivés, candidat autorisé désactivé → null", async () => {
+      const orchestrator = new BacOrchestrator();
+      orchestrator.register(makeDescriptor("solara"));
+      orchestrator.register(makeDescriptor("commerce"));
+      orchestrator.register(makeDescriptor("portfolio"));
+      setBacActivationService(
+        fakeActivationService({
+          solara: false,
+          commerce: false,
+          portfolio: false,
+        }),
+      );
+
+      const resolved = await orchestrator.resolveDefaultBac(settings(), [
+        "solara",
+        "commerce",
+        "portfolio",
+      ]);
+      expect(resolved).toBeNull();
+    });
+
+    it("wildcard '*' avec défaut désactivé → ne résout pas le désactivé", async () => {
+      const orchestrator = new BacOrchestrator();
+      orchestrator.register(makeDescriptor("solara"));
+      setBacActivationService(fakeActivationService({ solara: false }));
+
+      const resolved = await orchestrator.resolveDefaultBac(
+        settings({ fallbackBacId: undefined }),
+        ["*"],
+      );
+      expect(resolved).toBeNull();
+    });
+
+    it("service absent → résolution historique inchangée (défaut isEnabled:true retenu)", async () => {
+      const orchestrator = new BacOrchestrator();
+      orchestrator.register(makeDescriptor("solara"));
+
+      const resolved = await orchestrator.resolveDefaultBac(settings(), [
+        "solara",
+      ]);
+      expect(resolved?.descriptor.id).toBe("solara");
+      expect(resolved?.isFallback).toBe(false);
+    });
   });
 });

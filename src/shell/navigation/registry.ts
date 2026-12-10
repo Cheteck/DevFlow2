@@ -14,6 +14,7 @@ import type {
 } from "../config/shell-config.js";
 import { resolveBacActions } from "../config/shell-config.js";
 import { buildBacAccessRule } from "../config/bac-access-rules.js";
+import { isBacActivationEnabled } from "../bac-access.js";
 
 export type NavSurface = "desktop" | "mobile" | "palette";
 export type NavEntryKind = "destination" | "action";
@@ -21,6 +22,14 @@ export type NavBadgeSource = "notifications" | "none";
 
 export interface NavRegistryEntry {
   id: string;
+  /**
+   * Id du BAC source (destination ou action d'un BAC), porté par
+   * `buildNavRegistry` pour le filtre d'activation de
+   * `resolveNavRegistry` (M-006 T1 Lot C). Absent pour les `NavItem`
+   * globaux du Shell (hors contribution BAC : jamais filtrés par
+   * l'activation).
+   */
+  bacId?: string;
   label: string;
   icon?: string;
   route: string;
@@ -95,6 +104,7 @@ function fromBac(bac: BacContribution): NavRegistryEntry {
   const publicViews = rule.publicViews ?? rule.anonymousViews;
   return {
     id: bac.id,
+    bacId: bac.id,
     label: bac.name,
     icon: bac.icon,
     route: bac.route,
@@ -119,6 +129,7 @@ function fromAction(
 ): NavRegistryEntry {
   return {
     id: action.id,
+    bacId: bac.id,
     label: action.label,
     icon: action.icon,
     route: action.route ?? "#",
@@ -209,6 +220,15 @@ export function resolveNavRegistry(
 ): NavRegistryEntry[] {
   const status = permissionProjectionStatus(viewer);
   return entries.filter((entry) => {
+    // Activation BAC (M-006 T1 Lot C) : service installé + contribution
+    // désactivée → exclue du registre RÉSOLU (destination ET actions du
+    // BAC, via `bacId` porté à la construction). `buildNavRegistry`
+    // reste complet (même invariant que `visibleInNavigation: false`) :
+    // c'est la résolution par visiteur qui masque. Service absent →
+    // `isBacActivationEnabled` vaut `true`, comportement inchangé.
+    if (entry.bacId !== undefined && !isBacActivationEnabled(entry.bacId)) {
+      return false;
+    }
     if (!entry.visibleInNavigation) return false;
     if (entry.requiresAuth && !viewer.authenticated) return false;
     if (entry.adminOnly && !viewer.admin) return false;

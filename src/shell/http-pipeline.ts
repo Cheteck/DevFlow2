@@ -70,6 +70,8 @@ import {
   buildNavProfile,
   resolveSafeNext,
   registerBacAccessRule,
+  setBacActivationService,
+  isBacActivationEnabled,
 } from "./bac-access.js";
 import { renderLoginPage, renderRegisterPage } from "./pages/auth-pages.js";
 import {
@@ -178,6 +180,30 @@ export function getBacsConfig(): ReadActivatedBacsConfigResult["config"] {
   return structuredClone(bacsConfig);
 }
 
+// Service d'activation BAC persistant (M-006 T1 Lot A) : état de module
+// assemblé par initializeShell() sur platformSettingsService (metadata
+// .activatedBacs), semé au premier boot depuis la BacConfig COMPLÈTE déjà
+// lue (entrées activées ET désactivées). Publié uniquement en fin
+// d'initialisation réussie, même discipline que les accessors ci-dessus.
+// Lot A = câblage d'état seul : aucun dispatch/garde ne le consomme encore.
+let bacActivationService: BacActivationService | null = null;
+
+/**
+ * Service d'activation BAC résolu par initializeShell() (état persisté +
+ * seed premier boot depuis config/bacs.json).
+ *
+ * Avant la complétion de initializeShell() : throw explicite nommé —
+ * jamais un service non hydraté ambigu.
+ */
+export function getBacActivationService(): BacActivationService {
+  if (bacActivationService === null) {
+    throw new Error(
+      "[http-pipeline] getBacActivationService() appelé avant la fin de initializeShell() : aucun service d'activation BAC résolu (appeler initializeShell() d'abord)",
+    );
+  }
+  return bacActivationService;
+}
+
 // ─── Configuration centralisée (Lot 1 — socle) ─────────────────────
 // Chargement et validation de l'environnement au point de composition.
 // Aucun consommateur métier ne lit process.env directement : la configuration
@@ -236,6 +262,11 @@ import {
   wireBacDescriptors,
   type ReadActivatedBacsConfigResult,
 } from "../server/bac-wiring.js";
+import {
+  PersistentBacActivationService,
+  buildBacActivationSeed,
+  type BacActivationService,
+} from "../server/bac-activation.js";
 import { buildSpaceServices } from "../server/space-api-wiring.js";
 import { buildBeamServices } from "../server/beam-api-wiring.js";
 import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
@@ -413,6 +444,20 @@ export function initializeShell(): Promise<ShellConfiguration> {
     const readResult = await readActivatedBacsConfig(process.cwd());
     await wireBacDescriptors(app.dbAdapter, readResult.activatedIds);
 
+    // M-006 T1 Lot A : service d'activation BAC persistant, construit sur le
+    // platformSettingsService déjà assemblé ci-dessus et semé depuis la
+    // BacConfig COMPLÈTE de cette même lecture unique (entrées activées ET
+    // désactivées — jamais reconstruites depuis les ids activés). L'état
+    // persisté existant (metadata.activatedBacs) fait autorité sur le seed.
+    // Publication de l'état de module en fin d'init seulement (ci-dessous) ;
+    // aucun dispatch/garde ne le consomme dans ce lot.
+    const activationService = new PersistentBacActivationService(
+      platformSettingsService,
+      buildBacActivationSeed(readResult.config.bacs),
+    );
+    await activationService.initialize();
+    logger.info("Boot: bac activation service initialized (persisted state loaded/seeded)");
+
     // Resolve and apply persisted platform theme at boot (admin choice in platform_settings)
     // This establishes the platform-level theme before per-request resolution.
     try {
@@ -434,6 +479,13 @@ export function initializeShell(): Promise<ShellConfiguration> {
     // accessors retournent des copies défensives à chaque appel.
     activatedBacIds = [...readResult.activatedIds];
     bacsConfig = readResult.config;
+    bacActivationService = activationService;
+    // M-006 T1 Lot C : point de pose unique du service Lot A dans le
+    // garde Shell — même instance hydratée ci-dessus (initialize() déjà
+    // résolu), publiée dans l'état de bac-access.ts lu par
+    // resolveBacAccess (SSR + visibleBacIds), le registre de navigation
+    // résolu et resolveDefaultBac. Aucun second assemblage.
+    setBacActivationService(activationService);
     return configResult.config;
   })();
   // Échec : libérer la promesse pour autoriser un nouvel essai (les appelants
@@ -1236,24 +1288,42 @@ async function handleRequest(
       // another. Public auth pages (Citadelle) are mounted on `?page=`, while
       // legacy BAC sub-views use `?view=` — both must go through the same key.
       const parsedView = parseBacAccessKey(parsedUrl.searchParams, cleanAppId);
-      // M-006 T1 Lot C : la coupure d'activation vit dans
-      // `resolveBacAccess` (test avant les règles, `login` anonyme /
-      // `forbidden` authentifié) — elle précède le rendu descripteur,
-      // le fallback `renderView` (carte discoverApps) et
-      // `renderBacAdminSafely` ci-dessous, donc aucun 404 explicite
-      // n'est requis sur cette route : aucun chemin ne contourne le
-      // garde. La branche ambiguë manuelle produit les mêmes kinds
-      // (`login`/`forbidden`), un BAC désactivé y reste bloqué aussi.
+      // M-006 T1 Lot C, corrigé HOLD T1 (arbitrage ChatGPT) : la coupure
+      // d'activation vit dans `resolveBacAccess` (test avant les règles →
+      // kind explicite `disabled`, même réponse anonyme/authentifié) —
+      // elle précède le rendu descripteur, le fallback `renderView`
+      // (carte discoverApps) et `renderBacAdminSafely` ci-dessous : aucun
+      // chemin ne contourne le garde. La branche ambiguë manuelle teste
+      // l'activation d'abord (`isBacActivationEnabled`) pour produire le
+      // même kind `disabled` sur un BAC coupé.
       // Ambiguous key (repeated param, or `?view=` conflicting with `?page=`)
       // is refused outright — never authorized under one interpretation and
       // rendered under another.
       const decision = parsedView.ambiguous
-        ? ssrAuth.kind === "anonymous"
-          ? { kind: "login" as const }
-          : { kind: "forbidden" as const }
+        ? !isBacActivationEnabled(cleanAppId)
+          ? { kind: "disabled" as const }
+          : ssrAuth.kind === "anonymous"
+            ? { kind: "login" as const }
+            : { kind: "forbidden" as const }
         : resolveBacAccess(ssrAuth, cleanAppId, parsedView.key);
 
       if (decision.kind !== "allowed") {
+        if (decision.kind === "disabled") {
+          // 404 explicite « BAC désactivé » (design arbitré) : même patron
+          // visuel que la page 403 ci-dessous, aucun rendu du descripteur,
+          // aucun fallback discoverApps, pas de 302 login. Seul le nom
+          // public du BAC matché est affiché (échappé, aucune donnée
+          // sensible).
+          res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(`
+        <div style="font-family:sans-serif; text-align:center; padding:50px;">
+          <h2 style="color:#ef4444;">BAC désactivé</h2>
+          <p>Le module <strong>${escapeHtml(matchedApp.name)}</strong> est désactivé.</p>
+          <a href="/" style="color:#6366f1;">&larr; Retour à l'accueil</a>
+        </div>
+      `);
+          return;
+        }
         if (decision.kind === "login") {
           const here = pathname + (parsedUrl.search || "");
           res.writeHead(302, {
@@ -1387,6 +1457,15 @@ async function handleRequest(
       // a backdoor for anonymous visitors (e.g. unknown path rendering the
       // solara feed).
       const defaultDecision = resolveBacAccess(ssrAuth, cleanAppId, "");
+      if (defaultDecision.kind === "disabled") {
+        // Même 404 explicite que la route BAC matchée (HOLD T1) : le
+        // descripteur du BAC par défaut n'est jamais rendu quand il est
+        // coupé. `resolveDefaultBac` filtre déjà l'activation en amont —
+        // cette branche est le garde-fou explicite du pipeline.
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(`<div style="font-family:sans-serif; text-align:center; padding:50px;"><h2 style="color:#ef4444;">BAC désactivé</h2><p>Le module <strong>${escapeHtml(descriptor.name)}</strong> est désactivé.</p><a href="/" style="color:#6366f1;">&larr; Retour à l'accueil</a></div>`);
+        return;
+      }
       if (defaultDecision.kind === "login") {
         const here = pathname + (parsedUrl.search || "");
         res.writeHead(302, {

@@ -1,5 +1,9 @@
 /** Tests du registre de navigation : source unique, permissions, visibilité. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  setBacActivationService,
+  type BacActivationService,
+} from "../bac-access.js";
 import { MINIMAL_SHELL_CONFIG, type ShellConfiguration } from "../config/shell-config.js";
 import {
   assertNavRegistry,
@@ -50,7 +54,7 @@ const config: ShellConfiguration = {
           label: "Fil",
           route: "/solara",
           type: "navigate",
-          permission: "solara:read:feed",
+          permission: "solara:feed:read:tenant",
         },
       ],
     },
@@ -67,7 +71,7 @@ const config: ShellConfiguration = {
           label: "Statut",
           route: "/imperia?tab=status",
           type: "navigate",
-          permission: "imperia:governance:vote",
+          permission: "imperia:governance:vote:platform",
         },
       ],
       actionGroups: [
@@ -80,7 +84,7 @@ const config: ShellConfiguration = {
               label: "Statut",
               route: "/imperia?tab=status",
               type: "navigate",
-              permission: "imperia:governance:vote",
+              permission: "imperia:governance:vote:platform",
             },
           ],
         },
@@ -99,11 +103,11 @@ const config: ShellConfiguration = {
 };
 
 const anonymous = { authenticated: false, admin: false, permissions: [] };
-const member = { authenticated: true, admin: false, permissions: ["solara:read:feed"] };
+const member = { authenticated: true, admin: false, permissions: ["solara:feed:read:tenant"] };
 const admin = {
   authenticated: true,
   admin: true,
-  permissions: ["solara:read:feed", "imperia:governance:vote"],
+  permissions: ["solara:feed:read:tenant", "imperia:governance:vote:platform"],
 };
 
 describe("buildNavRegistry", () => {
@@ -127,7 +131,7 @@ describe("buildNavRegistry", () => {
     expect(sol).toMatchObject({
       label: "Fil",
       route: "/solara",
-      permission: "solara:read:feed",
+      permission: "solara:feed:read:tenant",
       requiresAuth: true,
       adminOnly: false,
       visibleInNavigation: true,
@@ -157,7 +161,7 @@ describe("buildNavRegistry", () => {
               label: "Statut",
               route: "/imperia?tab=status",
               type: "navigate",
-              permission: "imperia:governance:vote",
+              permission: "imperia:governance:vote:platform",
               group: "governance",
               groupLabel: "Gouvernance",
             },
@@ -327,6 +331,63 @@ describe("resolveNavRegistry — statut de la projection de permissions", () => 
     expect(
       ids({ permissionsStatus: "unknown", permissions: ["other:view"] }),
     ).toContain("reporting");
+  });
+});
+
+describe("activation BAC — registre résolu (M-006 T1 Lot C)", () => {
+  afterEach(() => {
+    setBacActivationService(null);
+  });
+
+  const fakeActivationService = (
+    state: Record<string, boolean>,
+  ): BacActivationService => ({
+    isEnabled: (bacId) => state[bacId] === true,
+    getState: () => ({ ...state }),
+    setEnabled: async () => {},
+  });
+
+  it("exclut la destination et les actions d'un BAC désactivé du registre résolu", () => {
+    setBacActivationService(
+      fakeActivationService({ commerce: true, solara: false, imperia: true }),
+    );
+    const ids = resolveConfigNav(config, admin).map((entry) => entry.id);
+    // solara (destination) + sol-feed (action) masqués ; commerce reste.
+    expect(ids).not.toContain("solara");
+    expect(ids).not.toContain("sol-feed");
+    expect(ids).toContain("commerce");
+    expect(ids).toContain("com-catalog");
+    // Les NavItem globaux (sans bacId) ne sont jamais filtrés.
+    expect(ids).toContain("home");
+  });
+
+  it("garde un BAC activé présent, et buildNavRegistry reste complet avec bacId", () => {
+    setBacActivationService(fakeActivationService({ solara: true }));
+    const registry = buildNavRegistry(config);
+    // build = registre complet (invariant existant) ; bacId porté pour
+    // le filtre de résolution, y compris sur les actions.
+    const solara = registry.find((entry) => entry.id === "solara");
+    const solFeed = registry.find((entry) => entry.id === "sol-feed");
+    expect(solara?.bacId).toBe("solara");
+    expect(solFeed?.bacId).toBe("solara");
+    expect(registry.find((entry) => entry.id === "home")?.bacId).toBeUndefined();
+    const ids = resolveConfigNav(config, member).map((entry) => entry.id);
+    expect(ids).toContain("solara");
+    expect(ids).toContain("sol-feed");
+  });
+
+  it("service absent → comportement historique (solara visible au membre)", () => {
+    const ids = resolveConfigNav(config, member).map((entry) => entry.id);
+    expect(ids).toContain("solara");
+    expect(ids).toContain("sol-feed");
+  });
+
+  it("id absent de la map → contribution exclue (fail-closed)", () => {
+    setBacActivationService(fakeActivationService({ commerce: true }));
+    const ids = resolveConfigNav(config, admin).map((entry) => entry.id);
+    expect(ids).not.toContain("imperia");
+    expect(ids).not.toContain("imp-status");
+    expect(ids).toContain("commerce");
   });
 });
 

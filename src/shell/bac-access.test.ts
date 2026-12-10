@@ -6,7 +6,7 @@
  * validation, and policy-derived navigation.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import {
   resolveBacAccess,
   parseBacView,
@@ -18,7 +18,10 @@ import {
   ANONYMOUS_NAV_PROFILE,
   registerBacAccessRule,
   resetBacAccessRegistry,
+  setBacActivationService,
+  isBacActivationEnabled,
   type BacAccessRule,
+  type BacActivationService,
 } from "./bac-access.js";
 import type { SsrAuthContext } from "./ssr-auth-context.js";
 import type { UserProfile } from "./profiles.js";
@@ -117,18 +120,35 @@ describe("parseBacAccessKey — guard et rendu partagent la même clé", () => {
 
   it("refuse les paramètres répétés ou contradictoires", () => {
     expect(
-      parseBacAccessKey(new URLSearchParams("page=a&page=b")).ambiguous,
+      parseBacAccessKey(new URLSearchParams("page=a&page=b"), "citadelle")
+        .ambiguous,
     ).toBe(true);
     expect(
-      parseBacAccessKey(new URLSearchParams("view=a&view=b")).ambiguous,
+      parseBacAccessKey(new URLSearchParams("view=a&view=b"), "spaces").ambiguous,
     ).toBe(true);
     expect(
-      parseBacAccessKey(new URLSearchParams("view=a&page=b")).ambiguous,
+      parseBacAccessKey(new URLSearchParams("view=a&page=b"), "citadelle")
+        .ambiguous,
     ).toBe(true);
     // `?view=x&page=x` est cohérent : pas ambigu.
     expect(
-      parseBacAccessKey(new URLSearchParams("view=x&page=x")),
+      parseBacAccessKey(new URLSearchParams("view=x&page=x"), "citadelle"),
     ).toEqual({ key: "x", ambiguous: false });
+  });
+
+  it("ne confond pas une sous-page interne avec la clé d'accès (Spaces)", () => {
+    expect(
+      parseBacAccessKey(
+        new URLSearchParams("view=dashboard&page=modules"),
+        "spaces",
+      ),
+    ).toEqual({ key: "dashboard", ambiguous: false });
+    expect(
+      parseBacAccessKey(
+        new URLSearchParams("view=dashboard&page=modules"),
+        "@ijideals/spaces",
+      ),
+    ).toEqual({ key: "dashboard", ambiguous: false });
   });
 });
 
@@ -245,6 +265,129 @@ describe("resolveBacAccess — identity alias", () => {
   it("resolves the identity alias like citadelle", () => {
     expect(resolveBacAccess(ANON, "identity")).toEqual({ kind: "login" });
     expect(resolveBacAccess(MEMBER, "identity")).toEqual({ kind: "allowed" });
+  });
+});
+
+/**
+ * M-006 T1 Lot C : coupure d'activation des BAC désactivés. Faux service
+ * structural (même interface que le Lot A) : id absent de la map → false
+ * (fail-closed). Le service est TOUJOURS désinstallé en afterEach pour
+ * ne pas contaminer les suites historiques du fichier.
+ */
+function fakeActivationService(
+  state: Record<string, boolean>,
+): BacActivationService {
+  return {
+    isEnabled: (bacId) => state[bacId] === true,
+    getState: () => ({ ...state }),
+    setEnabled: async () => {},
+  };
+}
+
+describe("resolveBacAccess — activation BAC (M-006 T1 Lot C)", () => {
+  afterEach(() => {
+    setBacActivationService(null);
+  });
+
+  it("service absent → historique inchangé", () => {
+    expect(isBacActivationEnabled("commerce")).toBe(true);
+    expect(resolveBacAccess(ANON, "commerce")).toEqual({ kind: "allowed" });
+    expect(resolveBacAccess(MEMBER, "commerce", "cart")).toEqual({
+      kind: "allowed",
+    });
+    expect(resolveBacAccess(MEMBER, "imperia")).toEqual({
+      kind: "forbidden",
+    });
+  });
+
+  it("BAC désactivé → kind explicite disabled pour anonyme ET authentifié, même avec une règle allowed", () => {
+    setBacActivationService(fakeActivationService({ commerce: false }));
+    // commerce est public en anon (vue par défaut) — la coupure prime,
+    // et la réponse est la MÊME (disabled) des deux côtés : jamais le
+    // fallback d'auth login (302) / forbidden (403).
+    expect(resolveBacAccess(ANON, "commerce")).toEqual({ kind: "disabled" });
+    expect(resolveBacAccess(ANON, "commerce", "offers")).toEqual({
+      kind: "disabled",
+    });
+    expect(resolveBacAccess(MEMBER, "commerce", "cart")).toEqual({
+      kind: "disabled",
+    });
+    // Même pour un admin sur un BAC adminOnly désactivé.
+    setBacActivationService(fakeActivationService({ imperia: false }));
+    expect(resolveBacAccess(ADMIN, "imperia")).toEqual({
+      kind: "disabled",
+    });
+    expect(resolveBacAccess(ANON, "imperia")).toEqual({ kind: "disabled" });
+  });
+
+  it("BAC activé dans la map → inchangé", () => {
+    setBacActivationService(
+      fakeActivationService({ commerce: true, imperia: true }),
+    );
+    expect(resolveBacAccess(ANON, "commerce")).toEqual({ kind: "allowed" });
+    expect(resolveBacAccess(MEMBER, "commerce", "orders")).toEqual({
+      kind: "allowed",
+    });
+    expect(resolveBacAccess(ADMIN, "imperia")).toEqual({ kind: "allowed" });
+  });
+
+  it("id absent de la map seedée → désactivé (fail-closed)", () => {
+    setBacActivationService(fakeActivationService({ commerce: true }));
+    // solara a une règle allowed pour MEMBER, mais absent de la map.
+    expect(resolveBacAccess(MEMBER, "solara")).toEqual({
+      kind: "disabled",
+    });
+    expect(resolveBacAccess(ANON, "solara")).toEqual({ kind: "disabled" });
+  });
+
+  it("l'alias identity est testé sur l'id nettoyé citadelle", () => {
+    setBacActivationService(fakeActivationService({ citadelle: false }));
+    expect(resolveBacAccess(MEMBER, "identity")).toEqual({
+      kind: "disabled",
+    });
+    expect(resolveBacAccess(ANON, "@ijideals/identity")).toEqual({
+      kind: "disabled",
+    });
+  });
+
+  it("service qui lève (NOT_INITIALIZED Lot A) → fail-closed, jamais allowed", () => {
+    setBacActivationService({
+      isEnabled: () => {
+        throw new Error("[bac-activation] NOT_INITIALIZED");
+      },
+      getState: () => ({}),
+      setEnabled: async () => {},
+    });
+    expect(isBacActivationEnabled("commerce")).toBe(false);
+    expect(resolveBacAccess(ANON, "commerce")).toEqual({ kind: "disabled" });
+    expect(resolveBacAccess(MEMBER, "commerce")).toEqual({
+      kind: "disabled",
+    });
+  });
+
+  it("désinstaller le service restaure le comportement historique", () => {
+    setBacActivationService(fakeActivationService({ commerce: false }));
+    expect(resolveBacAccess(MEMBER, "commerce")).toEqual({
+      kind: "disabled",
+    });
+    setBacActivationService(null);
+    expect(resolveBacAccess(MEMBER, "commerce")).toEqual({
+      kind: "allowed",
+    });
+  });
+
+  it("visibleBacIds exclut les BAC désactivés (projection nav du garde)", () => {
+    setBacActivationService(
+      fakeActivationService({ commerce: false, spaces: true }),
+    );
+    const visible = visibleBacIds(MEMBER, ["commerce", "spaces"]);
+    expect(visible).not.toContain("commerce");
+    expect(visible).toContain("spaces");
+    // disabled est invisible pour l'anonyme aussi (kind non-allowed),
+    // alors même que commerce serait public sans la coupure.
+    expect(visibleBacIds(ANON, ["commerce", "spaces"])).not.toContain(
+      "commerce",
+    );
   });
 });
 

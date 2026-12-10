@@ -12,6 +12,19 @@
  * - login → anonymous visitor on a protected view → 302 `/login?next=`.
  * - forbidden → authenticated/demo session without rights (e.g. imperia
  *   non-admin, unknown view on a strict BAC) → 403.
+ * - disabled → BAC coupé par l'activation plateforme → 404 explicite
+ *   « BAC désactivé » (CORRECTIONS HOLD T1, arbitrage ChatGPT), identique
+ *   pour anonyme et authentifié/demo : jamais le fallback d'auth
+ *   (302 login / 403), pas de rendu du descripteur.
+ *
+ * Activation des BAC (M-006 T1 Lot C, corrigé HOLD T1) : quand un
+ * `BacActivationService` est installé (`setBacActivationService()`
+ * ci-dessous), le test d'activation prime sur TOUTES les autres règles —
+ * `isEnabled(bacId)` faux (id absent de la map seedée/persistée inclus,
+ * fail-closed côté service) donne le kind explicite `disabled`, pour un
+ * visiteur anonyme COMME pour une session authentifiée/demo, même avec
+ * une règle `allowed` par ailleurs et même pour un admin. Service absent
+ * = comportement historique inchangé.
  *
  * No `not-found` kind on purpose: the guard only ever sees BACs matched
  * from discovery, so an unknown path never reaches the resolver (it falls
@@ -26,13 +39,17 @@
  */
 
 import { createTypedRegistry } from "@mosaix/support";
+import type { BacActivationService } from "../server/bac-activation.js";
 import type { SsrAuthContext } from "./ssr-auth-context.js";
 import type { UserProfile } from "./profiles.js";
+
+export type { BacActivationService };
 
 export type BacAccessDecision =
   | { kind: "allowed" }
   | { kind: "login" }
-  | { kind: "forbidden" };
+  | { kind: "forbidden" }
+  | { kind: "disabled" };
 
 export interface BacAccessRule {
   /** Clean BAC id, without `@ijideals/` prefix. */
@@ -97,6 +114,63 @@ export function resetBacAccessRegistry(): void {
   bacAccessRegistry.resetToDefaults();
 }
 
+/**
+ * État d'activation des BAC installable (M-006 T1 Lot C) — même patron
+ * d'état de module que le registre ci-dessus : posé une fois au boot,
+ * lu à chaque résolution. `null` (défaut) = aucun service installé =
+ * comportement historique inchangé (les suites existantes tournent sans
+ * service et restent vertes sans adaptation).
+ *
+ * Sémantique fail-closed du service installé (interface du Lot A,
+ * `src/server/bac-activation.ts`) : `isEnabled(id)` vaut `false` pour
+ * tout id absent de la map seedée/persistée. Le garde ci-dessous passe
+ * l'id NETTOYÉ (`normalizeBacId` : préfixe `@ijideals/`/`@apps/` retiré,
+ * minuscules, alias `identity` → `citadelle`), jamais l'id brut.
+ *
+ * Câblage — UN seul point de pose, dans `initializeShell()`
+ * (`src/shell/http-pipeline.ts`), en fin d'initialisation réussie, sur
+ * l'instance assemblée par le Lot A (`PersistentBacActivationService`
+ * sur `platformSettingsService`, seed `buildBacActivationSeed` depuis la
+ * lecture unique `readResult.config.bacs`, `initialize()` awaité) :
+ *
+ * ```ts
+ * setBacActivationService(activationService); // même instance, hydratée
+ * ```
+ *
+ * N'installer qu'après `initialize()` résolu : avant hydratation, le
+ * service Lot A lève `NOT_INITIALIZED` à la lecture — le garde traite
+ * cette exception comme « désactivé » (fail-closed, jamais un 500 ni un
+ * passage forcé).
+ */
+let bacActivationService: BacActivationService | null = null;
+
+/** Installe (ou désinstalle avec `null`) le service d'activation des BAC. */
+export function setBacActivationService(
+  service: BacActivationService | null,
+): void {
+  bacActivationService = service;
+}
+
+/** Service d'activation installé, ou `null` (comportement historique). */
+export function getBacActivationService(): BacActivationService | null {
+  return bacActivationService;
+}
+
+/**
+ * `true` si le BAC peut être activé : aucun service installé (historique)
+ * ou `isEnabled(id nettoyé) === true`. Exception du service (ex.
+ * `NOT_INITIALIZED` avant hydratation Lot A) → `false` : fail-closed,
+ * le garde répond le kind explicite `disabled` au lieu de propager un 500.
+ */
+export function isBacActivationEnabled(bacId: string): boolean {
+  if (bacActivationService === null) return true;
+  try {
+    return bacActivationService.isEnabled(normalizeBacId(bacId)) === true;
+  } catch {
+    return false;
+  }
+}
+
 /** `identity` is an alias of the citadelle BAC route. */
 export function normalizeBacId(bacId: string): string {
   const clean = bacId
@@ -127,20 +201,34 @@ export function parseBacView(params: URLSearchParams): ParsedBacView {
 }
 
 export interface ParsedBacAccessKey {
-  /** Normalized access key: `?page=` when present, otherwise `?view=`. */
+  /** Normalized access key: the BAC's primary param (`?view=`, or `?page=` for page-keyed BACs). */
   key: string;
   /** True when repeated or conflicting params make interpretation ambiguous. */
   ambiguous: boolean;
 }
 
 /**
+ * BACs whose access key is carried by `?page=` (public auth pages).
+ * Everywhere else `?view=` is authoritative and `?page=` is an internal
+ * sub-page parameter (e.g. `/spaces?view=dashboard&page=modules`).
+ */
+const PAGE_KEYED_BACS = new Set(["citadelle"]);
+
+/**
  * Single normalization for the route guard: public pages use `?page=<slug>`,
  * legacy BAC views use `?view=<key>`. Both must be interpreted identically by
  * the guard and the renderer, and a request must never be authorized under
  * one interpretation and rendered under another.
+ *
+ * The precedence depends on the BAC: page-keyed BACs (Citadelle auth pages)
+ * treat `?page=` as the access key, while view-keyed BACs treat `?view=` as
+ * authoritative and accept `?page=` as a harmless sub-parameter. Without this
+ * distinction, `/spaces?view=dashboard&page=modules` was flagged ambiguous
+ * and answered 403 even for a superadmin.
  */
 export function parseBacAccessKey(
   params: URLSearchParams,
+  bacId = "",
 ): ParsedBacAccessKey {
   const views = params.getAll("view");
   const pages = params.getAll("page");
@@ -149,10 +237,14 @@ export function parseBacAccessKey(
   }
   const view = (views[0] ?? "").toLowerCase();
   const page = (pages[0] ?? "").toLowerCase();
-  if (view !== "" && page !== "" && view !== page) {
-    return { key: "", ambiguous: true };
+  if (PAGE_KEYED_BACS.has(normalizeBacId(bacId))) {
+    if (view !== "" && page !== "" && view !== page) {
+      return { key: "", ambiguous: true };
+    }
+    return { key: page !== "" ? page : view, ambiguous: false };
   }
-  return { key: page !== "" ? page : view, ambiguous: false };
+  // View-keyed BAC: `?view=` wins; `?page=` never overrides the access key.
+  return { key: view !== "" ? view : page, ambiguous: false };
 }
 
 /**
@@ -173,6 +265,18 @@ export function resolveBacAccess(
   // guard and renderer share one interpretation (see `defaultView`).
   const rawKey = (view ?? "").toLowerCase();
   const viewKey = rawKey === "" ? (rule?.defaultView ?? "") : rawKey;
+
+  // Activation (M-006 T1 Lot C, corrigé HOLD T1) : test AVANT toutes les
+  // autres règles, après résolution de la rule existante. Service installé
+  // + BAC désactivé (map absente incluse, fail-closed) → kind explicite
+  // `disabled` (404 « BAC désactivé » du pipeline), MÊME réponse pour
+  // anonyme et authentifié/demo — jamais le fallback d'auth
+  // login/forbidden — et ce même si la règle autoriserait par ailleurs
+  // (vue publique, admin…). Service absent → ce test est neutre
+  // (`isBacActivationEnabled` vaut `true`), historique inchangé.
+  if (!isBacActivationEnabled(clean)) {
+    return { kind: "disabled" };
+  }
 
   if (auth.kind === "anonymous") {
     if (!rule) return { kind: "login" };
@@ -204,7 +308,9 @@ export function resolveBacAccess(
  * plus the manifest visibility flag. Sidebars/drawers filter on this list —
  * it is a projection for display, the guard above remains the enforcement
  * point. Engine BACs (`showInNavigation: false`) never appear, even though
- * their routes stay reachable (e.g. subscription via Imperia).
+ * their routes stay reachable (e.g. subscription via Imperia). Tout kind
+ * non-`allowed` est invisible ici — `disabled` inclus (BAC coupé : hors
+ * navigation, comme `login`/`forbidden`).
  */
 export interface NavigableBac {
   id: string;

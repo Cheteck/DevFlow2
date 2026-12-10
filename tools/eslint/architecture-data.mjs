@@ -513,6 +513,14 @@ export const RAW_SQL_BASELINE = [
       "Verrou consultatif transactionnel du store Media (Media-2 lot 3B, ADR-0055) : SELECT pg_advisory_xact_lock(hashtext($1)) émis sur la connexion transactionnelle avant comptage/doublon — aucun équivalent QueryBuilder/Repository (verrou serveur par transaction, portée xact) ; clé = chaîne propriétaire paramétrée ($1), jamais interpolée.",
     expires: "2027-06-30",
   },
+  {
+    file: "packages/core/src/platform-settings.ts",
+    max: 1,
+    owner: "core",
+    reason:
+      "Verrou consultatif transactionnel du store Postgres des réglages plateforme (CORRECTIONS HOLD T1) : SELECT pg_advisory_xact_lock(hashtext($1)) émis sur la connexion transactionnelle (Repository.transactionWith) avant relecture fraîche de la ligne unique platform_settings/current — aucun équivalent QueryBuilder/Repository (verrou serveur par transaction, portée xact) ; clé = constante du module paramétrée ($1), jamais interpolée.",
+    expires: "2027-06-30",
+  },
 ];
 
 export const DRIVER_ALLOW_PATHS = [

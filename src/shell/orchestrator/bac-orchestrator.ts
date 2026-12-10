@@ -11,6 +11,7 @@ import type {
   PlatformSettings,
 } from "@mosaix/contracts";
 import { escapeHtml } from "@mosaix/support";
+import { isBacActivationEnabled } from "../bac-access.js";
 
 export class BacOrchestrator {
   private descriptors = new Map<string, BacDescriptor>();
@@ -140,7 +141,12 @@ export class BacOrchestrator {
       userAllowedBacs.includes(targetId) ||
       userAllowedBacs.includes(cleanTargetId);
 
-    if (isTargetAllowed) {
+    // Activation (M-006 T1 Lot C) : `descriptor.isEnabled` est codé en
+    // dur à `true` par les descripteurs d'apps — il ne reflète pas la
+    // coupure admin. Le filtre d'activation prime donc aux trois étapes
+    // : un BAC désactivé n'est jamais résolu par défaut, on passe au
+    // fallback suivant. Service absent → filtre neutre, inchangé.
+    if (isTargetAllowed && isBacActivationEnabled(cleanTargetId)) {
       const descriptor = (await this.loadDescriptor(targetId)) || this.getDescriptor(targetId);
       if (descriptor && descriptor.isEnabled && (await descriptor.isAvailable())) {
         return { descriptor, isFallback: false };
@@ -156,7 +162,7 @@ export class BacOrchestrator {
         userAllowedBacs.includes(fallbackId) ||
         userAllowedBacs.includes(cleanFallbackId);
 
-      if (isFallbackAllowed) {
+      if (isFallbackAllowed && isBacActivationEnabled(cleanFallbackId)) {
         const fallbackDesc = (await this.loadDescriptor(fallbackId)) || this.getDescriptor(fallbackId);
         if (fallbackDesc && fallbackDesc.isEnabled && (await fallbackDesc.isAvailable())) {
           return { descriptor: fallbackDesc, isFallback: true };
@@ -167,6 +173,7 @@ export class BacOrchestrator {
     // 3. Fallback to first available authorized BAC
     for (const allowed of userAllowedBacs) {
       if (allowed === "*") continue;
+      if (!isBacActivationEnabled(allowed)) continue;
       const desc = (await this.loadDescriptor(allowed)) || this.getDescriptor(allowed);
       if (desc && desc.isEnabled && (await desc.isAvailable())) {
         return { descriptor: desc, isFallback: true };
@@ -222,7 +229,7 @@ export class BacOrchestrator {
             ${escapeHtml(message)}
           </div>
           <div class="pt-2">
-            <button onclick="window.location.reload()" class="px-4 py-2 rounded-xl bg-primary text-on-primary font-bold text-xs hover:opacity-90 transition cursor-pointer">
+            <button onclick="window.location.reload()" class="px-4 py-2 rounded-xl bg-primary-solid text-on-primary font-bold text-xs hover:opacity-90 transition cursor-pointer">
               Réessayer le chargement
             </button>
           </div>
