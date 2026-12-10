@@ -89,8 +89,10 @@ describe("capability grants (ADR-0043 G3)", () => {
       join(process.cwd(), "config", "capability-grants.json"),
     );
 
-    // Exact baseline approved for the G3 pilot: two read permissions, tenant
-    // `default`, admin role only. No wildcard subject.
+    // Exact committed baseline: the G3 pilot's two admin-only portfolio reads
+    // plus the M-008 Solara/Spaces tenant grants. Any widening of
+    // config/capability-grants.json must update this expectation deliberately.
+    // No wildcard subject.
     expect(grants).toEqual([
       {
         permission: "portfolio:vendable:read:platform",
@@ -101,6 +103,86 @@ describe("capability grants (ADR-0043 G3)", () => {
         permission: "portfolio:vendable:search:platform",
         tenantId: "default",
         subject: "role:admin",
+      },
+      {
+        permission: "solara:post:create:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solara:post:create:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "solara:post:create:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solara:profile:read:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solara:profile:read:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "solara:profile:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solara:profile:update-visibility:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solara:profile:update-visibility:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "solara:profile:update-visibility:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solara:follower:add:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solara:follower:add:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "solara:follower:add:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "spaces:module:toggle:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "spaces:module:toggle:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "spaces:module:toggle:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "spaces:module:toggle:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
       },
     ]);
 
