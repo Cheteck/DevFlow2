@@ -34,6 +34,7 @@ export const PACKAGE_TYPES = {
   "feed-engine": "capability",
   "mobile-bridge": "capability",
   payments: "capability",
+  trust: "capability",
   // PRIM — primitives runtime du framework
   core: "primitive",
   container: "primitive",
