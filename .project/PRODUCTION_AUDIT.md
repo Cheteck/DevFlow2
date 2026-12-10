@@ -1,6 +1,8 @@
 # Production Audit — MosaiX
 
-**Dernière mise à jour :** 2026-10-31 — Itération 1 (audit initial + consultation architecte)
+> ⚠️ **Snapshot daté du 2026-10-31 — gelé le 2026-12-10, ne plus éditer.** État courant : `dashboard.md` + `.project/reports/AUDIT-ROADMAP-P0-P1-2026-12-09.md`. Les chiffres ci-dessous (1143 tests) sont obsolètes.
+
+**Dernière mise à jour :** 2026-10-31 — Itération 1 (audit initial + consultation architecte) · **gelé 2026-12-10**
 **Branche d'analyse :** `audit-technique-mosaix-8397822254578305712` @ `457ce11`
 
 ---

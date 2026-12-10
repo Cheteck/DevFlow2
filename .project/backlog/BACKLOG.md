@@ -1,8 +1,9 @@
 # MosaiX / IJIDeals — BACKLOG (pilotage livraison)
 
-- **Dernière mise à jour :** 2026-10-13 — vagues V0 (sécurisation), V1 (restaurations) et V2 (vendeur E2E) ; preuves par tests/commits, voir PLAN-VAGUES.md
+- **Dernière mise à jour :** 2026-12-10 — audit CTO : recomptage du registre (36 actifs : 4 P0, 11 P1, 21 P2) ; solde des DONE réels (`MIG-IMMUT-01`, `PLG-04` marqués DONE ci-dessous après vérification code) ; fusion des blockers prod P0-7/8/9 en namespace `PROD-*` (ils vivent dans `PRODUCTION_ROADMAP.md`, ce registre fait foi pour l'ordre de traitement)
 - **Principe :** ce fichier répond à « Que doit-on faire ensuite ? ». L'historique vit en `.project/archive/`, les décisions en `.project/decisions/`, l'architecture en `.project/architecture/` et `apps/*/responsibilities.md`.
 - **Règle de comptage :** le nombre de tâches ouvertes se recompte depuis le registre ci-dessous, jamais depuis un paragraphe manuel.
+- **Blockers prod (namespace PROD, détail `PRODUCTION_ROADMAP.md`) :** `PROD-R03` saga checkout partielle (rapport d'audit inter-BACs manquant) · `PROD-R04` MCP non câblé dans `src/` (permissionChecker prêt, inactif) · `PROD-R08` tenant sans Redis scopé ni E2E anti-fuite. **Ordre de traitement CTO : R04 → R03 → R08.**
 
 ## Vue d'ensemble (un coup d'œil)
 
@@ -10,7 +11,7 @@
 |---|---|---|---|---|
 | MCP-03c | Vérification Bearer cryptographique MCP | DONE | P0 | Prouvé V3 : deny anonyme `-32001`, JWT valide accepté, faux/expiré rejetés (11/11 `mcp+permission-alignment`) |
 | AUCTION-PERSIST | Persister le moteur d'enchères | DONE | P0 | Validé par `PostgresAuctionRepository` + `SELECT FOR UPDATE` + tests de concurrence |
-| AUTH-E2E | Preuves auth réelle sur PG | VERIFY | P0 | E2E restart (valide survit, révoquée rejetée) + guard `InMemorySecretsAdapter` (`citadelle/index.ts:160`) + e2e login/logout/session |
+| AUTH-E2E | Preuves auth réelle sur PG | VERIFY | P0 | E2E restart (valide survit, révoquée rejetée) + guard `InMemorySecretsAdapter` (`citadelle/index.ts:160`) + e2e login/logout/session — **gate prod non signé** (règle : 1 P0 rouge = pas d'exposition) |
 | DB-PGSQL-E2E | `db:setup` vert sur Postgres réelle | VERIFY | P0 | Câbler `PgClient` réel derrière `DB_CONNECTION=pgsql` + e2e ledger + seeds |
 | BOUND-02 | Extraire Payments derrière `PaymentPort` | DONE | P0 | `UnifiedPaymentPort` formalisé ; webhook HMAC-SHA256 fail-closed imposé avant CONFIRM (V3.1, 21/21 commerce). Reste : alignement canonisation SATIM avant prod réelle |
 | VIEW-E2E-A | Parcours Commerce/Portfolio utilisables | VERIFY | P1 | E2E `/commerce` (offres→panier→commande) + `/portfolio` (grille→fiche→search) — 10 vues existent, preuve manquante |
@@ -56,11 +57,11 @@
 | PLG-01 | Unification contrat PluginManifest & schéma Zod | OPEN | P1 | Aligner PluginManifest entre @mosaix/contracts, schemas et plugin-engine (GAP-PLG-01) |
 | PLG-02 | Bootstrapping PluginEngine dans le Shell | OPEN | P1 | Ajouter provider plugin-engine dans bootstrap/providers.ts (GAP-PLG-05) |
 | PLG-03 | Manifestes mosaix.json pour plugins/* | OPEN | P1 | Créer mosaix.json pour les 6 plugins de plugins/* (GAP-PLG-03) |
-| PLG-04 | Migration Solara Moderator vers HookEngine | OPEN | P1 | Remplacer import statique par hook solara.post.beforeCreate (GAP-PLG-03) |
+| PLG-04 | Migration Solara Moderator vers HookEngine | DONE | P1 | Vérifié 2026-12-10 : hook `solara.post.beforeCreate` via PluginEngine (`apps/solara/src/solara-service-provider.ts:104-122`) |
 | PLG-05 | Imperia PluginManager raccordé à PluginEngine | OPEN | P2 | Déserver catalogue simulé vers PluginEngine réel (GAP-PLG-04) |
 | PLG-06 | Hooks canoniques Checkout Commerce | OPEN | P2 | Déclencher commerce.checkout.calculateDiscount au checkout (GAP-PLG-05) |
 | PLG-07 | Diagnostic CLI & Guide développeur plugins | OPEN | P3 | Rédiger docs/plugins-guide.md et valider CLI plugin (GAP-PLG-01..05) |
-| MIG-IMMUT-01 | Garde CI : migrations appliquées immuables (snapshot checksums) | OPEN | P1 | Test snapshot des checksums du registre shell : toute édition en place d'une migration déjà appliquée (cf. incident `commerce.shop.v1.001` 2026-10-13) échoue en CI au lieu de casser le boot dev/prod |
+| MIG-IMMUT-01 | Garde CI : migrations appliquées immuables (snapshot checksums) | DONE | P1 | Vérifié 2026-12-10 : `MigrationLockError` + `MigrationChecksumError` (`packages/migrations/src/runner.ts:140`), test `tests/production/migrations-concurrency.e2e.test.ts` présent (commit `b2ce7b1`) |
 | CLI-MIGRATE-01 | CLI `migrate`/`rollback` sqlite : `database is not open` + seed vide | DONE | P1 | Corrigé 2026-10-14 : `closeCliDatabase()` (vide le cache bootstrap) dans les 8 `finally` CLI ; 19/19 `cli.test.ts` verts (repro + cycle migrate→seed→rollback prouvés) |
 | CLI-SEED-01 | Refactor seeder : SQL brut → InsertQueryBuilder typé (@mosaix/ports-database) | OPEN | P2 | Remplacer les 8 blocs INSERT SQL de `database-seeder.ts` par `InsertQueryBuilder` + `transaction()` pour l'atomicité |
 | OBS-METRICS-01 | Exporteur `/metrics` Prometheus absent (prétention fausse) | DONE | P2 | Livré 2026-10-14 : `GET /metrics` exposition texte (3 jauges process, sans couplage DB), testé (4 tests) + vérifié live 200 |

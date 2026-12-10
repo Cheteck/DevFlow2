@@ -1,5 +1,7 @@
 # CLEANUP_REPORT — Nettoyage .project (2026-10-31)
 
+> ⚠️ **Rapport historique — gelé.** Le nettoyage du 2026-12-10 (suppression `_archive_review` 94 fichiers, racine `.md` 82→11, scratch 46 fichiers) est documenté par `git log` (savepoint `421ec56` + commit doc du 2026-12-10) et `.project/backlog/BACKLOG.md`.
+
 ## Résumé
 
 | Metric | Valeur |

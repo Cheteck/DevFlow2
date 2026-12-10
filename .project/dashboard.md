@@ -1,14 +1,15 @@
 # MosaiX Dashboard
-**Dernière mise à jour :** 2026-11-01 — P0-1…P0-6 terminés (6/9 Production Blockers résolus). Tests : 1170/1170 passants / 203 suites. 12 nouveaux tests E2E production ajoutés.
-**Statut Global :** 🟢 Phase 1 Production Blockers — 6/9 DONE (R06, R05, R02, R09, R01, R07) ; 3 restants : P0-7 R03 Saga audit, P0-8 R04 MCP audit, P0-9 R08 Tenant isolation.
+**Dernière mise à jour :** 2026-12-10 — audit CTO (code + tests vérifiés). P0-1…P0-6 terminés ; P0-7/8/9 **partiels, non clos** (voir §1). Tests : ~450 fichiers `*.test.ts` + 19 `*.test.tsx`, ≈3 400 cas `it/test` (comptage 2026-12-10 ; l'ancien « 1170/1170 » du 2026-11-01 est obsolète). Arbre Git sale (301 entrées après savepoint `421ec56`), HEAD +261 sur `devflow2/main`.
+**Statut Global :** 🔴 NO-GO production maintenu — Phase 1 Production Blockers : 6/9 DONE (R06, R05, R02, R09, R01, R07) ; 3 restants **partiels** : P0-7 R03 Saga (workflow + compensations réels, **aucun rapport d'audit inter-BACs**), P0-8 R04 MCP (bibliothèque durcie, **permissionChecker non câblé dans `src/`**), P0-9 R08 Tenant (fail-closed pilote capability, **aucune clé Redis tenant-scoped ni E2E anti-fuite global**).
+**Source de vérité pilotage :** `.project/backlog/BACKLOG.md` (registre unique, recompter depuis le tableau l.11-67 : 36 actifs — 4 P0, 11 P1, 21 P2 au 2026-12-10) + `RELEASE-READINESS.md` (gate seul). Ce dashboard et `PROJECT_OVERVIEW.md`/`PRODUCTION_AUDIT.md` sont des snapshots datés : ne plus les éditer, voir `changelog.md` pour l'intérimaire (ADR-0040/0043).
 
 
 ---
 
-## 1. Métriques Clés (2026-11-01)
+## 1. Métriques Clés (2026-12-10, audit code)
 
-- **Bounded Application Components (BACs) :** 10 canoniques + 3 horizon + 5 campus/sports
-- **Tests :** 1170/1170 passants / 203 suites (0 flaky, 12 skipped)
+- **Bounded Application Components (BACs) :** 14 réels sous `apps/` (10 canoniques + `geon`, `shifty`, `inventory`, `developer-portal` ; `geon`/`inventory` sans descriptor câblé — fallback découverte) + 6 plugins ; Phases 4-5 (sports/campus) : **absents du code**
+- **Tests :** ~450 fichiers `*.test.ts` + 19 `*.test.tsx`, ≈3 400 cas (comptage regex 2026-12-10) ; très majoritairement unitaires/mockés, intégration réelle concentrée (`tests/http`, `tests/production/*.e2e`, ORM SQLite)
 - **Contrats de Contributions UI :** 26 enregistrés et isolés
 - **Validation Manifestes & Graphe Topologique :** 10/10 validés
 - **Thèmes Validés :** 2 (`midnight-ocean`, `mosaix-default`)
@@ -38,16 +39,18 @@
 - ✅ **PRD-0010 Proposals v1.3 simplifiée** : `portfolio_proposals` 1 table mutable (contenu courant écrasé, `platform_feedback`, `vendable_id NULL→V987`) + `ProposalService` 7 méthodes `createDraft→approve` (`356422d`, 197L) — sans `proposal_revisions`, audit externe.
 - ✅ **PRD-0011 Portfolio complet** : PRD `PRD-0011-portfolio.md` v1.0 + §10 MeshJS `G:\MeshJS-by-Jules\apps\catalog` (`CatalogEngine` 12 repos, `CategoryEngine.getParentChain`, `StickerEngine` 4 conditions) + `themeContract` 10 BACs (`2395e23`).
 - ✅ **Commerce source unique offre/prix + disponibilité (cf. `apps/commerce/responsibilities.md`)** : `portfolio_variants` abstrait sans `price/stock` (`FORBIDDEN_OPERATIONAL_KEYS` `portfolio-service.ts:61`), `CommerceOffer` `priceInCents/commissionRateBps/stockAllocation` + `Money` VO seule vérité (`commerce:offer:create`) ; `stockAllocation` = référence d'allocation derrière `InventoryPort` (extraction `@ijideals/inventory` si justifié), jamais propriété du vendable.
-- ✅ **Paiements COD Algérie + Wallet** : `commerce_payment_intents` `cod_pending→cod_delivered→succeeded` par défaut, `CheckoutOrderWorkflow` `AuthorizePayment` no-op pour COD, wallet escrow `wallets/wallet_transactions` prévu moyen terme (`escrow_hold→release`).
-- ✅ **BAC Livraison** : extraction `delivery-partner.service.ts` → `@ijideals/delivery` `delivery_methods(cod|express|pickup) + delivery_boys + deliveries + assignments` (`out_for_delivery→delivered` + `proofUrl` + `codAmountInCents`).
+- ⚠️ **Correction 2026-12-10 — Paiements COD / Wallet / Livraison NON livrés** (lignes ci-dessous remplacées après vérification code) :
+  - **COD absent** : aucun `cod_pending/cod_delivered` dans `apps/commerce` (grep vérifié) — contredit l'ancienne ligne « ✅ Paiements COD ».
+  - **Wallet présent mais non prod** : `WalletService` escrow en commerce, état **en mémoire process** (« MUST move to persistent ledger before production money flows », `wallet.service.ts:25-30`).
+  - **Delivery non extrait** : `DeliveryPartnerService` + `ShipmentRecord` vivent dans commerce en `Map` (`delivery-partner.service.ts:74-75`) ; aucun `apps/delivery` ni `@ijideals/delivery` dans le code.
 
 ## 3. Statut du Backlog Actif (2026-10-31)
 
-- **Pilotage :** `.project/backlog/BACKLOG.md` (registre : 5 P0 · 6 P1 · 9 P2) + `.project/backlog/RELEASE-READINESS.md` (gate prod) + `.project/backlog/INMEMORY_REMEDIATION.md` (audit vérifié 2026-10-31)
+- **Pilotage :** `.project/backlog/BACKLOG.md` (registre — recompter depuis le tableau : **4 P0 · 11 P1 · 21 P2 actifs** au 2026-12-10 ; l'ancien « 5 P0 · 6 P1 · 9 P2 » était faux) + `.project/backlog/RELEASE-READINESS.md` (gate prod) + `.project/backlog/INMEMORY_REMEDIATION.md` (audit 2026-10-31, **partiellement périmé** : les 10 in-memory « unguarded » appellent désormais `InMemoryGuard.reportFallback()`, providers Postgres-first)
 - **Production Roadmap :** `.project/PRODUCTION_ROADMAP.md` (Phase 1: 9 P0 tasks R06→R08)
 - **Production Audit :** `.project/PRODUCTION_AUDIT.md` (dernier audit 2026-10-31)
 - **Legacy gelé :** `.project/backlog/active-backlog.md` → snapshot `.project/archive/active-backlog-2026-10-09-legacy.md`
-- **Archives :** `.project/_archive_review/` (98 fichiers archivés pour revue avant suppression définitive)
+- **Archives :** `.project/_archive_review/` **supprimé le 2026-12-10** (94 fichiers de rapports de session sept.–nov. 2026, déjà couverts par `changelog.md` + commits) ; `.kilo/` (plan `admin:create` périmé, livré) supprimé idem. Audits racine novembre déplacés en `.project/archive/audits-2026-12/` (conservation historique, hors racine).
 
 
 ## 4. Gaps Résolus & Améliorations Récentes (archive)

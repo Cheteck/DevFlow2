@@ -1,5 +1,40 @@
 # Changelog
 
+## 2026-12-10 — Nettoyage documentation (audit CTO) + seed test-data v2
+
+### Documentation
+- **Supprimés (expirés)** : `.project/_archive_review/` (94 rapports sept.–nov. 2026), `.kilo/` (plan livré), 46 scripts scratch racine (`test-cols*.mjs`, `verify-*.mjs`, `.tmp-*`…), 62 rapports racine nov. 2026 (`DUPLICATION_*`, `DEVSERVER-*`, `EXPERIENCE-ENGINE-*`, `IJIDEALS-*`, `SHIFTY_*`…) supersédés par `AUDIT-ROADMAP-P0-P1-2026-12-09`. Racine `.md` : 82 → 11. Détail : `.project/reports/DOC-CLEANUP-2026-12-10.md`.
+- **Déplacés** : 9 audits nov.–déc. 2026 → `.project/archive/audits-2026-12/` (historique, hors racine).
+- **Mis à jour (état code vérifié)** : `dashboard.md` (compteurs réels, P0-7/8/9 partiels, COD/delivery non livrés), `backlog/BACKLOG.md` (36 actifs ; `MIG-IMMUT-01`/`PLG-04` DONE ; namespace PROD-R03/R04/R08), `backlog/RELEASE-READINESS.md` (gate 2026-12-10, cases prouvées), `PRODUCTION_ROADMAP.md` (P0-7/8/9 PARTIEL), snapshots gelés (`PROJECT_OVERVIEW`, `PRODUCTION_AUDIT`, `CLEANUP_REPORT`).
+- **Données** : `scripts/seed-test-data-v2.mjs` — 703 lignes seed sur les tables vides de `mosaix_dev` (beam/booking/imperia/portfolio/spaces/solara/solidarity/developer-portal), idempotent, `--dry-run`/`--reset` ; savepoint doc `421ec56`.
+
+## 2026-12-07 — Init BAC : conteneur enfant du conteneur applicatif
+
+### Fixed
+- `packages/server/src/start-mosaix.ts` : le conteneur d'initialisation des BACs est désormais un enfant du conteneur applicatif (`StartMosaixOptions.container`) au lieu d'un `new Container()` isolé. Les BACs résolvent ainsi les services enregistrés par l'application, dont `databasePort` (`bootstrap/app.ts:180-181`) : `[shifty] DatabasePort required` n'est plus levé pour cette raison.
+- `src/start.ts` : transmet le conteneur applicatif global à `startMosaix`.
+
+### Verified
+- Test de boot : le conteneur d'init BAC résout `databasePort` depuis le parent.
+- `packages/server` + `src/server` : 27 fichiers, 194 tests verts ; 0 erreur de typecheck dans les fichiers modifiés.
+
+## 2026-12-07 — Phase 0 : exécution unique des handlers API, initialisation unique du Shell, port configuré
+
+### Fixed
+- `packages/api-runtime/src/api-route-registry.ts` : `ApiRouteEntry` (prédicat `match` pur optionnel + handler), `registerEntry`/`getEntries`. `getHandlers()` reste inchangé pour ses consommateurs. `createBacRouteEntry` remplace le corps dupliqué ; les `try/catch { throw err }` inutiles sont supprimés.
+- `packages/server/src/kernel-request.ts` : le matching n'exécute plus les handlers avec une réponse jetable. Sélection par `match`, puis exécution unique à l'intérieur du middleware (ADR-0040).
+- `packages/server/src/start-mosaix.ts` : un seul `shell.initialize?.()`. Ordre garanti : BAC init → Shell init → kernel.start.
+- `packages/server/src/config-loader.ts` : `port` et `host` déclarés dans `config/app.config.ts` sont transmis au kernel au lieu d'être ignorés. `PlatformConfig` les déclare (`packages/core/src/config/config-schema.ts`) ; le kernel et le log utilisent la même valeur résolue.
+
+### Added
+- Tests `start-mosaix.test.ts` : compteurs d'invocation (dont retour `false`), `match` rejeté = zéro appel, propagation d'exception sans ré-invocation, middleware unique.
+- Test `start-mosaix-boot.test.ts` : ordre de boot vérifié sur `startMosaix` réel, collaborateurs aux frontières doublés, sans ouvrir de port.
+- Test `config-loader.test.ts` : transmission de `port`/`host` ; `port: 0` est conservé.
+
+### Verified
+- `packages/server` + `src/server` : 27 fichiers, 194 tests verts.
+- `tsc --noEmit` : 9 erreurs préexistantes hors périmètre, 0 dans les fichiers modifiés.
+
 ## 2026-12-06 — ADR-0043 G3 : observabilité du kernel pilote + vérification des migrations
 
 ### Fixed

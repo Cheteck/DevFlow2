@@ -1,7 +1,9 @@
 # MosaiX / IJIDeals — Project Overview
 
-**Date :** 2026-10-31  
-**Branch :** `audit-technique-mosaix-8397822254578305712` (8 ahead of `devflow2`)  
+> ⚠️ **Snapshot daté du 2026-10-31 — ne plus éditer.** État courant vérifié au 2026-12-10 : voir `dashboard.md` (en-tête) et `.project/backlog/BACKLOG.md` (registre unique). Les affirmations « COD livré » et « 10 BACs canoniques » ci-dessous sont périmées (14 BACs réels, COD absent, delivery non extrait).
+
+**Date :** 2026-10-31 (gelé le 2026-12-10)  
+**Branch :** `audit-technique-mosaix-8397822254578305712` (8 ahead of `devflow2`) — historique  
 **Status :** Production blockers identified — active remediation
 
 ---

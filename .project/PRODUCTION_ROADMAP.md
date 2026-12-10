@@ -1,6 +1,6 @@
 # Production Roadmap — MosaiX
 
-**Dernière mise à jour :** 2026-11-01 — Itération 2 (P0-1…P0-5 terminés)
+**Dernière mise à jour :** 2026-12-10 — audit CTO : P0-1…P0-6 DONE confirmés au code ; P0-7/8/9 **partiels, non clos** (détail ci-dessous). NO-GO maintenu.
 **Verdict architecte :** pas de Go-Live. Maturité logicielle encourageante, garanties opérationnelles non démontrées.
 
 Objectif : passer du **Niveau 1 (déployable)** au **Niveau 2 (production-ready)** :
@@ -16,9 +16,9 @@ pannes, migrations, sauvegardes, secrets, déploiements et récupération **test
 | P0-4 | **R09** CI GitHub Actions : build + test + security scan + artefact versionné | `66795c7` — pipeline typecheck/lint/build/test/validators/security + `pnpm audit --audit-level=moderate` | DONE |
 | P0-5 | **R01** Secrets : versioning + révocation + refus de boot prod si secrets absents | `c0c7bb2` — `app-key.test.ts` 9/9 passent ; versioning + révocation dans `requireAppKey()` | DONE |
 | P0-6 | **R07** Backup/DR : script dump PG + procédure restauration + test de restauration documenté | `91c84e2` — `scripts/db-backup.ts` + `backup-restore.e2e.test.ts` (3/3 tests) + RUNBOOK-DR-001 | DONE |
-| P0-7 | **R03** Audit sagas/compensation workflows inter-BACs (commerce, booking, subscription) | Rapport d'audit + tests d'idempotence | OPEN |
-| P0-8 | **R04** Audit MCP : permissions par outil, principal, ops sensibles | Rapport + tests deny | OPEN |
-| P0-9 | **R08** Isolation tenant : clés Redis tenant-scoped + test E2E anti-fuite | Test rouge→vert | OPEN |
+| P0-7 | **R03** Audit sagas/compensation workflows inter-BACs (commerce, booking, subscription) | Rapport d'audit + tests d'idempotence | **PARTIEL** — saga checkout réelle + compensations inventory/payment + idempotence persistée (`checkout-order.workflow.ts:92-137`) ; **rapport d'audit inter-BACs absent** |
+| P0-8 | **R04** Audit MCP : permissions par outil, principal, ops sensibles | Rapport + tests deny | **PARTIEL** — bibliothèque durcie déc. (32 outils/18 permissions, `permissionChecker` dans le gateway) ; **0 câblage dans `src/`** (« préparé mais non activé ») |
+| P0-9 | **R08** Isolation tenant : clés Redis tenant-scoped + test E2E anti-fuite | Test rouge→vert | **PARTIEL** — fail-closed sur le pilote capability ; **aucune clé Redis tenant-scoped, aucun E2E anti-fuite global** |
 
 ## Phase 2 — Delivery & Reliability (P1)
 
