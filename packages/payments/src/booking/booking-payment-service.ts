@@ -32,24 +32,6 @@ import type {
 const DEFAULT_CANCELLATION_WINDOW_MINUTES = 15;
 
 /**
- * Canonical JSON serialization for signing payload.
- * Fields MUST be in the exact order defined in BookingPaymentSigningPayload.
- * Kept local on purpose: the field order is part of the signed contract and
- * differs from the sorted-key canonicalization used elsewhere.
- */
-function canonicalizeSigningPayload(payload: BookingPaymentSigningPayload): string {
-  return JSON.stringify({
-    reservationId: payload.reservationId,
-    slotId: payload.slotId,
-    customerId: payload.customerId,
-    amountMinor: payload.amountMinor,
-    currency: payload.currency,
-    idempotencyKey: payload.idempotencyKey,
-    clientTimestamp: payload.clientTimestamp,
-  });
-}
-
-/**
  * Current ISO timestamp.
  */
 function nowIso(): string {
@@ -155,7 +137,6 @@ export class BookingPaymentService {
       idempotencyKey: input.idempotencyKey,
       clientTimestamp: input.clientTimestamp,
     };
-    const canonicalPayload = canonicalizeSigningPayload(signingPayload);
     const sigVerification = await this.signature.verifySignature({
       payload: signingPayload,
       signature: input.signature,
