@@ -216,6 +216,63 @@ describe("BacOrchestrator", () => {
     );
   });
 
+  // M-006 T2-1 : désenregistrement explicite (primitives, aucun câblage).
+  describe("evictDescriptor / unregisterDynamicLoader (M-006 T2-1)", () => {
+    const makeDescriptor = (id: string): BacDescriptor => ({
+      id,
+      name: id,
+      version: "1.0.0",
+      routePrefix: `/${id.replace(/^@(?:apps|ijideals)\//, "")}`,
+      icon: "x",
+      isEnabled: true,
+      async isAvailable() {
+        return true;
+      },
+      async render() {
+        return { contentHtml: `<div>${id}</div>`, pageTitle: id };
+      },
+    });
+
+    it("evictDescriptor retire le descripteur sous les deux formes d'id et retourne true, puis false", () => {
+      const orchestrator = new BacOrchestrator();
+      orchestrator.register(makeDescriptor("@ijideals/commerce"));
+
+      expect(orchestrator.getDescriptor("commerce")).toBeDefined();
+      expect(orchestrator.evictDescriptor("commerce")).toBe(true);
+      expect(orchestrator.getDescriptor("commerce")).toBeUndefined();
+      expect(orchestrator.getDescriptor("@ijideals/commerce")).toBeUndefined();
+      expect(orchestrator.evictDescriptor("@ijideals/commerce")).toBe(false);
+    });
+
+    it("unregisterDynamicLoader retire le loader ET évince le descripteur caché", async () => {
+      const orchestrator = new BacOrchestrator();
+      orchestrator.registerBacLoader("commerce", async () => makeDescriptor("commerce"));
+      expect(await orchestrator.loadDescriptor("commerce")).toBeDefined();
+      expect(orchestrator.getDescriptor("@ijideals/commerce")).toBeDefined();
+
+      expect(orchestrator.unregisterDynamicLoader("@ijideals/commerce")).toBe(true);
+      expect(orchestrator.getDescriptor("commerce")).toBeUndefined();
+      // Le loader est parti : plus aucune résolution dynamique possible.
+      expect(await orchestrator.loadDescriptor("commerce")).toBeUndefined();
+      // Idempotent
+      expect(orchestrator.unregisterDynamicLoader("commerce")).toBe(false);
+    });
+
+    it("ne touche pas les autres BAC", async () => {
+      const orchestrator = new BacOrchestrator();
+      orchestrator.register(makeDescriptor("commerce"));
+      // Loader AVANT le descripteur : registerBacLoader évince tout
+      // descripteur déjà caché (politique last-registration-wins existante).
+      orchestrator.registerBacLoader("solara", async () => makeDescriptor("solara"));
+      orchestrator.register(makeDescriptor("solara"));
+
+      orchestrator.unregisterDynamicLoader("commerce");
+
+      expect(orchestrator.getDescriptor("solara")).toBeDefined();
+      expect(await orchestrator.loadDescriptor("solara")).toBeDefined();
+    });
+  });
+
   // M-006 T1 Lot C : les descripteurs codent isEnabled:true en dur — la
   // coupure admin (service d'activation) doit exclure les désactivés de
   // la résolution par défaut, sinon le pipeline les refuse après coup

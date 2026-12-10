@@ -43,8 +43,48 @@ export class BacOrchestrator {
     this.dynamicLoaders.set(id, loader);
     // Evict a possibly cached fallback so the next loadDescriptor() resolves
     // through the newly registered (wired) loader.
-    this.descriptors.delete(cleanId);
-    this.descriptors.delete(id);
+    this.evictDescriptor(id);
+  }
+
+  /**
+   * Formes d'id sous lesquelles un BAC peut être stocké : nettoyée des
+   * préfixes `@ijideals/`/`@apps/`, brute telle que passée, et les deux
+   * formes préfixées de l'id nettoyé. Indispensable : `register()` stocke
+   * sous l'id du descripteur (préfixé ou non) ET sa forme nettoyée —
+   * évincer par une seule forme laisserait l'autre ressusciter le BAC via
+   * le fallback de `getDescriptor`.
+   */
+  private idForms(id: string): string[] {
+    const cleanId = id.replace(/^@(?:apps|ijideals)\//, "");
+    return [...new Set([cleanId, id, `@ijideals/${cleanId}`, `@apps/${cleanId}`])];
+  }
+
+  /**
+   * Évince le descripteur caché d'un BAC, sous toutes ses formes d'id
+   * (nettoyée et préfixées `@ijideals/`/`@apps/`) — M-006 T2-1.
+   * Retourne `true` si un descripteur était présent. Idempotent.
+   */
+  evictDescriptor(id: string): boolean {
+    let existed = false;
+    for (const form of this.idForms(id)) {
+      existed = this.descriptors.delete(form) || existed;
+    }
+    return existed;
+  }
+
+  /**
+   * Désenregistre le loader dynamique d'un BAC (toutes formes d'id) et
+   * évince son descripteur caché — M-006 T2-1. Retourne `true` si un
+   * loader était présent. Idempotent. Aucun câblage automatique : l'appel
+   * relève du composition root/plateforme (lot toggle ultérieur).
+   */
+  unregisterDynamicLoader(id: string): boolean {
+    let existed = false;
+    for (const form of this.idForms(id)) {
+      existed = this.dynamicLoaders.delete(form) || existed;
+    }
+    this.evictDescriptor(id);
+    return existed;
   }
 
   /**
@@ -72,6 +112,11 @@ export class BacOrchestrator {
    */
   registerBacLoader(id: string, loader: () => Promise<BacDescriptor>): void {
     this.registerDynamicLoader(id, loader);
+  }
+
+  /** Symétrique de `registerBacLoader` : délègue à `unregisterDynamicLoader`. */
+  unregisterBacLoader(id: string): boolean {
+    return this.unregisterDynamicLoader(id);
   }
 
   async loadDescriptor(id: string): Promise<BacDescriptor | undefined> {

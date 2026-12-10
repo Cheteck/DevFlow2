@@ -110,6 +110,34 @@ export function overrideBacAccessRule(rule: BacAccessRule): void {
   bacAccessRegistry.override(rule.bacId.toLowerCase(), rule);
 }
 
+/**
+ * Retire la règle d'accès d'un BAC (M-006 T2-1) via `delete` du registre.
+ *
+ * Forme canonique du module Shell : id nettoyé par `normalizeBacId`
+ * (préfixe `@ijideals/`/`@apps/` retiré, minuscules, alias `identity` →
+ * `citadelle`) — la même forme que `resolveBacAccess` utilise pour lire.
+ * L'enregistrement historique (`registerBacAccessRule`) ne lower-case que
+ * l'id : les formes legacy éventuellement enregistrées (id brut
+ * lower-casé, préfixé `@ijideals/`/`@apps/`) sont donc aussi tentées, pour
+ * qu'une règle enregistrée dans l'une de ces formes soit effectivement
+ * retirée. Retourne `true` si une règle a été retirée sous l'une des
+ * formes. Idempotent. Aucun câblage automatique.
+ */
+export function unregisterBacAccessRule(bacId: string): boolean {
+  const canonical = normalizeBacId(bacId);
+  const candidates = new Set([
+    canonical,
+    bacId.toLowerCase(),
+    `@ijideals/${canonical}`,
+    `@apps/${canonical}`,
+  ]);
+  let removed = false;
+  for (const candidate of candidates) {
+    removed = bacAccessRegistry.delete(candidate) || removed;
+  }
+  return removed;
+}
+
 export function resetBacAccessRegistry(): void {
   bacAccessRegistry.resetToDefaults();
 }

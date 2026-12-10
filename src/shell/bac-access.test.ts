@@ -17,6 +17,7 @@ import {
   resolveSafeNext,
   ANONYMOUS_NAV_PROFILE,
   registerBacAccessRule,
+  unregisterBacAccessRule,
   resetBacAccessRegistry,
   setBacActivationService,
   isBacActivationEnabled,
@@ -438,6 +439,35 @@ describe("visibleBacIds + buildNavProfile (navigation derived from policy)", () 
     const nav = buildNavProfile(MEMBER, KNOWN_BACS);
     expect(nav.id).toBe("u1");
     expect(nav.name).toBe("Mon compte");
+  });
+});
+
+describe("unregisterBacAccessRule (M-006 T2-1)", () => {
+  it("retire la règle (forme préfixée acceptée) : le BAC repasse au refus par défaut", () => {
+    // commerce est public en anonyme tant que sa règle existe (beforeEach).
+    expect(resolveBacAccess(ANON, "commerce")).toEqual({ kind: "allowed" });
+    expect(resolveBacAccess(MEMBER, "commerce", "cart")).toEqual({ kind: "allowed" });
+
+    expect(unregisterBacAccessRule("@ijideals/commerce")).toBe(true);
+
+    expect(resolveBacAccess(ANON, "commerce")).toEqual({ kind: "login" });
+    expect(resolveBacAccess(MEMBER, "commerce", "cart")).toEqual({ kind: "forbidden" });
+    // Les autres règles sont intactes
+    expect(resolveBacAccess(ANON, "spaces")).toEqual({ kind: "allowed" });
+  });
+
+  it("idempotent : second retrait = false ; id inconnu = false", () => {
+    expect(unregisterBacAccessRule("commerce")).toBe(true);
+    expect(unregisterBacAccessRule("commerce")).toBe(false);
+    expect(unregisterBacAccessRule("jamais-enregistre")).toBe(false);
+  });
+
+  it("retire aussi une règle enregistrée sous la forme legacy préfixée", () => {
+    resetBacAccessRegistry();
+    registerBacAccessRule({ bacId: "@ijideals/legacy-bac", anonymousViews: [""] });
+    expect(unregisterBacAccessRule("legacy-bac")).toBe(true);
+    // La clé legacy préfixée a été nettoyée : un retrait préfixé ne retrouve rien.
+    expect(unregisterBacAccessRule("@ijideals/legacy-bac")).toBe(false);
   });
 });
 

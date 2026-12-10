@@ -356,21 +356,48 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
  * ((context, response, next) => MiddlewareResult) — aucune assertion de
  * forme ici, au composition root.
  */
-function createLoadedMiddlewareRegistryAdapter(
+/** Exporté pour les tests d'intégration discovery (M-006 T2-1) — même patron que `createMinimalKernelContext`. */
+export function createLoadedMiddlewareRegistryAdapter(
   pipeline: MiddlewarePipeline,
 ): BacMiddlewareRegistry {
   return {
-    registerMiddleware(mw: LoadedMiddlewareRegistration) {
-      pipeline.registerMiddleware(adaptLoadedMiddleware(mw));
+    // M-006 T2-1 : l'owner canonique transmis par BacRuntime.activateBacs
+    // est propagé à l'adaptateur sémantique puis au pipeline, pour pouvoir
+    // retirer les middlewares du BAC par owner (deactivateBac).
+    registerMiddleware(mw: LoadedMiddlewareRegistration, owner?: string) {
+      pipeline.registerMiddleware(adaptLoadedMiddleware(mw, owner));
+    },
+    removeByOwner(owner: string): number {
+      return pipeline.removeByOwner(owner);
     },
   };
 }
 
-function createCompositionContext() {
-  const integrationPoints: BacIntegrationPoint[] = [];
+/** Forme canonique d'owner (M-006 T2-1) : préfixes `@ijideals/`/`@apps/` retirés. */
+function normalizeCompositionOwner(owner: string): string {
+  return owner.replace(/^@(?:apps|ijideals)\//, "");
+}
+
+/** Exporté pour les tests d'intégration discovery (M-006 T2-1). */
+export function createCompositionContext() {
+  const entries: Array<{ ip: BacIntegrationPoint; owner?: string }> = [];
   return {
-    registerIntegrationPoint(ip: BacIntegrationPoint) { integrationPoints.push(ip); },
-    getIntegrationPoints() { return integrationPoints; },
+    registerIntegrationPoint(ip: BacIntegrationPoint, owner?: string) {
+      entries.push(owner !== undefined ? { ip, owner: normalizeCompositionOwner(owner) } : { ip });
+    },
+    removeByOwner(owner: string): number {
+      const canonical = normalizeCompositionOwner(owner);
+      let removed = 0;
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const entry = entries[i]!;
+        if (entry.owner !== undefined && normalizeCompositionOwner(entry.owner) === canonical) {
+          entries.splice(i, 1);
+          removed += 1;
+        }
+      }
+      return removed;
+    },
+    getIntegrationPoints() { return entries.map((entry) => entry.ip); },
   };
 }
 
