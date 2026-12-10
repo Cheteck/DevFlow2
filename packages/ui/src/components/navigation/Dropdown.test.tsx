@@ -29,6 +29,25 @@ describe('Dropdown', () => {
     expect(html).toContain('Option 2');
   });
 
+  it('selects the defaultValue option initially (uncontrolled)', () => {
+    const html = renderToStaticMarkup(<Dropdown label="Select" options={options} open={true} defaultValue="2" />);
+    expect(html).toContain('aria-selected="true"');
+    // Exactly one selected option, on Option 2 (not Option 1).
+    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-selected="true"[^>]*>Option 2|data-dropdown-option="2"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-dropdown-option="2"/);
+  });
+
+  it('selects nothing when neither value nor defaultValue is given', () => {
+    const html = renderToStaticMarkup(<Dropdown label="Select" options={options} open={true} />);
+    expect(html).not.toContain('aria-selected="true"');
+  });
+
+  it('controlled value wins over defaultValue', () => {
+    const html = renderToStaticMarkup(<Dropdown label="Select" options={options} open={true} value="1" defaultValue="2" />);
+    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
+    expect(html).toMatch(/data-dropdown-option="1"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-dropdown-option="1"/);
+  });
+
   it('marks disabled options', () => {
     const optionsWithDisabled = [
       { value: '1', label: 'Option 1', disabled: true },

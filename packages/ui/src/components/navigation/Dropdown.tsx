@@ -11,8 +11,6 @@ export interface DropdownOption {
 export interface DropdownProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> {
   /** Whether the dropdown is open */
   open?: boolean;
-  /** Trigger mode: 'hover' or 'click' */
-  trigger?: 'hover' | 'click';
   /** Called when open state changes */
   onOpenChange?: (open: boolean) => void;
   /** Called when an option is selected */
@@ -41,7 +39,6 @@ const FOCUSABLE = [
 export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(function Dropdown(
   {
     open: controlledOpen,
-    trigger = 'click',
     onOpenChange,
     onSelect,
     options = [],
@@ -50,12 +47,13 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(function Dropd
     label,
     'aria-label': ariaLabel,
     className,
-    children,
     ...rest
   },
   ref,
 ) {
   const [open, setOpen] = useState(controlledOpen ?? false);
+  const [selectedValue, setSelectedValue] = useState(defaultValue);
+  const effectiveValue = controlledValue ?? selectedValue;
   const generated = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -89,12 +87,14 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(function Dropd
 
   const handleSelect = useCallback(
     (option: DropdownOption) => {
+      // Uncontrolled mode only: in controlled mode the parent owns `value`.
+      if (controlledValue === undefined) setSelectedValue(option.value);
       onSelect?.(option);
       setOpen(false);
       onOpenChange?.(false);
       if (buttonRef.current) buttonRef.current.focus();
     },
-    [onSelect, onOpenChange],
+    [onSelect, onOpenChange, controlledValue],
   );
 
   // Keyboard navigation within dropdown
@@ -205,7 +205,7 @@ export const Dropdown = forwardRef<HTMLDivElement, DropdownProps>(function Dropd
             <div
               key={option.value}
               role="option"
-              aria-selected={controlledValue === option.value}
+              aria-selected={effectiveValue === option.value}
               data-dropdown-option={option.value}
               tabIndex={0}
               className={cx('ui-dropdown__option', {
