@@ -157,6 +157,41 @@ describe("mobile bottom nav", () => {
     expect(withoutSpaces).not.toContain("switchActiveSpace(this.value)");
   });
 
+  it("renders ungrouped actions alongside groups without duplicating the CTA", () => {
+    const feedAction = { id: "sol-feed", label: "Fil d'actualité", route: "/solara?view=feed", type: "navigate" as const };
+    const modeForYou = { id: "m1", label: "Pour Toi", route: "/solara?view=feed&mode=for_you", type: "navigate" as const };
+    const modeTrending = { id: "m2", label: "Tendances", route: "/solara?view=feed&mode=trending", type: "navigate" as const };
+    const html = renderSecondaryNavFromViewModel(
+      {
+        bacId: "solara",
+        bacName: "Solara Social",
+        bacRoute: "/solara",
+        contextTitle: "Solara Social",
+        actions: [
+          feedAction,
+          { id: "sol-activity", label: "Activité", route: "/solara?view=activity", type: "navigate" },
+          { id: "sol-profile", label: "Mon Profil", route: "/solara?view=profile", type: "navigate" },
+          modeForYou,
+          modeTrending,
+        ],
+        groups: [{ id: "modes", label: "Filtres du flux", actions: [modeForYou, modeTrending] }],
+        cta: feedAction,
+      },
+      null,
+      "/solara?view=feed",
+    );
+
+    // Ungrouped nav actions are visible (not swallowed by the groups branch)…
+    expect(html).toContain("Activité");
+    expect(html).toContain("Mon Profil");
+    // …grouped filter actions render inside their collapsible group…
+    expect(html).toContain("Pour Toi");
+    expect(html).toContain("Tendances");
+    // …and the CTA action is not duplicated as a flat link.
+    // (escapeHtml encodes the apostrophe, so match on the noun itself.)
+    expect(html.match(/actualité/g)).toHaveLength(1);
+  });
+
   it("points the Compte item at the acting-as Space profile", () => {
     const actingSpace: SpaceProfile = {
       id: "space-1",

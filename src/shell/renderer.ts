@@ -367,11 +367,21 @@ export function renderSecondaryNavFromViewModel(
   };
 
   const groups = secondaryNav.groups ?? [];
+  // Les actions sans groupe doivent rester visibles : quand des groupes
+  // existent, elles sont rendues en liens plats avant les groupes (le CTA
+  // inférieur, qui reprend la première action navigate, n'est pas doublé).
+  const groupedIds = new Set(groups.flatMap((group) => group.actions.map((a) => a.id)));
+  const ungroupedActions = secondaryNav.actions.filter(
+    (action) =>
+      !groupedIds.has(action.id) &&
+      !(groups.length > 0 && secondaryNav.cta && action.id === secondaryNav.cta.id),
+  );
   // Chaque groupe est une section pliable native (`<details>`), donc utilisable
   // sans JavaScript. L'état est mémorisé client-side ; la section de la page
   // courante est toujours dépliée au rendu.
   const actionsHtml =
-    groups.length > 0
+    ungroupedActions.map(renderActionLink).join("") +
+    (groups.length > 0
       ? groups
           .map(
             (group, index) => `
@@ -390,7 +400,7 @@ export function renderSecondaryNavFromViewModel(
           `,
           )
           .join("")
-      : secondaryNav.actions.map(renderActionLink).join("");
+      : "");
 
   return `
     <nav id="mosaix-secondary-sidebar" class="secondary-sidebar hidden lg:flex flex-col w-64 shrink-0 bg-surface-container-low/80 fixed left-[72px] top-0 h-full border-r border-outline-variant/20 backdrop-blur-2xl py-5 px-3.5 gap-4 z-40 transition-all duration-300 select-none shadow-2xl">
