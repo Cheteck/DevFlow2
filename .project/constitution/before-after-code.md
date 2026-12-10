@@ -23,6 +23,7 @@
    <!-- ajouté: 2026-11-20 · statut: experimental · dernier-signal: 2026-11-20 -->
 8. **Envoi à un bridge LLM externe** : tout fichier source transmis à un service d'analyse externe (ex: `@chatgpt-web`) est découpé en prompts de moins de 50 000 caractères ; chaque partie est numérotée et annoncée dans le prompt ; la réponse est vérifiée pour confirmer que **toutes** les parties ont été exploitées. Une analyse déclarant ne pas avoir reçu une partie est relancée, jamais acceptée telle quelle.
    <!-- ajouté: 2026-11-21 · statut: experimental · dernier-signal: 2026-11-21 -->
+
 ## 7. Après avoir écrit du code
 
 1. Ne pas enchaîner sur une autre tâche. Rendre la main.
@@ -36,3 +37,6 @@
    <!-- ajouté: 2026-11-20 · statut: experimental · dernier-signal: 2026-11-20 -->
 8. **Envoi à un bridge LLM externe** : tout fichier source transmis à un service d'analyse externe (ex: `@chatgpt-web`) est découpé en prompts de moins de 50 000 caractères ; chaque partie est numérotée et annoncée dans le prompt ; la réponse est vérifiée pour confirmer que **toutes** les parties ont été exploitées. Une analyse déclarant ne pas avoir reçu une partie est relancée, jamais acceptée telle quelle.
    <!-- ajouté: 2026-11-21 · statut: experimental · dernier-signal: 2026-11-21 -->
+9. **Revérifier le HEAD du dépôt touché avant clôture** : un sous-dépôt/package peut recevoir un commit pendant la session (travail concurrent) ; relire `git log`/`git status` juste avant le save point et réintégrer tout commit concurrent au lieu d'écraser — ne jamais restaurer ni committer par-dessus sans l'avoir vu.
+   <!-- ajouté: 2026-12-09 · statut: experimental · dernier-signal: 2026-12-09 -->
+   <!-- signal: commit 73bc9e8 (transactionWith+tx) apparu pendant la refonte ORM P0, réintégré avant commit 874c3af -->

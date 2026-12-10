@@ -1,5 +1,13 @@
 # Documentation des Bounded Application Components (BACs) — MosaiX
 
+> **Statut : documentation historique (legacy), incomplète.**
+> Elle couvre 10 BACs seulement et ne fait pas autorité. La référence actuelle
+> est [`docs/architecture/MOSAIX-BAC-CONVENTIONS.md`](../architecture/MOSAIX-BAC-CONVENTIONS.md)
+> et la convention de documentation des composants
+> (`.project/knowledge/component-documentation-convention.md`).
+> « Bounded Application Component » est une ancienne expansion : le terme actuel
+> est **Bounded Application Context**.
+
 Ce dossier contient la documentation technique détaillée de chaque **Bounded Application Component (BAC)** de la plateforme MosaiX.
 
 ## Index des BACs

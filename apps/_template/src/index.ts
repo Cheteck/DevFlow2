@@ -1,55 +1,126 @@
+/**
+ * Gabarit BAC — architecture hexagonale cible (standardisation 2026-12).
+ *
+ * ```text
+ * src/
+ * ├── domain/          entités, VO, règles pures, erreurs, événements
+ * │                    (aucun import orm/DatabasePort/infrastructure)
+ * ├── application/     use-cases/ (une opération significative = un use case)
+ * │                    ports/ (persistance + services techniques,
+ * │                    interfaces seulement — jamais d'implémentation)
+ * ├── infrastructure/  persistence/repositories (implémentent les ports
+ * │                    via @mosaix/orm), services techniques, migrations/
+ * └── presentation/    http/ controllers+routes (appellent les use cases,
+ *                      jamais les repositories), serializers/vues
+ * ```
+ *
+ * Dépendances : presentation -> application -> domain ;
+ * infrastructure -> application/domain + @mosaix/orm ;
+ * orm -> ports-database. Frontières contrôlées par ESLint
+ * (mosaix/element-types intra-BAC + mosaix/no-bypass-orm).
+ * Ne créer un sous-dossier que lorsqu'un fichier réel y vit.
+ * Le composition root (src/composition-root.ts) câble le tout.
+ */
 import { Router } from "@mosaix/http";
 import { Container } from "@mosaix/container";
-import type { MosaixApp, RuntimeKernel } from "@mosaix/sdk";
+import {
+  MosaixApp,
+  RuntimeKernel,
+  createBoundedAppBootstrap,
+  type TenantIdentity,
+} from "@mosaix/sdk";
+import type { ApplicationManifest } from "@mosaix/contracts";
 
+// =============================================================
+// SECTION 1 — MANIFEST (must stay identical to mosaix.json, ADR-0043 §7)
+// =============================================================
 export const MANIFEST = {
+  type: "application",
   id: "@ijideals/__APP_ID__",
   name: "__APP_NAME__",
-  version: "0.1.0",
-  routes: { prefix: "/api/__APP_ID__" }
-};
+  version: "1.0.0",
+  domain: { name: "__DOMAIN__" },
+  runtime: { entrypoint: "./src/index.ts", isolation: "trusted" },
+  database: { strategy: "per-app" },
+  capabilities: [
+    {
+      id: "__DOMAIN__.sample.action",
+      version: "1.0.0",
+      permissions: ["__DOMAIN__:sample:read:tenant"],
+    },
+  ],
+  permissions: ["__DOMAIN__:sample:read:tenant", "__DOMAIN__:sample:write:tenant"],
+  events: ["__DOMAIN__.sample.created"],
+  experience: {
+    appCard: {
+      title: "__APP_NAME__",
+      icon: "🧩",
+      description: "Template d'application modulaire MosaiX",
+    },
+    frontend: { entrypoint: "./frontend/src/index.ts" },
+  },
+} as const;
 
+// =============================================================
+// SECTION 2 — ADAPTERS
+// =============================================================
+export interface TemplateAdapters {
+  /** Explicit override (tests or a concrete infrastructure adapter). */
+  sampleService?: () => { status: string };
+}
+
+// =============================================================
+// SECTION 3 — SERVICE PROVIDER
+// =============================================================
 export class TemplateServiceProvider {
-  static readonly commandName = "__APP_ID__";
+  constructor(private readonly adapters: TemplateAdapters = {}) {}
 
   register(container: Container): void {
-    container.bind("__APP_ID__Service", () => ({ status: "active", initializedAt: new Date().toISOString() }));
+    const service = this.adapters.sampleService?.() ?? { status: "active" };
+    container.instance("__APP_ID__Service", service);
   }
 
-  boot(container: Container, router: Router): MosaixApp {
-    router.get("/health", () => {
-      return { status: "ok", app: MANIFEST.id, version: MANIFEST.version };
+  async boot(container: Container, router: Router): Promise<MosaixApp> {
+    const kernel = container.resolve<RuntimeKernel>("kernel");
+    const tenant = container.resolve<TenantIdentity>("tenant");
+
+    const app = MosaixApp.register(
+      { manifest: MANIFEST as unknown as ApplicationManifest, tenant },
+      kernel,
+    );
+
+    app.provideCapability("__DOMAIN__.sample.action", async (input) => ({ ok: true, input }));
+    app.registerEventSchema({
+      type: "__DOMAIN__.sample.created",
+      version: "1.0.0",
+      schema: {},
     });
 
-    router.get("/items", () => {
-      return { items: [] };
-    });
+    router.get("/health", () => ({
+      statusCode: 200,
+      body: { status: "ok", app: MANIFEST.id, version: MANIFEST.version },
+    }));
 
-    router.post("/items", (req: { body?: unknown }) => {
-      return { success: true, id: `item_${Date.now()}`, data: req.body };
-    });
-
-    return {
-      manifest: MANIFEST,
-      status: "active"
-    };
+    return app;
   }
 
   async shutdown(): Promise<void> {
-    // Cleanup any active connections / background workers
+    // Cleanup any active connections / background workers.
   }
 }
 
-export function createTemplateComposition(parentContainer?: Container) {
-  const container = new Container(parentContainer);
-  const router = new Router();
-  const provider = new TemplateServiceProvider();
-  provider.register(container);
-  const app = provider.boot(container, router);
-  return { container, router, app, provider };
-}
-
-export function createTemplateApp(_kernel?: RuntimeKernel, _tenant?: string) {
-  const { app } = createTemplateComposition();
-  return app;
+// =============================================================
+// SECTION 4 — BOOTSTRAP FACTORY
+// =============================================================
+export async function createTemplateApp(
+  kernel: RuntimeKernel,
+  tenant: TenantIdentity,
+  adapters: TemplateAdapters = {},
+): Promise<{ container: Container; router: Router; app: MosaixApp }> {
+  return createBoundedAppBootstrap({
+    manifest: MANIFEST as unknown as ApplicationManifest,
+    tenant,
+    kernel,
+    provider: new TemplateServiceProvider(adapters),
+  });
 }

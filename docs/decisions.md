@@ -24,3 +24,22 @@ Garder l'architecture hexagonale modulaire (monolithe) et ne **pas** réécrire.
 - Aucun changement d'interface publique ; modification localisée et réversible (`git revert`).
 - Prépare le terrain au découpage incrémental des god-objects prévu par `.project/architecture/god-objects-remediation-plan.md` (étapes P0→P2).
 - À réévaluer après ce premier refactor avant d'aborder la centralisation de la configuration (contrôle 7).
+
+## Index d'alias des ADR (collisions de numéros)
+
+Les numéros ne sont pas renommés (décision 2026-12-07) : cet index donne un alias
+lisible à chaque collision. Référencer l'alias, jamais le seul numéro, dans une
+nouvelle discussion.
+
+| Numéro | Fichier | Alias |
+|---|---|---|
+| ADR-0001 | `.project/decisions/ADR-0001-domain-contract-layer.md` | `ADR-0001-PLATFORM` |
+| ADR-0001 | `docs/decisions/ADR-0001-ijideals-feature-capability-permission-model.md` | `ADR-0001-IJIDEALS` |
+| ADR-0019 | `.project/decisions/ADR-0019-product-options.md` | `ADR-0019-PRODUCT-OPTIONS` |
+| ADR-0019 | `.project/decisions/ADR-0019-packages-sans-connaissance-metier.md` | `ADR-0019-PACKAGES` |
+| ADR-0042 | `.project/decisions/ADR-0042-unified-sql-layer-and-active-record-facade.md` | `ADR-0042-SQL-LAYER` |
+| ADR-0042 | `docs/decisions/ADR-0042-shell-config-catalog-single-source.md` | `ADR-0042-SHELL-CATALOG` |
+| ADR-001 | `.project/decisions/ADR-001-web-console-bridge.md` | `ADR-0001-WEB-CONSOLE` (numéro historique à 3 chiffres) |
+| ADR-0040 | `.project/decisions/ADR-0040-addendum-2026-12-07-api-runtime-delegation.md` | `ADR-0040-ADDENDUM-API-RUNTIME` |
+| ADR-0043 | `.project/decisions/ADR-0043-addendum-2026-12-07-authorization-boundary.md` | `ADR-0043-ADDENDUM-AUTHORIZATION` |
+| non-ADR | `.project/decisions/BRIEF-auth-session-shell-bridging.md` | `BRIEF-AUTH-SESSION` (document de travail, pas un ADR) |

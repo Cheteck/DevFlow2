@@ -15,7 +15,7 @@ Squelette canonique d'app (MANIFEST, ServiceProvider, factory createApp, domain/
 - Respecter le schema canonique : `mosaix.json`, `src/index.ts` (MANIFEST, ServiceProvider, factory `create*App`, re-exports domaine), couches `domain/` (pur), `application/` (CQRS/capabilities/events), `infrastructure/` (controllers avec `Guard.authorize`, repositories persistent-first), `presentation/`.
 - Declarer capabilities versionnees + schemas d'evenements ; enregistrer au boot (`provideCapability`, `registerEventSchema`).
 - Contribuer les slots UI via `frontend/src/index.ts`.
-- Persistance : DatabasePort d'abord, fallback in-memory uniquement si aucun adapter fourni.
+- Persistance : DatabasePort d'abord ; aucun fallback in-memory implicite (InMemoryGuard / fail-fast, ADR-0044).
 
 ## Interactions
 
