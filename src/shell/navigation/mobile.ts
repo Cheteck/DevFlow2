@@ -604,6 +604,14 @@ export function renderMobileNavigationClientScript(): string {
           if (animate) { pillIcon.classList.remove('pill-pop'); void pillIcon.offsetWidth; pillIcon.classList.add('pill-pop'); }
         }
       }
+      // La pastille affiche l'icône de l'item actif : masquer l'icône propre
+      // de cet item (et restaurer les autres) pour ne jamais voir deux
+      // icônes — notamment quand le repli client désigne un item que le SSR
+      // n'a pas marqué aria-current (donc sans sa classe opacity-0).
+      for (var i = 0; i < items.length; i++) {
+        var iconEl = items[i].querySelector('.mobile-nav-icon');
+        if (iconEl) iconEl.style.opacity = i === idx ? '0' : '';
+      }
       moveNotch(targetX(idx), animate);
     }
 
