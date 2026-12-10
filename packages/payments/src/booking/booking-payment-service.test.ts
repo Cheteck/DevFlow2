@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import type { BookingPaymentCurrency } from "@mosaix/contracts";
+import type { BookingPaymentCurrency, BookingPaymentIntent } from "@mosaix/contracts";
 import {
   BookingPaymentService,
   InMemoryIdempotencyPort,
@@ -11,6 +11,38 @@ import {
   InMemoryPaymentProvider,
   InMemoryValidationPort,
 } from "./index.js";
+
+/**
+ * Structural peeks at the in-memory ports' private stores (test-only).
+ * Field shapes mirror the private declarations in ./ports.ts and
+ * ./booking-payment-service.ts exactly, so the intersection assertions
+ * at the use sites stay type-honest without `any`.
+ */
+interface PaymentProviderInternals {
+  authorized: Map<string, { providerRef: string; amountMinor: number }>;
+  captured: Set<string>;
+  voids: Set<string>;
+}
+
+/** Mirrors the (unexported) ReservationLike shape in ./ports.ts. */
+interface ReservationState {
+  id: string;
+  slotId: string;
+  customerId: string;
+  status: string;
+  holdExpiresAt?: string;
+  cancelledAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ValidationInternals {
+  reservations: Map<string, ReservationState>;
+}
+
+interface BookingPaymentServiceInternals {
+  paymentIntents: Map<string, BookingPaymentIntent>;
+}
 
 describe("BookingPaymentService", () => {
   let service: BookingPaymentService;
@@ -173,7 +205,7 @@ describe("BookingPaymentService", () => {
       expect(result.redirectUrl).toBeDefined();
 
       // Verify provider was called
-      const authCount = (provider as any).authorized?.size ?? 0;
+      const authCount = (provider as InMemoryPaymentProvider & PaymentProviderInternals).authorized.size;
       expect(authCount).toBe(1);
     });
 
@@ -256,7 +288,7 @@ describe("BookingPaymentService", () => {
       expect(result.paymentIntent.amountCapturedMinor).toBe(2500);
 
       // Verify reservation was marked as paid
-      const reservation = (validation as any).reservations.get("res_123");
+      const reservation = (validation as InMemoryValidationPort & ValidationInternals).reservations.get("res_123");
       expect(reservation?.status).toBe("confirmed");
     });
 
@@ -315,7 +347,7 @@ describe("BookingPaymentService", () => {
       expect(result.paymentIntent.canceledAt).toBeDefined();
 
       // Verify reservation was marked as failed and slot hold was released
-      const reservation = (validation as any).reservations.get("res_123");
+      const reservation = (validation as InMemoryValidationPort & ValidationInternals).reservations.get("res_123");
       expect(reservation?.status).toBe("cancelled");
       expect(reservation?.cancelledAt).toBeDefined();
     });
@@ -349,7 +381,7 @@ describe("BookingPaymentService", () => {
       expect(result.paymentIntent.status).toBe("canceled");
 
       // Verify void was called with provider
-      const voidCount = (provider as any).voids?.size ?? 0;
+      const voidCount = (provider as InMemoryPaymentProvider & PaymentProviderInternals).voids.size;
       expect(voidCount).toBe(1);
     });
   });
@@ -455,7 +487,7 @@ describe("BookingPaymentService", () => {
       expect(secondAuth.success).toBe(true);
 
       // Provider should have been called only once
-      const authCount = (provider as any).authorized?.size ?? 0;
+      const authCount = (provider as InMemoryPaymentProvider & PaymentProviderInternals).authorized.size;
       expect(authCount).toBe(1);
     });
 
@@ -476,7 +508,7 @@ describe("BookingPaymentService", () => {
       expect(secondCapture.success).toBe(true);
 
       // Provider should have been called only once
-      const captureCount = (provider as any).captured?.size ?? 0;
+      const captureCount = (provider as InMemoryPaymentProvider & PaymentProviderInternals).captured.size;
       expect(captureCount).toBe(1);
     });
   });
@@ -509,7 +541,7 @@ describe("BookingPaymentService", () => {
       createValidReservation();
       createValidSlot();
       // Override slot with 10 minute cancellation window AFTER creating base slot
-      (validation as any).slots.set("slot_456", {
+      validation.addSlot({
         id: "slot_456",
         price: 25,
         currency: "EUR",
@@ -525,7 +557,7 @@ describe("BookingPaymentService", () => {
       // Fast-forward time - use cast to access private paymentIntents for testing
       const intent = service.getPaymentIntent(createResult.id)!;
       intent.authorizedAt = new Date(Date.now() - 11 * 60 * 1000).toISOString(); // 11 minutes ago
-      (service as any).paymentIntents.set(createResult.id, intent);
+      (service as BookingPaymentService & BookingPaymentServiceInternals).paymentIntents.set(createResult.id, intent);
 
       // Expire stale intents
       const expiredCount = await service.expireStaleIntents();

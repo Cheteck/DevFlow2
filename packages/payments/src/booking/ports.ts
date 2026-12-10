@@ -9,6 +9,7 @@ import type {
   BookingPaymentSignaturePort,
   BookingPaymentSigningPayload,
 } from "@mosaix/contracts";
+import type { DatabasePort } from "@mosaix/ports-database";
 
 /** Minimal reservation shape for validation port (avoids cross-package import). */
 interface ReservationLike {
@@ -314,7 +315,7 @@ export class InMemoryValidationPort implements BookingPaymentValidationPort {
  * Would use a dedicated table with UNIQUE constraint on idempotency_key.
  */
 export class PostgresIdempotencyPort implements BookingPaymentIdempotencyPort {
-  constructor(private readonly db: any) {} // DatabasePort
+  constructor(private readonly db: DatabasePort) {}
 
   async checkIdempotencyKey(_key: string): Promise<string | null> {
     // SELECT payment_intent_id FROM payment_idempotency_keys WHERE idempotency_key = $1
