@@ -648,7 +648,7 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   horloge injectée), adaptateur Portfolio préservant les URLs (`159e9f3` via commit mixte programme `6808fc2` conservé,
   bump `c3384ca`), consommateur Solara + persistance PG des métadonnées (`c4ddbab`, `ec63c8e`, bump `3a7c376`).
 - **M-006 lot C clos** : CLI dev réel en json/ci/app (preuve Windows port transmis + stdout JSON propre),
-  stub `start` supprimé, `createServer` déprécié (`9edd9cb`, `db1eda9`, `ec1cef5`) ; convergence bootstrap = ADR-0056 (décision découverte ouverte Admin).
+  stub `start` supprimé, `createServer` déprécié (`9edd9cb`, `db1eda9`, `ec1cef5`) ; convergence bootstrap = ADR-0056 (décision Admin du 2026-12-10 : option 1 découverte génératrice, amendement `1bdfc67` ; implémentation bloquée sur l'atterrissage du programme Shell).
 - **Trust P2.1 clos (code)** : contrats purs (`bb3c3db`), service/async (`532527e`), Postgres atomique (`1704d18`),
   surface gardée 4a (`6121653`+`0a85e36`, preuves estampillées serveur), démonstrateurs 4b Solara+Spaces
   (`a22cc13`/`85425b5`/`a9aa981`, bumps `2c66281`) — critère ≥2 consommateurs sur les mêmes contrats atteint,
@@ -673,6 +673,16 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   build/typecheck racine : verts sur le périmètre commité, bloqués uniquement par le WIP concurrent
   bac-page/home-page (signature renderUserMenuDrawer, HEAD cohérent vérifié) ; conformance/contracts/capability verts.
   Audit M-006/Trust/Media en cours (agent lecture seule) pour les designs restants.
+- **Qualité UI Solara (retours utilisateur, arbitrés)** : libellé « · Communauté » codé en dur du
+  composer remplacé par le contexte réel (`contextLabel` = nom résolu du Space, absent sinon —
+  `2a51184`/bump `e1432b5`) ; bannière d'espace du feed au nom résolu, jamais l'UUID brut
+  (`5c719ac`/bump `6794d20`) ; identifiants bruts résiduels supprimés des stories, de la boîte
+  abonnés et de la carte sponsorisée (« · Campagne \<id\> » visible retiré, id conservé en télémétrie
+  seule) et repli `actorFallbackLabel` neutralisé en « Membre » sans fragment d'UUID — la convention
+  « Membre \<8 car.\> » héritée de Spaces n'était pas validée Admin, HOLD arbitré puis GO
+  (`967d113`/bump `70fabab`, suite Solara 223/223). Alignement Spaces en lot séparé arbitré :
+  publications + annuaire au repli neutre, title UUID neutralisé (handles lisibles inchangés,
+  `76d3833`/bump `aac3e11`, suite Spaces 134/134).
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
