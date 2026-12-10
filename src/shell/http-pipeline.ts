@@ -195,7 +195,12 @@ import { resolveTenantId } from "./tenant-context.js";
 
 /** Dev-only: inject the HMR reload client into SSR HTML responses. */
 function sendHtml(res: http.ServerResponse, html: string): void {
-  const body = process.env.MOSAIX_DEV_RELOAD === "1" ? injectReloadClient(html) : html;
+  // Le client /__dev/reload-client.js n'est servi que si NODE_ENV=development
+  // (isReloadEnabled) : ne l'injecter que dans ce cas, sinon le navigateur
+  // exécute la page HTML de fallback et bloque le script (MIME text/html).
+  const reloadEnabled =
+    process.env.MOSAIX_DEV_RELOAD === "1" && process.env.NODE_ENV === "development";
+  const body = reloadEnabled ? injectReloadClient(html) : html;
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
   res.end(body);
 }

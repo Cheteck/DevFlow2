@@ -760,7 +760,7 @@ export function renderAppsLauncher(
     .join("");
 
   return `
-    <div class="relative" id="apps-launcher">
+    <div class="relative md:hidden" id="apps-launcher">
       <button type="button" onclick="toggleAppsLauncher(event)" aria-haspopup="true" aria-expanded="false" aria-controls="apps-launcher-panel" aria-label="Applications MosaiX" title="Applications MosaiX" class="flex h-9 w-9 items-center justify-center rounded-xl text-on-surface-variant transition hover:bg-surface-variant/40 hover:text-on-surface cursor-pointer">
         <span class="material-symbols-outlined text-lg" aria-hidden="true">apps</span>
       </button>
@@ -818,7 +818,7 @@ export function renderMobileSecondaryNav(
       : `<div class="flex flex-col gap-1">${actions.map(renderAction).join("")}</div>`;
 
   return `
-    <div id="secondary-nav-mobile" class="fixed inset-0 z-[130] hidden items-stretch justify-end bg-black/45 backdrop-blur-sm" aria-hidden="true" onclick="if (event.target === this) toggleSecondaryNavMobile(false)">
+    <div id="secondary-nav-mobile" class="fixed inset-0 z-[130] hidden items-stretch justify-end bg-black/45 backdrop-blur-sm" inert aria-hidden="true" onclick="if (event.target === this) toggleSecondaryNavMobile(false)">
       <aside role="dialog" aria-modal="true" aria-labelledby="secondary-nav-mobile-title" class="flex h-full w-full max-w-sm flex-col gap-4 overflow-y-auto border-l border-outline-variant/30 bg-surface-container-low p-4 shadow-2xl">
         <header class="flex items-start justify-between gap-3 border-b border-outline-variant/20 pb-3">
           <div class="min-w-0">
@@ -1544,7 +1544,7 @@ export function renderHeaderSearchAndDevControls(): string {
       onclick="openCommandPalette(this)"
       class="flex items-center gap-1.5 sm:gap-2 bg-surface-container-low hover:bg-surface-container border border-outline-variant/20 hover:border-primary/40 px-2 sm:px-3 py-1.5 min-h-[36px] rounded-xl text-xs text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer shadow-inner group select-none min-w-0"
       title="Recherche globale (Ctrl+K / ⌘K)"
-      aria-label="Ouvrir la recherche globale (Ctrl+K)"
+      aria-label="Rechercher une application (Ctrl+K)"
       aria-controls="mosaix-cmd-palette"
       aria-keyshortcuts="Control+K Meta+K"
       aria-expanded="false"

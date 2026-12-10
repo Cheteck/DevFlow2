@@ -729,6 +729,11 @@ export async function dispatchApiRequest(
     }
   }
 
+  // Le client HMR vit sous /__dev/ (hors /api/) : le servir avant le filtre,
+  // sinon le pipeline retombe sur la page SSR (MIME text/html -> script bloque).
+  const reloadClientHandled = handleReloadClientScript(req, res, parsedUrl);
+  if (reloadClientHandled) return true;
+
   if (!pathname.startsWith("/api/")) {
     return false;
   }
