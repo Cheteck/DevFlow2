@@ -25,6 +25,7 @@
       "@mosaix/ports-config": ["./packages/ports/config/src/index.ts"],
       "@mosaix/ports-cache": ["./packages/ports/cache/src/index.ts"],
       "@mosaix/ports-email": ["./packages/ports/email/src/index.ts"],
+      "@mosaix/ports-storage": ["./packages/ports/storage/src/index.ts"],
       "@mosaix/ports-sms": ["./packages/ports/sms/src/index.ts"],
       "@mosaix/ports-whatsapp": ["./packages/ports/whatsapp/src/index.ts"],
       "@mosaix/adapter-crypto-node": ["./packages/adapters/crypto-node/src/index.ts"],
@@ -72,7 +73,8 @@
     "apps/*/src/**/*.ts",
     "tests/**/*.ts",
     "scripts/**/*.ts",
-    "bacs/test-bac-*/loader.ts"
+    "bacs/test-bac-*/loader.ts",
+    "bacs/payment-processing/loader.ts"
   ],
   "exclude": [
     "node_modules",

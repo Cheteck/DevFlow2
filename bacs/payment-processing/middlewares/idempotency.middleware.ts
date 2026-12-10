@@ -4,7 +4,7 @@
  */
 
 import type { IncomingMessage } from "node:http";
-import type { MiddlewareRegistration } from "@mosaix/contracts/bac";
+import type { LoadedMiddlewareRejection, MiddlewareRegistration } from "@mosaix/contracts/bac";
 import type { BacContainer } from "@mosaix/contracts/bac";
 import type { PaymentLogger, PaymentProcessingConfig } from "../src/application/ports.js";
 
@@ -19,17 +19,24 @@ export async function idempotencyMiddleware(
   _res: unknown,
   _parsedUrl: unknown,
   context: IdempotencyMiddlewareContext
-): Promise<boolean> {
+): Promise<boolean | LoadedMiddlewareRejection> {
   const config = context.container?.get<PaymentProcessingConfig>("payment-processing.config");
   const idempotencyHeader = config?.idempotencyKeyHeader || "x-idempotency-key";
 
-  // Extract idempotency key from header
-  const idempotencyKey = req.headers[idempotencyHeader.toLowerCase()] as string | undefined;
+  // Extract idempotency key from header. Node types a header value as
+  // string | string[] | undefined: anything other than a non-blank string
+  // (absent, empty/whitespace, or duplicated/array) is invalid here.
+  const rawKey = req.headers[idempotencyHeader.toLowerCase()];
+  const idempotencyKey = typeof rawKey === "string" && rawKey.trim() !== "" ? rawKey : undefined;
 
-  if (!idempotencyKey) {
-    // Allow request to proceed but handler will generate its own key
-    // This is by design - the handler creates a fallback key from orderId+amount
-    context.logger?.debug?.("[payment-processing] No idempotency key provided, handler will generate fallback");
+  if (idempotencyKey === undefined) {
+    // Explicit typed rejection (Phase 2b): the api-runtime adapter turns
+    // this into a terminal 400 application/problem+json response. No body
+    // is carried, so the adapter synthesizes the about:blank problem.
+    context.logger?.warn?.("[payment-processing] Missing or invalid idempotency key header", {
+      header: idempotencyHeader.toLowerCase(),
+    });
+    return { continue: false, status: 400 };
   }
 
   // Store in context for handler to use

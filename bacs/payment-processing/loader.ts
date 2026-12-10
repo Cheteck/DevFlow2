@@ -131,6 +131,7 @@ async function loadMiddlewares(): Promise<readonly LoadedMiddlewareRegistration[
   return [
     {
       phase: "request",
+      invocation: "route-shaped",
       handler: idempotencyMiddleware,
       priority: 100,
       match: {
@@ -140,6 +141,7 @@ async function loadMiddlewares(): Promise<readonly LoadedMiddlewareRegistration[
     },
     {
       phase: "request",
+      invocation: "route-shaped",
       handler: tenantIsolationMiddleware,
       priority: 50
     }

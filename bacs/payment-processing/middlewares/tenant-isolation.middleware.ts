@@ -4,7 +4,7 @@
  */
 
 import type { IncomingMessage } from "node:http";
-import type { MiddlewareRegistration } from "@mosaix/contracts/bac";
+import type { LoadedMiddlewareRejection, MiddlewareRegistration } from "@mosaix/contracts/bac";
 import type { BacContainer } from "@mosaix/contracts/bac";
 import type { PaymentLogger, PaymentProcessingConfig } from "../src/application/ports.js";
 
@@ -19,18 +19,25 @@ export async function tenantIsolationMiddleware(
   _res: unknown,
   _parsedUrl: unknown,
   context: TenantIsolationMiddlewareContext
-): Promise<boolean> {
+): Promise<boolean | LoadedMiddlewareRejection> {
   // Extract tenant ID from header (default header configured)
   const config = context.container?.get<PaymentProcessingConfig>("payment-processing.config");
   const tenantHeader = config?.tenantHeader || "x-tenant-id";
 
-  const tenantId = req.headers[tenantHeader.toLowerCase()] as string | undefined;
+  // Node types a header value as string | string[] | undefined: anything
+  // other than a non-blank string (absent, empty/whitespace, or
+  // duplicated/array) does not identify a tenant.
+  const rawTenantId = req.headers[tenantHeader.toLowerCase()];
+  const tenantId = typeof rawTenantId === "string" && rawTenantId.trim() !== "" ? rawTenantId : undefined;
 
-  if (!tenantId) {
+  if (tenantId === undefined) {
     context.logger?.warn?.("[payment-processing] Tenant ID missing from headers", {
       availableHeaders: Object.keys(req.headers)
     });
-    return false; // Request will be rejected by the handler
+    // Explicit typed rejection (Phase 2b): the api-runtime adapter turns
+    // this into a terminal 403 application/problem+json response. No body
+    // is carried, so the adapter synthesizes the about:blank problem.
+    return { continue: false, status: 403 };
   }
 
   // Store tenant ID in context for downstream use
