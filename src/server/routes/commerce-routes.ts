@@ -48,7 +48,8 @@ async function toHttpRequest(
   const segments = parsedUrl.pathname.split("/").filter(Boolean);
   const last = segments[segments.length - 1] ?? "";
   const params: Record<string, string> =
-    parsedUrl.pathname.startsWith("/api/commerce/orders/") && last && last !== "orders"
+    (parsedUrl.pathname.startsWith("/api/commerce/orders/") && last && last !== "orders") ||
+    (parsedUrl.pathname.startsWith("/api/commerce/cart/items/") && last && last !== "items")
       ? { id: decodeURIComponent(last) }
       : {};
   return {
