@@ -32,6 +32,8 @@ import type { ImperiaGovernanceController } from "../../apps/imperia/src/composi
 import { handleImperiaRoutes } from "./routes/imperia-routes.js";
 import type { Router as SdkRouter } from "@mosaix/http";
 import { handleSolaraRoutes } from "./routes/solara-routes.js";
+import type { PortfolioController } from "../../apps/portfolio/src/composition-root.js";
+import { handlePortfolioMediaRoutes } from "./routes/portfolio-media-routes.js";
 import { handleThemeRoutes } from "./routes/theme-routes.js";
 import { handleThemePaletteRoutes } from "./routes/theme-palette-routes.js";
 import { handleProfileRoutes } from "./routes/profile-routes.js";
@@ -119,6 +121,10 @@ export interface ApiDispatcherContext {
   // Solara social API (GET/POST /api/solara/*). Same OCP injection rule: the
   // dispatcher never imports the BAC's layers; without it routes stay 404.
   buildSolaraServices?: (db: DatabasePort) => { router: SdkRouter };
+  // Portfolio media handlers only (ADR-0054 Media-1): POST/DELETE/PATCH
+  // /api/portfolio/vendables/{id}/media… Same OCP injection rule: the
+  // dispatcher never imports the BAC's layers; without it routes stay 404.
+  buildPortfolioServices?: (db: DatabasePort) => { controller: PortfolioController };
   /**
    * Whether the request carries a real session. `currentUser` may be a demo
    * projection for anonymous visitors, so Beam must not persist under that id.
@@ -364,6 +370,26 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     tenantId: ctx.tenantId,
     isAuthenticated: ctx.isAuthenticated,
     router,
+  });
+});
+
+// 6a-quater. Portfolio media API — /api/portfolio/vendables/{id}/media…
+// (ADR-0054 Media-1). The controller comes from the BAC's public composition
+// root via the injected factory; only the three media handlers are exposed.
+// Without the factory the route stays unregistered (honest 404).
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/portfolio/")) {
+    return false;
+  }
+  if (!ctx.buildPortfolioServices) {
+    return false;
+  }
+  const { controller } = ctx.buildPortfolioServices(ctx.db);
+  return handlePortfolioMediaRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    controller,
   });
 });
 

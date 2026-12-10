@@ -191,6 +191,7 @@ import { buildBeamServices } from "../server/beam-api-wiring.js";
 import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
 import { buildImperiaServices } from "../server/imperia-api-wiring.js";
 import { buildSolaraServices } from "../server/solara-api-wiring.js";
+import { buildPortfolioServices } from "../server/portfolio-api-wiring.js";
 import { resolveTenantId } from "./tenant-context.js";
 
 /** Dev-only: inject the HMR reload client into SSR HTML responses. */
@@ -762,14 +763,24 @@ async function handleRequest(
     // 1. Static Assets Delivery (public/ root serves both /public/* and root assets like /site.webmanifest)
     const publicDir = path.resolve(process.cwd(), "public");
     const appsDir = path.resolve(process.cwd(), "apps");
+    // ADR-0054 Media-1 : lecture seule des médias Portfolio écrits par le
+    // MediaManagementService (`storage/portfolio/vendables/…`), exposés sous
+    // /media/portfolio/. GET uniquement — les autres méthodes ne tombent pas
+    // dans le statique.
+    const mediaPortfolioDir = path.resolve(process.cwd(), "storage", "portfolio");
     let staticPath: string | null = null;
-    
+
     if (pathname.startsWith("/public/")) {
       // Explicit /public/* path
       staticPath = path.resolve(process.cwd(), "." + pathname);
     } else if (pathname.startsWith("/apps/")) {
       // BAC assets path (e.g. /apps/commerce/assets/icon.svg)
       staticPath = path.resolve(process.cwd(), "." + pathname);
+    } else if (req.method === "GET" && pathname.startsWith("/media/portfolio/")) {
+      staticPath = path.resolve(
+        mediaPortfolioDir,
+        "." + pathname.substring("/media/portfolio".length),
+      );
     } else if (
       // Root-level static assets (favicon, manifest, etc.)
       pathname === "/site.webmanifest" ||
@@ -781,7 +792,13 @@ async function handleRequest(
     }
     
     if (staticPath) {
-      if (!staticPath.startsWith(publicDir) && !staticPath.startsWith(appsDir)) {
+      const isInsideDir = (root: string): boolean =>
+        staticPath === root || staticPath!.startsWith(root + path.sep);
+      if (
+        !isInsideDir(publicDir) &&
+        !isInsideDir(appsDir) &&
+        !isInsideDir(mediaPortfolioDir)
+      ) {
         res.writeHead(403, { "Content-Type": "text/plain" });
         res.end("Forbidden");
         return;
@@ -789,7 +806,9 @@ async function handleRequest(
       if (fs.existsSync(staticPath) && fs.statSync(staticPath).isFile()) {
         const ext = path.extname(staticPath).toLowerCase();
         res.writeHead(200, {
-          "Content-Type": STATIC_MIME_TYPES[ext] || "application/octet-stream",
+          "Content-Type":
+            STATIC_MIME_TYPES[ext] ||
+            (ext === ".webp" ? "image/webp" : "application/octet-stream"),
         });
         fs.createReadStream(staticPath).pipe(res);
         return;
@@ -963,6 +982,8 @@ async function handleRequest(
         buildImperiaServices,
         // Solara : réseau social (GET/POST /api/solara/*).
         buildSolaraServices,
+        // Portfolio media (ADR-0054 Media-1) : handlers média uniquement.
+        buildPortfolioServices,
         isAuthenticated: ssrAuth.kind !== "anonymous",
       });
       if (isApiHandled) {
