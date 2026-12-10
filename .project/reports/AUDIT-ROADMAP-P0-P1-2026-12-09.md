@@ -743,6 +743,39 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   Boot réel prouvé à chaque lot (healthz 200, bac-access 12/12 via le nouveau chemin).
   Réserves restantes : format (b)/(c) attente mainteneur ; lint 32E des programmes WT ;
   dettes M-006 documentées ci-dessus.
+- **Format (b) exécuté + toggle à chaud T1 (arbitrés)** : triage des 143 non-suivis —
+  suppressions autorisées exécutées (sondes `.tmp-*`, `cookies.txt`, `nul`, `test-insert`,
+  puis après investigations HOLD : 5 patches savepoint intégrés/supersédés prouvés,
+  seed v1+fix supersédés par v2 trackée, ps1 one-shot consommés ; zips conservés car
+  non équivalents aux prototypes) ; 136 artéfacts compilés supprimés (`check:artifacts`
+  vert) ; checkers artifacts/docs intégrés (`check:docs` rouge-par-conception : dette
+  documentaire ~30 packages inventoriée) ; `/prototypes/` gitignoré ; programmes actifs
+  et docs décisionnelles intacts (`c873ec4`). Étape (c) `--write` toujours NO-GO
+  (stabilisation WT requise).
+- **Dédup `bacs.json` corrigée** (`20c531b`) : la `BacConfig` COMPLEÈTE lue une fois est
+  transmise telle quelle (conservation des champs `config`, désactivées et extensions
+  prouvée bout-en-bout — HOLD initial sur la reconstruction ids-only levé) +
+  revalidation `descriptor.id` fail-closed dans la génération.
+- **M-006 T1 — activation/désactivation à chaud depuis un seul endroit** :
+  autorité d'état `platform_settings.metadata.activatedBacs` seedée une fois depuis
+  `bacs.json` (jamais de réactivation automatique), service transactionnel à acteur
+  requis (lots A+C `07b085b` core + `9e1957a` parent : coupure SSR par kind `disabled`
+  explicite 404, nav filtrée, défaut résolu) ; gate dispatcher à table curatée par BAC
+  (segment complet) avec exemptions webhook PSP exactes et warn structuré, serving média
+  gaté (lot B `d31a2bf`) ; endpoint toggle natif Shell en route système gardé
+  `isPlatformAdmin` + permission gouvernée `platform:admin:access:platform`
+  (tenant `default` uniquement, fail-closed hors contexte — portée confirmée à
+  l'arbitrage), grants admin/superadmin ajoutés (baseline 40→42 délibérée),
+  audit log (lot D `34224bc`). Concurrence `platform_settings` : transaction verrouillée
+  READ COMMITTED + fusion metadata clé-à-clé (écart arbitré, documenté au port).
+  Preuves boot réel à chaque lot (404 désactivé / 200 activé, webhook atteint son
+  handler métier sous désactivation, toggle joignable BAC désactivé).
+  **Lot T2 restant** : démontage physique des registres (unregister routes/middlewares/
+  contributions, instance BacRuntime unique, fermeture des dépendances).
+- **Métriques finales quater 2026-12-10 (post-T1)** : suite complète **4117 passed /
+  0 failed** (15 skipped, 3 todo, exit 0) ; build racine vert ; tsc racine 0 ;
+  lint **32 erreurs / 69 warnings** inchangées, toutes en fichiers de programmes
+  concurrents encore WT (inventaire identique aux métriques ter).
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
