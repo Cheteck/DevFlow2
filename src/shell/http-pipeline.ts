@@ -192,6 +192,7 @@ import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
 import { buildImperiaServices } from "../server/imperia-api-wiring.js";
 import { buildSolaraServices } from "../server/solara-api-wiring.js";
 import { buildPortfolioServices } from "../server/portfolio-api-wiring.js";
+import { buildTrustServices } from "../server/trust-api-wiring.js";
 import { resolveTenantId } from "./tenant-context.js";
 
 /** Dev-only: inject the HMR reload client into SSR HTML responses. */
@@ -984,6 +985,7 @@ async function handleRequest(
         buildSolaraServices,
         // Portfolio media (ADR-0054 Media-1) : handlers média uniquement.
         buildPortfolioServices,
+        buildTrustServices,
         isAuthenticated: ssrAuth.kind !== "anonymous",
       });
       if (isApiHandled) {

@@ -197,6 +197,31 @@ export const EXCEPTIONS = [
       "passer au spécifieur @mosaix/trust après `pnpm install` du lot d'intégration.",
   },
   {
+    fromPathPrefix: "src/server/trust-api-wiring.ts",
+    toSpecifierPrefix: "../../packages/trust/",
+    reason:
+      "wiring Trust (lot 4a, ADR-0053) : compose createPostgresTrustStore/createTrustService " +
+      "depuis l'entrée publique du package en relatif, @mosaix/trust n'étant pas encore lié " +
+      "dans node_modules — même résorption que bac-migrations.ts ci-dessus (spécifieur " +
+      "@mosaix/trust après `pnpm install`).",
+  },
+  {
+    fromPathPrefix: "src/server/api-dispatcher.ts",
+    toSpecifierPrefix: "../../packages/trust/",
+    reason:
+      "dispatcher (lot 4a) : importe le type TrustService de l'entrée publique en relatif " +
+      "pour typer la factory injectée buildTrustServices — même résorption que " +
+      "bac-migrations.ts ci-dessus.",
+  },
+  {
+    fromPathPrefix: "src/server/routes/trust-routes.ts",
+    toSpecifierPrefix: "../../../packages/trust/",
+    reason:
+      "routes Trust (lot 4a) : importe TrustServiceError et les types du service depuis " +
+      "l'entrée publique en relatif (profondeur routes/) — même résorption que " +
+      "bac-migrations.ts ci-dessus.",
+  },
+  {
     fromPathPrefix: "packages/adapters/otp-database/",
     toType: "primitive",
     reason:

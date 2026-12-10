@@ -32,6 +32,8 @@ import type { ImperiaGovernanceController } from "../../apps/imperia/src/composi
 import { handleImperiaRoutes } from "./routes/imperia-routes.js";
 import type { Router as SdkRouter } from "@mosaix/http";
 import { handleSolaraRoutes } from "./routes/solara-routes.js";
+import { handleTrustRoutes } from "./routes/trust-routes.js";
+import type { TrustService } from "../../packages/trust/src/index.js";
 import type { PortfolioController } from "../../apps/portfolio/src/composition-root.js";
 import { handlePortfolioMediaRoutes } from "./routes/portfolio-media-routes.js";
 import { handleThemeRoutes } from "./routes/theme-routes.js";
@@ -125,6 +127,10 @@ export interface ApiDispatcherContext {
   // /api/portfolio/vendables/{id}/media… Same OCP injection rule: the
   // dispatcher never imports the BAC's layers; without it routes stay 404.
   buildPortfolioServices?: (db: DatabasePort) => { controller: PortfolioController };
+  // Trust API (ADR-0053 lot 4a): POST /api/trust/statements|challenges…
+  // Same OCP injection rule: the dispatcher never imports the trust
+  // domain layers; without it the routes stay 404.
+  buildTrustServices?: (db: DatabasePort) => { service: TrustService };
   /**
    * Whether the request carries a real session. `currentUser` may be a demo
    * projection for anonymous visitors, so Beam must not persist under that id.
@@ -390,6 +396,25 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     tenantId: ctx.tenantId,
     isAuthenticated: ctx.isAuthenticated,
     controller,
+  });
+});
+
+// 6a-quinquies. Trust API — /api/trust/* (ADR-0053 lot 4a). The service
+// comes from @mosaix/trust via the injected factory; without it the route
+// stays unregistered (honest 404) instead of serving fabricated trust data.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/trust/")) {
+    return false;
+  }
+  if (!ctx.buildTrustServices) {
+    return false;
+  }
+  const { service } = ctx.buildTrustServices(ctx.db);
+  return handleTrustRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    service,
   });
 });
 
