@@ -25,6 +25,7 @@ import {
   type ApiRouteHandler as FrameworkApiRouteHandler,
 } from "@mosaix/api-runtime";
 import { sendProblemResponse } from "../shell/http-errors.js";
+import type { BacActivationService } from "./bac-activation.js";
 
 import { handleMaintenanceRoutes } from "./routes/maintenance-routes.js";
 import type { UserService } from "../../apps/citadelle/src/composition-root.js";
@@ -138,11 +139,115 @@ export interface ApiDispatcherContext {
   // Same OCP injection rule: the dispatcher never imports the trust
   // domain layers; without it the routes stay 404.
   buildTrustServices?: (db: DatabasePort) => { service: TrustService };
+  // M-006 T1 Lot B : gate d'activation BAC appliqué en tête de la boucle
+  // handlers de `dispatchApiRequest` (table curatée plus bas). Optionnel :
+  // absent = gate inactif, comportement historique inchangé. Le pipeline
+  // l'injecte depuis `getBacActivationService()` (contexte construit par
+  // requête, après `initializeShell()`).
+  bacActivation?: BacActivationService;
   /**
    * Whether the request carries a real session. `currentUser` may be a demo
    * projection for anonymous visitors, so Beam must not persist under that id.
    */
   isAuthenticated?: boolean;
+}
+
+// ─── Gate d'activation BAC (M-006 T1 Lot B, design arbitré) ─────────────────
+// Table CURATÉE BAC -> préfixes, matching par SEGMENT COMPLET : une entrée
+// `prefix` matche `pathname === path` (préfixe sans slash final) OU
+// `pathname.startsWith(path + "/")` ; une entrée `exact` matche uniquement
+// `pathname === path`. Tri plus-long-d'abord : la première entrée qui
+// matche désigne le BAC propriétaire du chemin.
+//
+// - developer-portal / solidarity / subscription / inventory : aucun
+//   préfixe (no-op documenté — aucune surface dispatcher à gater).
+// - /api/trust/ et /api/psp/webhook : JAMAIS dans la table (exemptions
+//   plateforme permanentes).
+// - citadelle : seul /api/admin/users est gaté ; /api/auth/* et
+//   /api/user/* ne le sont jamais (absents de la table).
+// - /media/assets (solara) : listé pour exhaustivité ; le point de coupe
+//   effectif est le wrapper du handler système enregistré plus bas (les
+//   routes système sont servies AVANT le filtre /api/).
+export interface BacActivationGateEntry {
+  readonly bacId: string;
+  readonly kind: "prefix" | "exact";
+  /** Préfixe sans slash final (`prefix`) ou chemin exact (`exact`). */
+  readonly path: string;
+}
+
+const BAC_ACTIVATION_GATE_CANDIDATES: readonly BacActivationGateEntry[] = [
+  { bacId: "citadelle", kind: "prefix", path: "/api/admin/users" },
+  { bacId: "commerce", kind: "prefix", path: "/api/commerce" },
+  { bacId: "solara", kind: "prefix", path: "/api/solara" },
+  { bacId: "solara", kind: "prefix", path: "/api/feed" },
+  { bacId: "solara", kind: "prefix", path: "/media/assets" },
+  { bacId: "booking", kind: "prefix", path: "/api/booking" },
+  { bacId: "spaces", kind: "prefix", path: "/api/spaces" },
+  { bacId: "spaces", kind: "exact", path: "/api/space/switch" },
+  { bacId: "beam", kind: "prefix", path: "/api/beam" },
+  { bacId: "portfolio", kind: "prefix", path: "/api/portfolio" },
+  { bacId: "imperia", kind: "prefix", path: "/api/imperia" },
+  { bacId: "shifty", kind: "prefix", path: "/api/shifty" },
+  { bacId: "payment-processing", kind: "prefix", path: "/api/payments" },
+];
+
+/** Table du gate, triée plus-long-d'abord (la plus spécifique gagne). */
+export const BAC_ACTIVATION_GATE_TABLE: readonly BacActivationGateEntry[] = [
+  ...BAC_ACTIVATION_GATE_CANDIDATES,
+].sort((a, b) => b.path.length - a.path.length);
+
+function bacGateEntryMatches(
+  entry: BacActivationGateEntry,
+  pathname: string,
+): boolean {
+  if (entry.kind === "exact") return pathname === entry.path;
+  return pathname === entry.path || pathname.startsWith(`${entry.path}/`);
+}
+
+/**
+ * BAC propriétaire de `pathname` selon la table curatée, ou `undefined`
+ * quand le chemin n'est jamais gaté par le dispatcher API.
+ */
+export function resolveBacActivationGate(
+  pathname: string,
+): BacActivationGateEntry | undefined {
+  return BAC_ACTIVATION_GATE_TABLE.find((entry) =>
+    bacGateEntryMatches(entry, pathname),
+  );
+}
+
+/** Lecture fail-closed du service : exception (ex. non hydraté) = désactivé. */
+function isBacEnabledForGate(
+  service: BacActivationService,
+  bacId: string,
+): boolean {
+  try {
+    return service.isEnabled(bacId) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exemptions webhook EXACTES du gate (méthode + chemin segmenté, aucun
+ * wildcard large) : `POST /api/payments/webhook` ;
+ * `POST /api/shifty/webhooks/<un seul segment non vide, pas de slash
+ * supplémentaire>` ; `POST /api/commerce/checkout/webhook`. Toute variante
+ * (méthode différente, segment en trop ou vide, suffixe accolé) est gatée
+ * normalement.
+ */
+export function isBacActivationWebhookExemption(
+  method: string,
+  pathname: string,
+): boolean {
+  if (method.toUpperCase() !== "POST") return false;
+  if (
+    pathname === "/api/payments/webhook" ||
+    pathname === "/api/commerce/checkout/webhook"
+  ) {
+    return true;
+  }
+  return /^\/api\/shifty\/webhooks\/[^/]+$/u.test(pathname);
 }
 
 export type ApiRouteHandler = (
@@ -788,13 +893,30 @@ systemRouteRegistry.register(
 // Serving média Solara gaté (ADR-0055 lot MEDIA-2) : GET /media/assets/{id}/{role}.
 systemRouteRegistry.register(
   (p) => p.startsWith("/media/assets/"),
-  async (req, res, parsedUrl, ctx) =>
-    handleSolaraMediaServing(req, res, parsedUrl, {
+  async (req, res, parsedUrl, ctx) => {
+    // M-006 T1 Lot B : point de coupe du serving média — Solara désactivé
+    // (service présent) => 404 problem+json identique au fallback API,
+    // avant tout accès au store de médias. Service absent = historique.
+    if (
+      ctx.bacActivation &&
+      !isBacEnabledForGate(ctx.bacActivation, "solara")
+    ) {
+      sendProblemResponse(
+        res,
+        404,
+        "Endpoint Not Found",
+        `La ressource d'API ${parsedUrl.pathname} n'est pas définie.`,
+      );
+      return true;
+    }
+    return handleSolaraMediaServing(req, res, parsedUrl, {
       db: ctx.db,
       currentUser: ctx.currentUser,
       tenantId: ctx.tenantId,
       isAuthenticated: ctx.isAuthenticated,
-    }),
+      bacActivation: ctx.bacActivation,
+    });
+  },
 );
 
 // ADR-0040 U4 — plus de pont de recopie : les enregistrements ci-dessus
@@ -826,6 +948,37 @@ export async function dispatchApiRequest(
 
   if (!pathname.startsWith("/api/")) {
     return false;
+  }
+
+  // M-006 T1 Lot B — gate d'activation BAC, en tête de la boucle handlers
+  // (après les routes système et le filtre /api/, avant tout handler) :
+  // chemin propriétaire d'un BAC désactivé => exemptions webhook exactes
+  // d'abord, sinon 404 problem+json IDENTIQUE au fallback ci-dessous.
+  // Service absent ou BAC activé = inchangé (historique).
+  const bacActivation = context.bacActivation;
+  if (bacActivation) {
+    const gate = resolveBacActivationGate(pathname);
+    if (gate && !isBacEnabledForGate(bacActivation, gate.bacId)) {
+      if (
+        isBacActivationWebhookExemption(req.method ?? "", pathname)
+      ) {
+        // Accepté malgré le BAC désactivé : warn structuré (bac + chemin
+        // UNIQUEMENT — jamais secret, signature ni payload), puis la
+        // boucle handlers suit son cours normal.
+        console.warn(
+          "[bac-activation] Webhook exempté malgré un BAC désactivé",
+          { bac: gate.bacId, path: pathname },
+        );
+      } else {
+        sendProblemResponse(
+          res,
+          404,
+          "Endpoint Not Found",
+          `La ressource d'API ${pathname} n'est pas définie.`,
+        );
+        return true;
+      }
+    }
   }
 
   for (const handler of frameworkApiRouteRegistry.getHandlers()) {

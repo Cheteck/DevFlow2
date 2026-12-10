@@ -960,6 +960,29 @@ async function handleRequest(
       // BAC assets path (e.g. /apps/commerce/assets/icon.svg)
       staticPath = path.resolve(process.cwd(), "." + pathname);
     } else if (req.method === "GET" && pathname.startsWith("/media/portfolio/")) {
+      // M-006 T1 Lot B : serving statique Portfolio gaté par le service
+      // d'activation (même garde que le dispatcher API) — Portfolio
+      // désactivé => 404 avant tout service de fichier. Service non
+      // encore résolu (avant initializeShell) = historique inchangé ;
+      // exception de lecture = fail-closed (désactivé).
+      let portfolioEnabled = true;
+      if (bacActivationService !== null) {
+        try {
+          portfolioEnabled =
+            bacActivationService.isEnabled("portfolio") === true;
+        } catch {
+          portfolioEnabled = false;
+        }
+      }
+      if (!portfolioEnabled) {
+        sendProblemResponse(
+          res,
+          404,
+          "Endpoint Not Found",
+          `La ressource d'API ${pathname} n'est pas définie.`,
+        );
+        return;
+      }
       staticPath = path.resolve(
         mediaPortfolioDir,
         "." + pathname.substring("/media/portfolio".length),
@@ -1170,6 +1193,10 @@ async function handleRequest(
         // Portfolio media (ADR-0054 Media-1) : handlers média uniquement.
         buildPortfolioServices,
         buildTrustServices,
+        // M-006 T1 Lot B : service d'activation BAC injecté au dispatcher
+        // (contexte construit par requête, après initializeShell()) —
+        // getBacActivationService() ci-dessus lève avant son hydratation.
+        bacActivation: getBacActivationService(),
         isAuthenticated: ssrAuth.kind !== "anonymous",
       });
       if (isApiHandled) {

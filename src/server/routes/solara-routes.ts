@@ -30,6 +30,7 @@ import {
   type MediaApiServices,
 } from "../media-api-wiring.js";
 import { MediaServiceError } from "../../../packages/media/src/index.js";
+import type { BacActivationService } from "../bac-activation.js";
 
 export interface SolaraRouteDeps {
   currentUser: UserProfile;
@@ -396,6 +397,13 @@ export interface SolaraMediaServingDeps {
   currentUser: UserProfile;
   tenantId?: string;
   isAuthenticated?: boolean;
+  /**
+   * M-006 T1 Lot B : gate d'activation — Solara désactivé => serving en
+   * 404 avant tout accès au store. Optionnel : absent = historique.
+   * Le dispatcher applique déjà ce garde en wrapper du handler système
+   * enregistré ; celui-ci couvre l'appel direct du handler.
+   */
+  bacActivation?: BacActivationService;
 }
 
 function mimeForVariantFormat(format: string): string | undefined {
@@ -453,6 +461,20 @@ export async function handleSolaraMediaServing(
   if (!isSafeMediaSegment(assetId) || !isSafeMediaSegment(role)) {
     sendMediaNotFound(res);
     return true;
+  }
+  // M-006 T1 Lot B : Solara désactivé => 404 indistinguishable, avant
+  // tout accès aux métadonnées/blobs (lecture fail-closed du gate).
+  if (deps.bacActivation) {
+    let solaraEnabled: boolean;
+    try {
+      solaraEnabled = deps.bacActivation.isEnabled("solara") === true;
+    } catch {
+      solaraEnabled = false;
+    }
+    if (!solaraEnabled) {
+      sendMediaNotFound(res);
+      return true;
+    }
   }
   const services =
     deps.mediaServices?.() ??
