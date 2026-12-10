@@ -644,6 +644,15 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
 - **Spaces section Publications ✅** : port consommateur + capability solara.feed.read
   filtrée (sécurité à la source), adapter shell fail-closed, `f1954c2`/`bc289c6`/`913899d`.
   Réserve : noms d'auteurs tiers en repli court (resolver self-only), grant tenant default.
+- **Media-2 clos** : package générique (`0613251`+correctifs `27c688e`, quotas fail-closed sérialisés,
+  horloge injectée), adaptateur Portfolio préservant les URLs (`159e9f3` via commit mixte programme `6808fc2` conservé,
+  bump `c3384ca`), consommateur Solara + persistance PG des métadonnées (`c4ddbab`, `ec63c8e`, bump `3a7c376`).
+- **M-006 lot C clos** : CLI dev réel en json/ci/app (preuve Windows port transmis + stdout JSON propre),
+  stub `start` supprimé, `createServer` déprécié (`9edd9cb`, `db1eda9`, `ec1cef5`) ; convergence bootstrap = ADR-0056 (décision découverte ouverte Admin).
+- **Trust P2.1 clos (code)** : contrats purs (`bb3c3db`), service/async (`532527e`), Postgres atomique (`1704d18`),
+  surface gardée 4a (`6121653`+`0a85e36`, preuves estampillées serveur), démonstrateurs 4b Solara+Spaces
+  (`a22cc13`/`85425b5`/`a9aa981`, bumps `2c66281`) — critère ≥2 consommateurs sur les mêmes contrats atteint,
+  badges prouvés en réel puis retirés après contestation. Média-1 clos (`fc893d7`, `6987c0d`) ; M-006 lot C clos (`9edd9cb`).
 - **Registres Phase 2a ✅** caractérisation tests-only (api-runtime `d2a029f`, server `0d5fe11`) ;
   **Phase 2b ✅** adaptateur sémantique api-runtime + contrat rejet explicite + mode
   d'invocation explicite (arité rejetée par arbitrage) + handlers Shifty 401/400 et exclusion
@@ -656,6 +665,14 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   solara `7735657`, shell `0ee8801`. Correctif en cours (agent) : suggestions filtrées sur
   les Spaces à profil social public réellement suivables (404 « Actor profile not found »
   constaté navigateur sur Bouchemal Informatique sans profil Solara).
+- **Métriques finales 2026-12-10** : suite complète **3769 passed / 7 failed** (adminOnly×5 WT + Invariant1 timeout sous charge + capability-http-surface ADR-0047 différé) ;
+  les 3 échecs transitoires de la relance (bac-access boot timeout, dev-server diagnostics, media libvips) repassent en isolé séquentiel (12/12, 12/12, 14/14) — flakes de charge/churn concurrent, pas des régressions ;
+  lint frais **31 erreurs** toutes en fichiers WT de programmes concurrents (subscription 12, renderer 6, db-backup WT 4,
+  bac-access-rules 2, token-store 2, espaces-solidarity 2, casts ORM différés 3, portfolio-views 1) ;
+  format : 63 fichiers WT en écart style (passe --write toujours bloquée par stabilisation WT) ;
+  build/typecheck racine : verts sur le périmètre commité, bloqués uniquement par le WIP concurrent
+  bac-page/home-page (signature renderUserMenuDrawer, HEAD cohérent vérifié) ; conformance/contracts/capability verts.
+  Audit M-006/Trust/Media en cours (agent lecture seule) pour les designs restants.
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
