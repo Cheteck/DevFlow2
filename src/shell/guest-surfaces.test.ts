@@ -187,6 +187,11 @@ describe("mobile bottom nav", () => {
     // …grouped filter actions render inside their collapsible group…
     expect(html).toContain("Pour Toi");
     expect(html).toContain("Tendances");
+    // …filters (contextual groups) come FIRST, generic flat nav links after…
+    expect(html.indexOf("Filtres du flux")).toBeLessThan(html.indexOf("Activité"));
+    expect(html.indexOf("Filtres du flux")).toBeLessThan(html.indexOf("Mon Profil"));
+    // …the slot header and its total counter are unchanged.
+    expect(html).toContain("Navigation & Outils");
     // …and the CTA action is not duplicated as a flat link.
     // (escapeHtml encodes the apostrophe, so match on the noun itself.)
     expect(html.match(/actualité/g)).toHaveLength(1);

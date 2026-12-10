@@ -364,8 +364,10 @@ export function renderSecondaryNavFromViewModel(
 
   const groups = secondaryNav.groups ?? [];
   // Les actions sans groupe doivent rester visibles : quand des groupes
-  // existent, elles sont rendues en liens plats avant les groupes (le CTA
+  // existent, elles sont rendues en liens plats après les groupes (le CTA
   // inférieur, qui reprend la première action navigate, n'est pas doublé).
+  // Ordre voulu dans la sidebar : les groupes d'abord (sections contextuelles
+  // de la page — filtres, modes), les raccourcis génériques plats ensuite.
   const groupedIds = new Set(groups.flatMap((group) => group.actions.map((a) => a.id)));
   const ungroupedActions = secondaryNav.actions.filter(
     (action) =>
@@ -376,7 +378,6 @@ export function renderSecondaryNavFromViewModel(
   // sans JavaScript. L'état est mémorisé client-side ; la section de la page
   // courante est toujours dépliée au rendu.
   const actionsHtml =
-    ungroupedActions.map(renderActionLink).join("") +
     (groups.length > 0
       ? groups
           .map(
@@ -396,7 +397,8 @@ export function renderSecondaryNavFromViewModel(
           `,
           )
           .join("")
-      : "");
+      : "") +
+    ungroupedActions.map(renderActionLink).join("");
 
   return `
     <nav id="mosaix-secondary-sidebar" class="secondary-sidebar hidden lg:flex flex-col w-64 shrink-0 bg-surface-container-low/80 fixed left-[72px] top-0 h-full border-r border-outline-variant/20 backdrop-blur-2xl py-5 px-3.5 gap-4 z-40 transition-all duration-300 select-none shadow-2xl">
