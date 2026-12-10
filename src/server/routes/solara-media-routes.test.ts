@@ -18,6 +18,7 @@ import {
   type MediaApiServices,
 } from "../media-api-wiring.js";
 import {
+  createInMemoryMediaMetadataStore,
   MediaServiceError,
   type MediaImageProcessingPort,
   type MediaProcessedImage,
@@ -77,6 +78,7 @@ function makeServices(): MediaApiServices {
   return buildMediaServices({} as never, {
     storageBaseDir,
     imageProcessing: fakeImagePort(),
+    metadataStore: createInMemoryMediaMetadataStore(),
   });
 }
 

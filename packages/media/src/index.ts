@@ -12,3 +12,5 @@ export * from "./media-types.js";
 export * from "./media-ports.js";
 export * from "./media-store.js";
 export * from "./media-service.js";
+export * from "./infrastructure/migrations.js";
+export * from "./infrastructure/postgres-media-metadata-store.js";

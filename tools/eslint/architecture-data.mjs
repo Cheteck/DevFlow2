@@ -189,6 +189,23 @@ export const EXCEPTIONS = [
       "à résorber si le package est reclassé primitive ou scindé en adapter dédié.",
   },
   {
+    fromPathPrefix: "packages/media/",
+    toType: "primitive",
+    reason:
+      "media (capability) : son adaptateur PostgreSQL (Media-2 lot 3B, ADR-0055) persiste via " +
+      "@mosaix/orm (primitive) et déclare sa migration via @mosaix/migrations (primitive), " +
+      "confinés à src/infrastructure/ — même exception documentée que trust ci-dessus.",
+  },
+  {
+    fromPathPrefix: "src/server/bac-migrations.ts",
+    toSpecifierPrefix: "../../packages/media/",
+    reason:
+      "composition root des migrations : importe le MediaPostgresMigrationProvider en relatif " +
+      "comme les providers BAC du même fichier, le package @mosaix/media n'étant pas encore lié " +
+      "dans node_modules (Media-2 lot 3B) — résorption : passer au spécifieur @mosaix/media " +
+      "après `pnpm install` du lot d'intégration, même résorption que trust ci-dessus.",
+  },
+  {
     fromPathPrefix: "src/server/bac-migrations.ts",
     toSpecifierPrefix: "../../packages/trust/",
     reason:
@@ -486,6 +503,14 @@ export const RAW_SQL_BASELINE = [
     owner: "trust",
     reason:
       "Verrou consultatif transactionnel du journal Trust (lot 3 phase 2, ADR-0053) : SELECT pg_advisory_xact_lock(<clé fixe>) émis sur la connexion transactionnelle avant lecture de la tête de chaîne — aucun équivalent QueryBuilder/Repository (verrou serveur par transaction, portée xact) ; clé entière constante du module, jamais d'entrée utilisateur.",
+    expires: "2027-06-30",
+  },
+  {
+    file: "packages/media/src/infrastructure/postgres-media-metadata-store.ts",
+    max: 1,
+    owner: "media",
+    reason:
+      "Verrou consultatif transactionnel du store Media (Media-2 lot 3B, ADR-0055) : SELECT pg_advisory_xact_lock(hashtext($1)) émis sur la connexion transactionnelle avant comptage/doublon — aucun équivalent QueryBuilder/Repository (verrou serveur par transaction, portée xact) ; clé = chaîne propriétaire paramétrée ($1), jamais interpolée.",
     expires: "2027-06-30",
   },
 ];

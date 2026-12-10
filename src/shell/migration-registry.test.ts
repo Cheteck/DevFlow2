@@ -88,5 +88,8 @@ describe("createShellMigrationRegistry", () => {
     // Trust (ADR-0053, lot 3 phase 2): shared capability provider registered
     // alongside the BACs at the same rank.
     expect(ids).toContain("trust.statements.v1.001_create_trust_tables");
+    // Media (Media-2 lot 3B, ADR-0055): shared capability provider registered
+    // alongside the BACs at the same rank.
+    expect(ids).toContain("media.assets.v1.001_create_media_tables");
   });
 });

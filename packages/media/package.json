@@ -22,6 +22,9 @@
   "dependencies": {
     "@mosaix/contracts": "workspace:*",
     "@mosaix/image-processing": "workspace:*",
+    "@mosaix/migrations": "workspace:*",
+    "@mosaix/orm": "workspace:*",
+    "@mosaix/ports-database": "workspace:*",
     "@mosaix/ports-storage": "workspace:*"
   },
   "devDependencies": {

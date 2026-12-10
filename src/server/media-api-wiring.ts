@@ -7,9 +7,19 @@
  * (`<cwd>/storage/portfolio`, les clés génériques Solara y vivent sous le
  * préfixe interne du service `tenant/namespace/type/owner/asset…`), transforms
  * réels via `SharpAdapter` (`@mosaix/image-processing`, aucun couplage sharp
- * direct), et store de métadonnées **mémoire explicite** du package :
- * les assets de ce lot ne survivent pas au redémarrage du processus
- * (la persistance metadata PG est un lot ultérieur — aucune table créée ici).
+ * direct), et store de métadonnées **PostgreSQL** du package
+ * (`PostgresMediaMetadataStore`, Media-2 lot 3B) : les métadonnées sont
+ * persistées en base (`media.assets`, migration
+ * `media.assets.v1.001_create_media_tables` enregistrée dans
+ * `bac-migrations.ts`) et survivent au redémarrage. Le store est
+ * l'autorité quota côté serveur (verrou advisory par propriétaire dans
+ * la transaction du `put`), avec la même politique Solara injectée au
+ * service. Le store mémoire du package reste réservé aux tests directs
+ * du package (`createInMemoryMediaService`, inchangé) ; ce wiring ne
+ * retombe jamais silencieusement dessus — un échec d'assemblage PG
+ * (dialecte non-postgres refusé par le store) propage tel quel. Sans
+ * `db`, le reader des routes conserve son comportement `undefined`
+ * (404 honnête), inchangé.
  *
  * Politique Solara injectée par l'hôte, alignée à l'identique sur les
  * bornes historiques du service Portfolio actuel
@@ -30,13 +40,14 @@ import type { DatabasePort } from "@mosaix/ports-database";
 import { LocalStorageAdapter } from "../../packages/adapters/storage-local/src/index.js";
 import { SharpAdapter } from "../../packages/image-processing/src/index.js";
 import {
-  createMediaMetadataStore,
   createMediaService,
+  createPostgresMediaMetadataStore,
   createStoragePortMediaBlobStore,
 } from "../../packages/media/src/index.js";
 import type {
   MediaBlobStore,
   MediaImageProcessingPort,
+  MediaMetadataStore,
   MediaPolicy,
   MediaService,
 } from "../../packages/media/src/index.js";
@@ -52,6 +63,12 @@ export interface MediaApiWiringOptions {
   readonly storageBaseDir?: string;
   /** Port image-processing injectable (tests) ; défaut = SharpAdapter réel. */
   readonly imageProcessing?: MediaImageProcessingPort;
+  /**
+   * Store de métadonnées injectable (tests uniquement, explicite) ;
+   * défaut = `PostgresMediaMetadataStore(db, SOLARA_MEDIA_POLICY)`.
+   * Aucun fallback implicite : sans cette option, la prod persiste en PG.
+   */
+  readonly metadataStore?: MediaMetadataStore;
 }
 
 /** Base des URLs persistées des variantes (serving `/media/assets/{id}/{role}`). */
@@ -91,7 +108,9 @@ export function buildMediaServices(
     );
     services = {
       service: createMediaService({
-        metadataStore: createMediaMetadataStore(),
+        metadataStore:
+          options.metadataStore ??
+          createPostgresMediaMetadataStore(db, SOLARA_MEDIA_POLICY),
         blobStore,
         imageProcessing: options.imageProcessing ?? new SharpAdapter(),
         urlBase: MEDIA_URL_BASE,

@@ -90,11 +90,13 @@ import { migration as commerceOfferProductCheckMigration } from "../../apps/comm
 import { migration as imperiaSchemaMigration } from "../../apps/imperia/src/infrastructure/migrations/20260926093000_move_to_imperia_schema.js";
 import { migration as solidaritySchemaMigration } from "../../apps/solidarity/src/infrastructure/migrations/20260926095000_move_to_solidarity_schema.js";
 import { migration as solidarityAllocationsMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261010090000_add_solidarity_allocations.js";
+import { migration as solidarityConvergenceMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261210090000_add_convergence_tables.js";
 import { migration as subscriptionSchemaMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926097000_move_to_subscription_schema.js";
 import { migration as subscriptionHardeningMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926160000_harden_subscription.js";
 import { migration as developerPortalCatalogMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261120220000_create_catalog_tables.js";
 import { migration as developerPortalDocumentationMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261206200000_create_documentation_tables.js";
 import { TrustPostgresMigrationProvider } from "../../packages/trust/src/infrastructure/migrations.js";
+import { MediaPostgresMigrationProvider } from "../../packages/media/src/infrastructure/migrations.js";
 
 /**
  * Reference of the canonical ids (`owner.module.version.sequence_name`) of
@@ -131,6 +133,7 @@ export const BAC_CANONICAL_IDS = {
   solidarity: "solidarity.relief.v1.001_create_solidarity_tables",
   solidaritySchema: "solidarity.relief.v1.002_move_to_schema",
   solidarityAllocations: "solidarity.relief.v1.003_allocations",
+  solidarityConvergence: "solidarity.relief.v1.004_convergence_tables",
   spaces: "spaces.membership.v1.001_create_spaces_tables",
   spacesSchema: "spaces.membership.v1.002_move_to_schema",
   spacesHardening: "spaces.membership.v1.003_harden_rbac",
@@ -144,12 +147,16 @@ export const BAC_CANONICAL_IDS = {
   // pas un BAC — son provider est enregistré ici au même rank que les BAC
   // (schéma dédié `trust`, tables `trust.statements/challenges/journal`).
   trust: "trust.statements.v1.001_create_trust_tables",
+  // Media (Media-2 lot 3B, ADR-0055) : capability partagée `@mosaix/media`,
+  // pas un BAC — son provider est enregistré ici au même rank que les BAC
+  // (schéma dédié `media`, table `media.assets`).
+  media: "media.assets.v1.001_create_media_tables",
 } as const;
 
 /** Registration rank for every BAC provider: after shell-core (rank 0). */
 export const BAC_MIGRATION_RANK = 1;
 
-/** The 10 BAC providers (+ the Trust provider, lot 3 phase 2) in deterministic (owner-alphabetical) order. */
+/** The 10 BAC providers (+ the Trust provider, lot 3 phase 2, + the Media provider, lot 3B) in deterministic (owner-alphabetical) order. */
 export function createBacMigrationProviders(): readonly MigrationProvider[] {
   return [
     new ManifestMigrationProvider("beam", [
@@ -191,6 +198,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
     new ManifestMigrationProvider("solidarity", [
       solidaritySchemaMigration,
       solidarityAllocationsMigration,
+      solidarityConvergenceMigration,
     ]),
     new ManifestMigrationProvider("spaces", [
       spacesMigration,
@@ -204,6 +212,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       subscriptionHardeningMigration,
     ]),
     new TrustPostgresMigrationProvider(),
+    new MediaPostgresMigrationProvider(),
   ];
 }
 
