@@ -3,24 +3,33 @@
  * Runs before payment receipt/refund handlers to prevent duplicate processing.
  */
 
-import type { MiddlewareHandler, MiddlewareRegistration } from "@mosaix/contracts/bac";
+import type { IncomingMessage } from "node:http";
+import type { MiddlewareRegistration } from "@mosaix/contracts/bac";
+import type { BacContainer } from "@mosaix/contracts/bac";
+import type { PaymentLogger, PaymentProcessingConfig } from "../src/application/ports.js";
+
+interface IdempotencyMiddlewareContext {
+  container?: BacContainer;
+  logger?: PaymentLogger;
+  idempotencyKey?: string;
+}
 
 export async function idempotencyMiddleware(
-  req: any,
-  res: any,
-  parsedUrl: any,
-  context: any
+  req: IncomingMessage,
+  _res: unknown,
+  _parsedUrl: unknown,
+  context: IdempotencyMiddlewareContext
 ): Promise<boolean> {
-  const config = context.container?.get("payment-processing.config");
+  const config = context.container?.get<PaymentProcessingConfig>("payment-processing.config");
   const idempotencyHeader = config?.idempotencyKeyHeader || "x-idempotency-key";
 
   // Extract idempotency key from header
-  const idempotencyKey = req.headers[idempotencyHeader.toLowerCase()];
+  const idempotencyKey = req.headers[idempotencyHeader.toLowerCase()] as string | undefined;
 
   if (!idempotencyKey) {
     // Allow request to proceed but handler will generate its own key
     // This is by design - the handler creates a fallback key from orderId+amount
-    context.logger?.debug("[payment-processing] No idempotency key provided, handler will generate fallback");
+    context.logger?.debug?.("[payment-processing] No idempotency key provided, handler will generate fallback");
   }
 
   // Store in context for handler to use

@@ -25,4 +25,23 @@ export interface TransactionLogRepository {
   findByPaymentId(paymentId: string, tenantId: string): Promise<TransactionLogEntry[]>;
   findByRefundId(refundId: string, tenantId: string): Promise<TransactionLogEntry[]>;
   create(entry: Omit<TransactionLogEntry, 'id' | 'createdAt'>): Promise<TransactionLogEntry>;
+  /** Tenant-scoped partial update (webhook status transitions). */
+  update(id: string, tenantId: string, data: Partial<TransactionLogEntry>): Promise<TransactionLogEntry | null>;
+}
+
+/**
+ * Idempotency store port.
+ *
+ * Legacy semantics preserved: entries are keyed by the caller's effective
+ * idempotency key only (the historical Map was NOT tenant-scoped). The
+ * use cases build that key; this port is a plain key/value contract.
+ */
+export interface IdempotencyRecord {
+  processedAt: Date;
+  result: unknown;
+}
+
+export interface IdempotencyStore {
+  get(key: string): Promise<IdempotencyRecord | undefined>;
+  set(key: string, record: IdempotencyRecord): Promise<void>;
 }

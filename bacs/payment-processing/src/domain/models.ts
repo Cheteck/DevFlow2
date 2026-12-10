@@ -49,6 +49,10 @@ export interface TransactionLogEntry {
   idempotencyKey: string;
   metadata: Record<string, unknown>;
   createdAt: string;
+  /** Legacy refund reason carried on the log entry (surfaced by payment status). */
+  reason?: string;
+  /** Legacy webhook stamp recorded on successful payment transitions. */
+  processedAt?: string;
 }
 
 export interface CreatePaymentInput {

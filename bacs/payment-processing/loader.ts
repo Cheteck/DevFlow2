@@ -1,12 +1,31 @@
 /**
  * payment-processing — BacRuntimeDescriptor loader
  * Autonomous BAC for payment receipt and refund processing with idempotency and tenant isolation.
+ *
+ * ⚠️ VOLATILE in-memory persistence — dev/test only, NOT acceptable for
+ * financial data in production. The domain ports are implemented by explicit
+ * volatile in-memory adapters (`src/infrastructure/in-memory-*.ts`, composed
+ * in `src/infrastructure/payment-processing-composition.ts`): all payments,
+ * refunds, journal entries and idempotency keys are lost on restart. The
+ * Postgres repositories were removed as dead code on 2026-12-09 (zero
+ * production consumers — the routes never used them; `migrations.ts` remains
+ * as a registered migration artifact, git history retains the repositories).
+ * Reactivation path: a future explicit migration implementing the domain
+ * ports on `@mosaix/orm` — never an implicit Postgres switch.
  */
 
-import type { BacRuntimeDescriptor, BacInitContext } from "@mosaix/contracts/bac";
+import type {
+  BacRuntimeDescriptor as BacRuntimeDescriptorType,
+  BacInitContext,
+  BacManifest,
+  LoadedMiddlewareRegistration,
+  LoadedRouteRegistration,
+} from "@mosaix/contracts/bac";
 import { z } from "zod";
+import type { PaymentProcessingConfig } from "./src/application/ports.js";
+import { configurePaymentProcessing } from "./src/infrastructure/payment-processing-composition.js";
 
-export const manifest = {
+export const manifest: BacManifest = {
   id: "payment-processing",
   version: "1.0.0",
   displayName: "Payment Processing",
@@ -15,7 +34,7 @@ export const manifest = {
     {
       method: "POST",
       path: "/api/payments/receipt",
-      handler: "routes/receipt.post",
+      handler: "src/presentation/http/receipt.post",
       metadata: {
         summary: "Enregistrer la réception d'un paiement pour une commande",
         tags: ["payments", "orders"],
@@ -26,7 +45,7 @@ export const manifest = {
     {
       method: "POST",
       path: "/api/payments/refund",
-      handler: "routes/refund.post",
+      handler: "src/presentation/http/refund.post",
       metadata: {
         summary: "Traiter un remboursement pour une commande",
         tags: ["payments", "orders"],
@@ -37,7 +56,7 @@ export const manifest = {
     {
       method: "GET",
       path: "/api/payments/:orderId",
-      handler: "routes/payment-status.get",
+      handler: "src/presentation/http/payment-status.get",
       metadata: {
         summary: "Récupérer le statut de paiement d'une commande",
         tags: ["payments", "orders"],
@@ -47,7 +66,7 @@ export const manifest = {
     {
       method: "POST",
       path: "/api/payments/webhook",
-      handler: "routes/webhook.post",
+      handler: "src/presentation/http/webhook.post",
       metadata: {
         summary: "Webhook de notification PSP (Stripe, SATIM, etc.)",
         tags: ["payments", "webhook"],
@@ -89,12 +108,12 @@ export const manifest = {
   }
 };
 
-async function loadRoutes() {
+async function loadRoutes(): Promise<readonly LoadedRouteRegistration[]> {
   const [{ receiptPost }, { refundPost }, { paymentStatusGet }, { webhookPost }] = await Promise.all([
-    import("./routes/receipt.post.js"),
-    import("./routes/refund.post.js"),
-    import("./routes/payment-status.get.js"),
-    import("./routes/webhook.post.js"),
+    import("./src/presentation/http/receipt.post.js"),
+    import("./src/presentation/http/refund.post.js"),
+    import("./src/presentation/http/payment-status.get.js"),
+    import("./src/presentation/http/webhook.post.js"),
   ]);
   return [
     { method: "POST", path: "/api/payments/receipt", handler: receiptPost },
@@ -104,7 +123,7 @@ async function loadRoutes() {
   ];
 }
 
-async function loadMiddlewares() {
+async function loadMiddlewares(): Promise<readonly LoadedMiddlewareRegistration[]> {
   const [{ idempotencyMiddleware }, { tenantIsolationMiddleware }] = await Promise.all([
     import("./middlewares/idempotency.middleware.js"),
     import("./middlewares/tenant-isolation.middleware.js"),
@@ -128,14 +147,25 @@ async function loadMiddlewares() {
 }
 
 async function initialize(context: BacInitContext) {
-  const config = context.config;
   const container = context.container;
-  
-  // Register payment processing services in container
+
+  // Typed extraction of the BAC config fields actually consumed (no invented
+  // defaults: a missing field stays undefined, as before).
+  const rawConfig = context.config;
+  const config: PaymentProcessingConfig = {
+    pspProvider: typeof rawConfig.pspProvider === "string" ? rawConfig.pspProvider : undefined,
+    webhookSecret: typeof rawConfig.webhookSecret === "string" ? rawConfig.webhookSecret : undefined,
+    defaultCurrency: typeof rawConfig.defaultCurrency === "string" ? rawConfig.defaultCurrency : undefined,
+    idempotencyKeyHeader: typeof rawConfig.idempotencyKeyHeader === "string" ? rawConfig.idempotencyKeyHeader : undefined,
+    tenantHeader: typeof rawConfig.tenantHeader === "string" ? rawConfig.tenantHeader : undefined,
+  };
+
+  // Configure the explicit volatile in-memory composition (see header warning).
+  // The former container Map/array stores are gone: state lives behind the
+  // domain ports. The config entry remains for the BAC middlewares.
+  configurePaymentProcessing(config);
   container.set("payment-processing.config", config);
-  container.set("payment-processing.idempotencyStore", new Map<string, { processedAt: Date; result: unknown }>());
-  container.set("payment-processing.transactionLog", []);
-  
+
   context.logger?.debug("[payment-processing] BAC initialized", {
     pspProvider: config.pspProvider,
     defaultCurrency: config.defaultCurrency
@@ -146,7 +176,7 @@ async function shutdown() {
   // Cleanup if needed
 }
 
-export const BacRuntimeDescriptor: BacRuntimeDescriptor = {
+export const BacRuntimeDescriptor: BacRuntimeDescriptorType = {
   manifest,
   loadRoutes,
   loadMiddlewares,
