@@ -148,5 +148,55 @@
     "permission": "solara:reaction:add:tenant",
     "tenantId": "default",
     "subject": "role:superadmin"
+  },
+  {
+    "permission": "trust:statement:record:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "trust:statement:record:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "trust:evidence:verify:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "trust:evidence:verify:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "trust:challenge:raise:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "trust:challenge:raise:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "trust:challenge:raise:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "trust:challenge:raise:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "trust:challenge:resolve:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "trust:challenge:resolve:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
   }
 ]

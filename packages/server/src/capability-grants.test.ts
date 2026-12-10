@@ -89,12 +89,15 @@ describe("capability grants (ADR-0043 G3)", () => {
       join(process.cwd(), "config", "capability-grants.json"),
     );
 
-    // Exact committed baseline: the G3 pilot's two admin-only portfolio reads,
-    // the M-008 Solara/Spaces tenant grants, and the Solara feed/comment/
-    // reaction grants (member/moderator/admin/superadmin, tenant default)
-    // backing the /api/solara/* surface. Any widening of
-    // config/capability-grants.json must update this expectation deliberately.
-    // No wildcard subject.
+    // Exact committed baseline (40 entries): the G3 pilot's two admin-only
+    // portfolio reads, the M-008 Solara/Spaces tenant grants, the Solara
+    // feed/comment/reaction grants (member/moderator/admin/superadmin,
+    // tenant default) backing the /api/solara/* surface, and the lot 4a
+    // Trust grants (tenant default) backing /api/trust/*:
+    // statement:record + evidence:verify + challenge:resolve are
+    // admin/superadmin only; challenge:raise also covers member/moderator.
+    // Any widening of config/capability-grants.json must update this
+    // expectation deliberately. No wildcard subject.
     expect(grants).toEqual([
       {
         permission: "portfolio:vendable:read:platform",
@@ -246,6 +249,56 @@ describe("capability grants (ADR-0043 G3)", () => {
         tenantId: "default",
         subject: "role:superadmin",
       },
+      {
+        permission: "trust:statement:record:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "trust:statement:record:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "trust:evidence:verify:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "trust:evidence:verify:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "trust:challenge:raise:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "trust:challenge:raise:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "trust:challenge:raise:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "trust:challenge:raise:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "trust:challenge:resolve:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "trust:challenge:resolve:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
     ]);
 
     const registry = new PermissionRegistry();
@@ -266,6 +319,32 @@ describe("capability grants (ADR-0043 G3)", () => {
         registry.check(permission, { organizationId: "another-tenant" }, { roles: ["admin"] }),
       ).toBe(false);
     }
+
+    // Trust surface (lot 4a): record/verify/resolve are admin/superadmin
+    // only; raise additionally covers member and moderator. Another tenant
+    // is always denied.
+    for (const permission of [
+      "trust:statement:record:tenant",
+      "trust:evidence:verify:tenant",
+      "trust:challenge:resolve:tenant",
+    ]) {
+      expect(registry.check(permission, tenant, { roles: ["admin"] })).toBe(true);
+      expect(registry.check(permission, tenant, { roles: ["superadmin"] })).toBe(true);
+      expect(registry.check(permission, tenant, { roles: ["member"] })).toBe(false);
+      expect(registry.check(permission, tenant, { roles: ["moderator"] })).toBe(false);
+      expect(registry.check(permission, tenant, {})).toBe(false);
+      expect(
+        registry.check(permission, { organizationId: "another-tenant" }, { roles: ["admin"] }),
+      ).toBe(false);
+    }
+    for (const role of ["member", "moderator", "admin", "superadmin"]) {
+      expect(
+        registry.check("trust:challenge:raise:tenant", tenant, { roles: [role] }),
+      ).toBe(true);
+    }
+    expect(
+      registry.check("trust:challenge:raise:tenant", { organizationId: "another-tenant" }, { roles: ["member"] }),
+    ).toBe(false);
 
     // The example must never suggest a wildcard subject either.
     const example = JSON.parse(

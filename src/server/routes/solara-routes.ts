@@ -14,15 +14,10 @@
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
-import { join } from "node:path";
 import type { HttpRequest, HttpResponse, Router } from "@mosaix/http";
-import { PermissionRegistry } from "@mosaix/core";
-import {
-  applyCapabilityGrants,
-  loadCapabilityGrants,
-  type CapabilityGrant,
-} from "@mosaix/server";
+import type { CapabilityGrant } from "@mosaix/server";
 import type { UserProfile } from "../../shell/profiles.js";
+import { resolveEffectivePermissions } from "../effective-permissions.js";
 import { readLimitedJson } from "../utils/safe-body-parser.js";
 
 export interface SolaraRouteDeps {
@@ -32,56 +27,6 @@ export interface SolaraRouteDeps {
   router: Router;
   /** Injectable pour les tests ; défaut = grants gouvernés du dépôt. */
   loadGrants?: () => Promise<readonly CapabilityGrant[]>;
-}
-
-const GRANTS_PATH = join(process.cwd(), "config", "capability-grants.json");
-let grantsCache: Promise<readonly CapabilityGrant[]> | null = null;
-
-function loadGrantsOnce(): Promise<readonly CapabilityGrant[]> {
-  let pending = grantsCache;
-  if (!pending) {
-    // Un échec n'est jamais mis en cache définitivement : la tentative
-    // suivante recharge le fichier gouverné.
-    pending = loadCapabilityGrants(GRANTS_PATH).catch((err: unknown) => {
-      grantsCache = null;
-      throw err;
-    });
-    grantsCache = pending;
-  }
-  return pending;
-}
-
-/**
- * Permissions effectives du principal authentifié : celles du profil SSR
- * UNION les grants gouvernés (config/capability-grants.json) du tenant
- * serveur actif dont le sujet matche l'identité/rôle — jamais enrichies
- * pour un invité, et sans aucun ajout si le chargement échoue (fail-closed :
- * la garde du contrôleur refusra alors l'accès).
- */
-async function effectivePermissions(
-  deps: SolaraRouteDeps,
-): Promise<string[]> {
-  const base = deps.currentUser?.permissions ?? [];
-  // Jamais d'enrichissement sans authentification strictement positive et
-  // tenant résolu côté serveur : aucun fallback inventé ici.
-  if (deps.isAuthenticated !== true || !deps.tenantId || !deps.currentUser) return base;
-  try {
-    const grants = await (deps.loadGrants ?? loadGrantsOnce)();
-    const tenantId = deps.tenantId;
-    const principal = {
-      userId: deps.currentUser.id,
-      roles: [deps.currentUser.role],
-    };
-    const registry = new PermissionRegistry();
-    applyCapabilityGrants(registry, grants);
-    const candidates = [...new Set(grants.map((grant) => grant.permission))];
-    const granted = candidates.filter((permission) =>
-      registry.check(permission, { organizationId: tenantId }, principal),
-    );
-    return [...new Set([...base, ...granted])];
-  } catch {
-    return [...base];
-  }
 }
 
 function sendJson(res: http.ServerResponse, response: HttpResponse): void {
@@ -124,7 +69,7 @@ async function toHttpRequest(
             sub: deps.currentUser.id,
             tenantId: deps.tenantId,
             roles: [deps.currentUser.role],
-            permissions: await effectivePermissions(deps),
+            permissions: await resolveEffectivePermissions(deps),
           }
         : undefined,
   };
