@@ -27,6 +27,7 @@ import {
 } from "@mosaix/api-runtime";
 import { sendProblemResponse } from "../shell/http-errors.js";
 import type { BacActivationService } from "./bac-activation.js";
+import type { BacToggleCoordinatorLike } from "./bac-toggle-physical.js";
 
 import { handleMaintenanceRoutes } from "./routes/maintenance-routes.js";
 import type { UserService } from "../../apps/citadelle/src/composition-root.js";
@@ -151,6 +152,13 @@ export interface ApiDispatcherContext {
   // requête, après `initializeShell()`).
   bacActivation?: BacActivationService;
   /**
+   * M-006 T2-2 lot B : coordinateur physique consommé par la route toggle
+   * système (`bac-toggle-routes.ts`). Optionnel : absent = toggle gate-only
+   * historique (hôtes/tests sans câblage physique) ; le pipeline réel
+   * l'injecte depuis `initializeShell()`.
+   */
+  bacTogglePhysical?: BacToggleCoordinatorLike;
+  /**
    * Whether the request carries a real session. `currentUser` may be a demo
    * projection for anonymous visitors, so Beam must not persist under that id.
    */
@@ -263,6 +271,49 @@ export type ApiRouteHandler = (
 // (`http.ServerResponse` + `ApiDispatcherContext`) sur le registre partagé de
 // `@mosaix/api-runtime`. Il n'existe plus de second registre concurrent ni de
 // pont de recopie à maintenir en synchronisation.
+/**
+ * Handlers de closures BAC du dispatcher capturés pour remontage toggle
+ * (M-006 T2-2 lot B) : seuls les enregistrements explicites de CE module
+ * passent `{ captureForToggleReregister: true }` — les handlers capability
+ * (même owner) et les handlers de test ne sont jamais capturés, ils ont
+ * leurs propres chemins de (ré)enregistrement (wire capability, test).
+ */
+const capturedBacDispatcherHandlers = new Map<string, ApiRouteHandler[]>();
+
+export interface ApiRouteRegistrationOptions {
+  readonly captureForToggleReregister?: boolean;
+}
+
+function canonicalBacOwner(owner: string): string {
+  return owner.replace(/^@(?:apps|ijideals)\//u, "");
+}
+
+/**
+ * Ré-enregistre les closures dispatcher capturées d'un BAC (M-006 T2-2
+ * lot B, remontage physique d'un toggle) : retrait préventif de l'owner
+ * (dédup si encore monté), puis ré-enregistrement des handlers capturés à
+ * l'import du module. Retourne le nombre ré-enregistré (0 = aucune closure
+ * capturée pour ce BAC, ex. commerce volontairement non tagguée au lot A).
+ */
+export function reregisterBacDispatcherHandlers(owner: string): number {
+  const canonical = canonicalBacOwner(owner);
+  const handlers = capturedBacDispatcherHandlers.get(canonical) ?? [];
+  if (handlers.length === 0) return 0;
+  frameworkApiRouteRegistry.removeByOwner(canonical);
+  for (const handler of handlers) {
+    frameworkApiRouteRegistry.register(
+      handler as unknown as FrameworkApiRouteHandler,
+      canonical,
+    );
+  }
+  return handlers.length;
+}
+
+/** Nombre de closures capturées pour un BAC (preuve de remontage, M-006 T2-2 lot B). */
+export function getCapturedBacDispatcherHandlerCount(owner: string): number {
+  return capturedBacDispatcherHandlers.get(canonicalBacOwner(owner))?.length ?? 0;
+}
+
 export const apiRouteRegistry = {
   /**
    * Enregistre un handler agrégé. `owner` (M-006 T2-2 Lot A) = bacId
@@ -271,11 +322,21 @@ export const apiRouteRegistry = {
    * framework (ci-dessous), sans toucher les autres surfaces. Absent =
    * entrée historique/système, jamais retirée par owner.
    */
-  register(handler: ApiRouteHandler, owner?: string): void {
+  register(
+    handler: ApiRouteHandler,
+    owner?: string,
+    options?: ApiRouteRegistrationOptions,
+  ): void {
     frameworkApiRouteRegistry.register(
       handler as unknown as FrameworkApiRouteHandler,
       owner,
     );
+    if (owner !== undefined && options?.captureForToggleReregister === true) {
+      const canonical = canonicalBacOwner(owner);
+      const captured = capturedBacDispatcherHandlers.get(canonical) ?? [];
+      captured.push(handler);
+      capturedBacDispatcherHandlers.set(canonical, captured);
+    }
   },
   /** Retrait sélectif par owner canonique (M-006 T2-2 Lot A) — délègue au registre framework unique. Retourne le nombre retiré. */
   removeByOwner(owner: string): number {
@@ -464,7 +525,7 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
       break;
   }
   return false;
-}, "citadelle");
+}, "citadelle", { captureForToggleReregister: true });
 
 // 6a-bis. Imperia governance API — /api/imperia/*.
 // The controller comes from the BAC's public composition root; the dispatcher
@@ -483,7 +544,7 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     tenantId: ctx.tenantId,
     controller,
   });
-}, "imperia");
+}, "imperia", { captureForToggleReregister: true });
 
 // 6a-ter. Solara social API — /api/solara/*. The controller/router come from
 // the BAC's public composition root via the injected factory; without it the
@@ -503,7 +564,7 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     router,
     db: ctx.db,
   });
-}, "solara");
+}, "solara", { captureForToggleReregister: true });
 
 // 6a-ter-bis. Commerce orders API — /api/commerce/*. The controller/router
 // come from the BAC's public composition root via the injected factory;
@@ -552,7 +613,7 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     isAuthenticated: ctx.isAuthenticated,
     controller,
   });
-}, "portfolio");
+}, "portfolio", { captureForToggleReregister: true });
 
 // 6a-quinquies. Trust API — /api/trust/* (ADR-0053 lot 4a). The service
 // comes from @mosaix/trust via the injected factory; without it the route
@@ -591,7 +652,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     currentUserId: ctx.currentUser.id,
     proposalService,
   });
-}, "spaces");
+}, "spaces", { captureForToggleReregister: true });
 
 // 6c. Space creation — POST /api/spaces (powers the "Créer un Space" form).
 // The domain service comes from the project's composition root; without it the
@@ -609,7 +670,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     tenantId: ctx.tenantId,
     spaceService,
   });
-}, "spaces");
+}, "spaces", { captureForToggleReregister: true });
 
 // 6d. Space profile update — POST /api/spaces/:spaceId/profile.
 // Editable identity only (name/category/customDomain): slug and plan are
@@ -635,7 +696,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     spaceService: spaceProfileService,
     canManage: canManageSpace,
   });
-}, "spaces");
+}, "spaces", { captureForToggleReregister: true });
 
 // 6e. Space module toggle (formulaire dashboard + JSON) —
 // POST /api/spaces/:spaceId/capabilities. Bascule persistée via le port
@@ -662,7 +723,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     spaceService: spaceModuleService,
     canManage: canManageSpace,
   });
-}, "spaces");
+}, "spaces", { captureForToggleReregister: true });
 
 // 7. Feed & Realtime Posts API
 apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
@@ -691,7 +752,7 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     currentUserId: ctx.isAuthenticated === false ? "guest" : ctx.currentUser.id,
     messagingService,
   });
-}, "beam");
+}, "beam", { captureForToggleReregister: true });
 
 // 8. Compliance (PSP, GDPR, SSE)
 apiRouteRegistry.register((req, res, parsedUrl, ctx) =>
@@ -961,6 +1022,7 @@ systemRouteRegistry.register(
       tenantId: ctx.tenantId,
       isAuthenticated: ctx.isAuthenticated,
       bacActivation: ctx.bacActivation,
+      bacTogglePhysical: ctx.bacTogglePhysical,
     }),
 );
 

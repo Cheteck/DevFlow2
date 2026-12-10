@@ -166,6 +166,24 @@ export async function createPortfolioCapabilityHandler(
 
 let wired = false;
 
+/**
+ * M-006 T2-2 lot B : `true` quand la surface Portfolio est montée sur le
+ * registre (sentinel du wire ci-dessous).
+ */
+export function isPortfolioCapabilityWired(): boolean {
+  return wired;
+}
+
+/**
+ * M-006 T2-2 lot B : remet le sentinel `wired` à `false` pour autoriser un
+ * remontage par `wirePortfolioCapabilityHttpSurface` (qui re-vérifie alors
+ * les mêmes conditions qu'au boot : fichier de grants présent et non vide).
+ * Le retrait du handler lui-même relève du registre (`removeByOwner`).
+ */
+export function resetPortfolioCapabilityWiredFlag(): void {
+  wired = false;
+}
+
 export interface CapabilityHttpWiringOptions {
   /** Override the grants file (tests, alternative deployments). */
   readonly grantsPath?: string;

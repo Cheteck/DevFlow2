@@ -204,6 +204,20 @@ export function getBacActivationService(): BacActivationService {
   return bacActivationService;
 }
 
+// Coordinateur du toggle physique (M-006 T2-2 lot B) : même instance
+// assemblée par initializeShell() sur le service d'activation hydraté
+// (db + ShellConfiguration pour les étapes par défaut), publiée aussi
+// comme coordinateur actif du module `bac-toggle-physical.ts` pour la
+// capture de l'instance BacRuntime (hook `onBacsLoaded` de startMosaix)
+// et la réconciliation au boot (hook `onBeforeStart`). Aucun second
+// BacRuntime n'est créé par ce câblage.
+let bacTogglePhysicalCoordinator: BacTogglePhysicalCoordinator | null = null;
+
+/** Coordinateur physique résolu par initializeShell(), ou `null` avant son terme. */
+export function getBacTogglePhysicalCoordinator(): BacTogglePhysicalCoordinator | null {
+  return bacTogglePhysicalCoordinator;
+}
+
 // ─── Configuration centralisée (Lot 1 — socle) ─────────────────────
 // Chargement et validation de l'environnement au point de composition.
 // Aucun consommateur métier ne lit process.env directement : la configuration
@@ -267,6 +281,11 @@ import {
   buildBacActivationSeed,
   type BacActivationService,
 } from "../server/bac-activation.js";
+import {
+  createBacTogglePhysicalCoordinator,
+  setActiveBacToggleCoordinator,
+  type BacTogglePhysicalCoordinator,
+} from "../server/bac-toggle-physical.js";
 import { buildSpaceServices } from "../server/space-api-wiring.js";
 import { buildBeamServices } from "../server/beam-api-wiring.js";
 import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
@@ -458,6 +477,18 @@ export function initializeShell(): Promise<ShellConfiguration> {
     await activationService.initialize();
     logger.info("Boot: bac activation service initialized (persisted state loaded/seeded)");
 
+    // M-006 T2-2 lot B : coordinateur du toggle physique sur CE service
+    // hydraté (même instance, aucun second assemblage) + db +
+    // ShellConfiguration déjà chargée. L'instance BacRuntime unique et
+    // les manifests de la discovery lui seront posés plus tard par le
+    // hook `onBacsLoaded` de startMosaix (src/start.ts) ; la
+    // réconciliation au boot tournera via `onBeforeStart`, avant trafic.
+    const toggleCoordinator = createBacTogglePhysicalCoordinator({
+      activation: activationService,
+      db: app.dbAdapter,
+      shellConfiguration: configResult.config,
+    });
+
     // Resolve and apply persisted platform theme at boot (admin choice in platform_settings)
     // This establishes the platform-level theme before per-request resolution.
     try {
@@ -486,6 +517,9 @@ export function initializeShell(): Promise<ShellConfiguration> {
     // resolveBacAccess (SSR + visibleBacIds), le registre de navigation
     // résolu et resolveDefaultBac. Aucun second assemblage.
     setBacActivationService(activationService);
+    // Même discipline de publication en fin d'initialisation réussie.
+    bacTogglePhysicalCoordinator = toggleCoordinator;
+    setActiveBacToggleCoordinator(toggleCoordinator);
     return configResult.config;
   })();
   // Échec : libérer la promesse pour autoriser un nouvel essai (les appelants
@@ -1197,6 +1231,10 @@ async function handleRequest(
         // (contexte construit par requête, après initializeShell()) —
         // getBacActivationService() ci-dessus lève avant son hydratation.
         bacActivation: getBacActivationService(),
+        // M-006 T2-2 lot B : coordinateur physique injecté au dispatcher
+        // (consommé par la route système toggle ; absent avant la fin de
+        // initializeShell() = toggle gate-only historique).
+        bacTogglePhysical: bacTogglePhysicalCoordinator ?? undefined,
         isAuthenticated: ssrAuth.kind !== "anonymous",
       });
       if (isApiHandled) {

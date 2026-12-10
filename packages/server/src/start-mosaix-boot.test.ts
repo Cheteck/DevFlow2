@@ -123,6 +123,54 @@ describe("startMosaix boot sequence", () => {
     await server.stop();
   });
 
+  it("hooks lot B : onBacsLoaded après discovery, onBeforeStart avant kernel.start (M-006 T2-2 lot B)", async () => {
+    const before = events.length;
+    const loaded: unknown[] = [];
+    const server = await startMosaix({
+      configPath: ".",
+      shellModule: {
+        initialize: async () => {
+          events.push("shell-init-hooks");
+        },
+        handleRequest: async () => null,
+      },
+      onBacsLoaded: (results) => {
+        loaded.push(results.length);
+        events.push("bacs-loaded");
+      },
+      onBeforeStart: async () => {
+        events.push("before-start-hooks");
+      },
+    });
+
+    expect(loaded).toEqual([0]);
+    expect(events.slice(before)).toEqual([
+      "bacs-loaded",
+      "bac-init",
+      "shell-init-hooks",
+      "before-start-hooks",
+      "kernel-start",
+    ]);
+
+    await server.stop();
+  });
+
+  it("hooks lot B : un échec onBeforeStart empêche kernel.start (fail-closed, aucun trafic)", async () => {
+    const before = events.length;
+    await expect(
+      startMosaix({
+        configPath: ".",
+        shellModule: {
+          handleRequest: async () => null,
+        },
+        onBeforeStart: async () => {
+          throw new Error("RECONCILIATION_FAILED simulé");
+        },
+      }),
+    ).rejects.toThrow("RECONCILIATION_FAILED simulé");
+    expect(events.slice(before)).not.toContain("kernel-start");
+  });
+
   it("transmet shellConfig à loadAllConfig (M-006 Lot 2 : aucun second argument sans override, override transmis sinon)", async () => {
     const shellConfig = {
       branding: { platformName: "OverrideBrand" },

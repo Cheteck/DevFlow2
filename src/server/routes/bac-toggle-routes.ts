@@ -36,11 +36,24 @@
  *
  * Ordre des refus : 401 (non authentifié) -> 403 (non admin / permission
  * absente) -> 400 (body invalide : `enabled` non-booléen ou JSON illégal)
- * -> 404 (`UNKNOWN_BAC` du service) -> 500 (`PERSISTENCE_FAILED`) ->
- * 503 (service absent du contexte ou non hydraté, jamais de toggle en
- * aveugle). Toutes les erreurs sont en problem+json via
- * `sendProblemResponse`, sans aucun détail interne (ni stack, ni message
- * du service, ni payload).
+ * -> 404 (`UNKNOWN_BAC` du service) -> 409 (fermeture de dépendances du
+ * coordinateur physique lot B : `DEPENDENCY_CONFLICT` /
+ * `CIRCULAR_DEPENDENCY`, sans aucun effet) -> 500 (`PERSISTENCE_FAILED`,
+ * ou codes physiques lot B `DEACTIVATION_PARTIAL_FAILURE` /
+ * `ACTIVATION_FAILED` avec extensions structurées) -> 503 (service
+ * absent du contexte ou non hydraté, jamais de toggle en aveugle).
+ * Toutes les erreurs sont en problem+json via `sendProblemResponse`,
+ * sans aucun détail interne (ni stack, ni message du service, ni
+ * payload) ; les extensions lot B ne portent que code, bacId et noms de
+ * surfaces/dépendants.
+ *
+ * Lot B : quand `deps.bacTogglePhysical` est présent, le handler délègue
+ * au coordinateur (`bac-toggle-physical.ts`) qui impose l'ordre
+ * transactionnel (désactivation : persister false -> gate -> démontage ;
+ * réactivation : remontage complet -> persister true en dernier). Absent,
+ * le handler retombe sur le toggle gate-only historique (`setEnabled`
+ * direct) — hôtes/tests sans câblage physique ; le pipeline réel injecte
+ * toujours le coordinateur.
  *
  * Audit : chaque toggle RÉUSSI est loggé en structuré (`console.info` :
  * actor userId, bacId, enabled appliqué, timestamp ISO) ; chaque refus
@@ -65,6 +78,10 @@ import {
   PayloadTooLargeError,
   readLimitedJson,
 } from "../utils/safe-body-parser.js";
+import {
+  BacTogglePhysicalError,
+  type BacToggleCoordinatorLike,
+} from "../bac-toggle-physical.js";
 
 export const BAC_ADMIN_PERMISSION = "platform:admin:access:platform" as const;
 
@@ -74,6 +91,12 @@ export interface BacToggleRouteDeps {
   isAuthenticated?: boolean;
   /** Service injété par le pipeline via `ApiDispatcherContext.bacActivation` (lot B). */
   bacActivation?: BacActivationService;
+  /**
+   * Coordinateur physique M-006 T2-2 lot B, injecté via
+   * `ApiDispatcherContext.bacTogglePhysical`. Présent = séquences
+   * physiques transactionnelles ; absent = gate-only historique.
+   */
+  bacTogglePhysical?: BacToggleCoordinatorLike;
   /** Injectable pour les tests ; défaut = grants gouvernés du dépôt (cf. `resolveEffectivePermissions`). */
   loadGrants?: () => Promise<readonly CapabilityGrant[]>;
 }
@@ -151,6 +174,108 @@ function bacActivationErrorCode(error: unknown): BacActivationErrorCode | undefi
     }
   }
   return undefined;
+}
+
+interface BacTogglePhysicalLikeError {
+  readonly code: string;
+  readonly bacId?: unknown;
+  readonly failedSurfaces?: unknown;
+  readonly dependents?: unknown;
+  readonly cycle?: unknown;
+}
+
+function asBacTogglePhysicalError(error: unknown): BacTogglePhysicalLikeError | null {
+  if (error instanceof BacTogglePhysicalError) return error;
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code: unknown }).code;
+    if (
+      code === "DEACTIVATION_PARTIAL_FAILURE" ||
+      code === "ACTIVATION_FAILED" ||
+      code === "DEPENDENCY_CONFLICT" ||
+      code === "CIRCULAR_DEPENDENCY" ||
+      code === "RECONCILIATION_FAILED"
+    ) {
+      return error as BacTogglePhysicalLikeError;
+    }
+  }
+  return null;
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+/**
+ * Mapping coordinateur physique (lot B) -> problem+json, sans divulguer
+ * de détail interne : extensions = code + bacId + noms de surfaces /
+ * dépendants / cycle uniquement.
+ *
+ * - 409 `DEPENDENCY_CONFLICT` / `CIRCULAR_DEPENDENCY` : refus AVANT
+ *   toute persistance, sans aucun effet.
+ * - 500 `DEACTIVATION_PARTIAL_FAILURE` : l'état désactivé persisté est
+ *   conservé et le gate fermé maintenu, mais le démontage physique est
+ *   incomplet — jamais un succès complet (choix 500 documenté plutôt
+ *   que 207 : la réponse est un problem unique, les extensions portent
+ *   les surfaces en échec).
+ * - 500 `ACTIVATION_FAILED` : remontage refusé avant persistance, l'état
+ *   désactivé persisté est inchangé.
+ *
+ * Retourne `true` quand l'erreur a été mappée ici.
+ */
+function sendBacTogglePhysicalError(
+  res: http.ServerResponse,
+  error: unknown,
+): boolean {
+  const physical = asBacTogglePhysicalError(error);
+  if (!physical) return false;
+  const bacId = typeof physical.bacId === "string" ? physical.bacId : undefined;
+  switch (physical.code) {
+    case "DEPENDENCY_CONFLICT":
+      sendProblemResponse(res, 409, "Conflict", "BAC requis par des BACs encore activés.", {
+        code: physical.code,
+        ...(bacId !== undefined ? { bacId } : {}),
+        dependents: stringList(physical.dependents),
+      });
+      return true;
+    case "CIRCULAR_DEPENDENCY":
+      sendProblemResponse(res, 409, "Conflict", "Dépendance circulaire détectée.", {
+        code: physical.code,
+        ...(bacId !== undefined ? { bacId } : {}),
+        cycle: stringList(physical.cycle),
+      });
+      return true;
+    case "DEACTIVATION_PARTIAL_FAILURE":
+      sendProblemResponse(
+        res,
+        500,
+        "Internal Server Error",
+        "Désactivation physique partielle : le BAC reste désactivé, des surfaces n'ont pas pu être retirées.",
+        {
+          code: physical.code,
+          ...(bacId !== undefined ? { bacId } : {}),
+          enabled: false,
+          failedSurfaces: stringList(physical.failedSurfaces),
+        },
+      );
+      return true;
+    case "ACTIVATION_FAILED":
+    default:
+      sendProblemResponse(
+        res,
+        500,
+        "Internal Server Error",
+        "Échec de réactivation du BAC : il reste désactivé.",
+        {
+          code: physical.code,
+          ...(bacId !== undefined ? { bacId } : {}),
+          enabled: false,
+          failedSurfaces: stringList(physical.failedSurfaces),
+        },
+      );
+      return true;
+  }
 }
 
 /** Mapping service -> problem+json, sans divulguer de détail interne. */
@@ -336,7 +461,15 @@ export async function handleBacToggleRoutes(
   }
 
   try {
-    await service.setEnabled(bacId, enabled, actor);
+    // Lot B : coordinateur physique transactionnel quand il est injecté
+    // (désactivation : persist -> gate -> démontage ; réactivation :
+    // remontage complet -> persist en dernier) ; sinon toggle gate-only
+    // historique du service persistant.
+    if (deps.bacTogglePhysical) {
+      await deps.bacTogglePhysical.toggle(bacId, enabled, actor);
+    } else {
+      await service.setEnabled(bacId, enabled, actor);
+    }
     // État appliqué RELU depuis le service (jamais la valeur demandée).
     const state = service.getState();
     const applied = Object.prototype.hasOwnProperty.call(state, bacId)
@@ -352,7 +485,9 @@ export async function handleBacToggleRoutes(
     });
     sendJson(res, 200, { id: bacId, enabled: applied });
   } catch (error) {
-    sendBacActivationServiceError(res, error);
+    if (!sendBacTogglePhysicalError(res, error)) {
+      sendBacActivationServiceError(res, error);
+    }
   }
   return true;
 }

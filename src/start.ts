@@ -10,6 +10,10 @@ import {
   initializeShell,
 } from "./shell/http-pipeline.js";
 import { experienceResolver } from "./server/experience-bootstrap.js";
+import {
+  captureBacToggleLoadedBacs,
+  reconcileActiveBacToggleAtBoot,
+} from "./server/bac-toggle-physical.js";
 
 const logger = {
   info: (message: string, meta?: Record<string, unknown>) =>
@@ -43,6 +47,15 @@ const server = await startMosaix({
   logger,
   container,
   experienceResolver,
+  // M-006 T2-2 lot B (flux d'instance exact) : capture de l'instance
+  // BacRuntime unique portée par les résultats de discovery (posée sur le
+  // coordinateur actif créé par initializeShell — aucun second BacRuntime),
+  // puis réconciliation persisté vs monté AVANT kernel.start() (un échec
+  // fait échouer le boot : aucun trafic sur état incohérent).
+  onBacsLoaded: (results) => captureBacToggleLoadedBacs(results),
+  onBeforeStart: async () => {
+    await reconcileActiveBacToggleAtBoot();
+  },
 });
 control.bind({
   start: () => server.start(),

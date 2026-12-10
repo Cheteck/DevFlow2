@@ -93,6 +93,15 @@ const SLOT_DECLARATIONS: readonly SlotDeclaration[] = [
   ...solidaritySlotContributions,
 ];
 
+/** Forme canonique d'owner (M-006 T2-2 lot B) : préfixes `@ijideals/`/`@apps/` retirés. */
+function canonicalExperienceOwner(ownerApp: string): string {
+  return ownerApp.replace(/^@(?:apps|ijideals)\//u, "");
+}
+
+function collectExperienceSurfaceRegistrations(): readonly SurfaceRegistration[] {
+  return [...spacesDashboardSurfaceRegistrations];
+}
+
 /**
  * Enregistrement idempotent de toutes les surfaces déclaratives.
  *
@@ -100,11 +109,7 @@ const SLOT_DECLARATIONS: readonly SlotDeclaration[] = [
  * registre (ADR-0041). Le binding route → surface est déclaré avec la surface.
  */
 export function registerExperienceSurfaces(): void {
-  const registrations: readonly SurfaceRegistration[] = [
-    ...spacesDashboardSurfaceRegistrations,
-  ];
-
-  for (const registration of registrations) {
+  for (const registration of collectExperienceSurfaceRegistrations()) {
     if (experienceSurfaceRegistry.has(registration.surface.id)) continue;
     experienceSurfaceRegistry.register(
       registration.surface,
@@ -114,21 +119,77 @@ export function registerExperienceSurfaces(): void {
 }
 
 /**
- * Enregistrement idempotent de toutes les contributions déclaratives.
- * Aucune autorisation n'est calculée ici : les permissions sont des données
- * de visibilité (INV-EXP-007).
+ * Enregistrement sélectif des surfaces d'UN BAC (M-006 T2-2 lot B,
+ * remontage physique d'un toggle). Attribution : `ownerApp` explicite de
+ * l'enregistrement quand il existe — sinon (cas réel des surfaces Spaces,
+ * `spacesDashboardSurfaceRegistrations` sans owner taggé, limite précise)
+ * préfixe d'id de surface `<bacId>.` (ex. `spaces.dashboard`,
+ * `spaces.profile`), convention de nommage des surfaces du dépôt. Les
+ * surfaces non attribuables au BAC ne sont pas ré-enregistrées (aucune
+ * résurrection d'un autre BAC désactivé). Retourne le nombre enregistré.
  */
-export function registerExperienceContributions(): void {
-  const contributions: ContributionContract[] = [
+export function registerExperienceSurfacesForBac(bacId: string): number {
+  const cleanId = canonicalExperienceOwner(bacId);
+  if (cleanId === "") return 0;
+  let registered = 0;
+  for (const registration of collectExperienceSurfaceRegistrations()) {
+    const taggedOwner = registration.ownerApp;
+    const attributed =
+      (taggedOwner !== undefined &&
+        canonicalExperienceOwner(taggedOwner) === cleanId) ||
+      registration.surface.id.startsWith(`${cleanId}.`);
+    if (!attributed) continue;
+    if (experienceSurfaceRegistry.has(registration.surface.id)) continue;
+    experienceSurfaceRegistry.register(
+      registration.surface,
+      registration.route !== undefined ? { route: registration.route } : {},
+    );
+    registered += 1;
+  }
+  return registered;
+}
+
+function collectExperienceContributions(): ContributionContract[] {
+  return [
     ...bookingContributions,
     ...ADMIN_PAGES.map(adminPageToContribution),
     ...SLOT_DECLARATIONS.map(slotDeclarationToContribution),
     ...spacesDashboardContributions,
   ];
+}
 
-  for (const contribution of contributions) {
+/**
+ * Enregistrement idempotent de toutes les contributions déclaratives.
+ * Aucune autorisation n'est calculée ici : les permissions sont des données
+ * de visibilité (INV-EXP-007).
+ */
+export function registerExperienceContributions(): void {
+  for (const contribution of collectExperienceContributions()) {
     if (!experienceContributionRegistry.has(contribution.id)) {
       experienceContributionRegistry.register(contribution);
     }
   }
+}
+
+/**
+ * Enregistrement sélectif des contributions d'UN BAC (M-006 T2-2 lot B,
+ * remontage physique d'un toggle) : même source que l'enregistrement
+ * monolithique (`collectExperienceContributions`), filtrée par `ownerApp`
+ * canonique (les sources par BAC sont des tableaux importés distincts —
+ * booking, pages admin, slots, dashboard Spaces — l'attribution par owner
+ * est donc séparable sans restructuration). Aucune contribution d'un autre
+ * BAC n'est ré-enregistrée. Retourne le nombre enregistré.
+ */
+export function registerExperienceContributionsForBac(bacId: string): number {
+  const cleanId = canonicalExperienceOwner(bacId);
+  if (cleanId === "") return 0;
+  let registered = 0;
+  for (const contribution of collectExperienceContributions()) {
+    if (canonicalExperienceOwner(contribution.ownerApp) !== cleanId) continue;
+    if (!experienceContributionRegistry.has(contribution.id)) {
+      experienceContributionRegistry.register(contribution);
+      registered += 1;
+    }
+  }
+  return registered;
 }

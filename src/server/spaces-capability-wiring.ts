@@ -121,6 +121,21 @@ export async function createSpacesCapabilityHandler(
 
 let wired = false;
 
+/** M-006 T2-2 lot B : `true` quand la surface Spaces est montée (sentinel du wire). */
+export function isSpacesCapabilityWired(): boolean {
+  return wired;
+}
+
+/**
+ * M-006 T2-2 lot B : remet le sentinel `wired` à `false` pour autoriser un
+ * remontage par `wireSpacesCapabilityHttpSurface` (qui re-vérifie alors les
+ * mêmes conditions qu'au boot : grant `spaces:module:toggle:tenant` présent).
+ * Le retrait du handler lui-même relève du registre (`removeByOwner`).
+ */
+export function resetSpacesCapabilityWiredFlag(): void {
+  wired = false;
+}
+
 export interface SpacesCapabilityWiringOptions {
   readonly grantsPath?: string;
   readonly mount?: (

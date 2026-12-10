@@ -6,7 +6,7 @@
 
 import { createServerKernel, type ServerKernel, createFailFastMiddleware, createTimeoutMiddleware } from "@mosaix/http";
 import { MiddlewarePipeline, adaptLoadedMiddleware, apiRouteRegistry } from "@mosaix/api-runtime";
-import { type BacRuntimeInitContext } from "@mosaix/bac-runtime";
+import { type BacRuntimeInitContext, type BacLoadResult } from "@mosaix/bac-runtime";
 import type { ShellModule, ExperienceResolverLike } from "@mosaix/contracts";
 import { loadAllConfig, type BacConfig, type ShellConfiguration } from "./config-loader.js";
 import {
@@ -149,6 +149,22 @@ export interface StartMosaixOptions {
    * under the built-in first-party allowlist.
    */
   readonly pluginEngine?: PluginEngine;
+  /**
+   * M-006 T2-2 lot B : invoqué juste après `discoverAndLoadBacs` avec les
+   * résultats chargés (chacun porte `runtime` = l'unique instance
+   * `BacRuntime` créée par la discovery). Permet à l'hôte de capturer
+   * cette instance (toggle physique) sans jamais en créer une seconde.
+   * Absent = aucun effet (hôtes tiers inchangés).
+   */
+  readonly onBacsLoaded?: (results: readonly BacLoadResult[]) => void;
+  /**
+   * M-006 T2-2 lot B : invoqué après `initializeBacs` + `shell.initialize`
+   * et AVANT `kernel.start()` — point d'ancrage de la réconciliation
+   * d'activation au boot, avant toute ouverture de trafic. Un rejet
+   * fait échouer le démarrage (fail-closed : jamais d'ouverture sur
+   * état incohérent). Absent = aucun effet.
+   */
+  readonly onBeforeStart?: () => void | Promise<void>;
 }
 
 export interface ServerLogger {
@@ -272,6 +288,9 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
   logger.info("[Mosaix] Discovering and loading BACs...");
   const bacResults = await discoverAndLoadBacs(basePath, config.bacs);
   logger.info("[Mosaix] BACs loaded", { count: bacResults.length, ids: bacResults.map(r => r.manifest.id) });
+  // M-006 T2-2 lot B : capture par l'hôte de l'instance BacRuntime unique
+  // portée par les résultats (aucune instance créée ici).
+  options.onBacsLoaded?.(bacResults);
 
   // 7. ACTIVATE BACS (register routes, middlewares, integration points)
   logger.info("[Mosaix] Activating BACs...");
@@ -321,6 +340,10 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
 
   // 9. START KERNEL - contrat ShellModule : BAC init → Shell init → kernel.start
   await shell.initialize?.();
+  // M-006 T2-2 lot B : réconciliation d'activation au boot (hôte), après
+  // initializeBacs + shell.initialize, AVANT kernel.start — un échec fait
+  // échouer le démarrage, aucun trafic n'est ouvert sur un état incohérent.
+  await options.onBeforeStart?.();
   await kernel.start();
   started = true;
   logger.info("[Mosaix] Server started", { port: httpPort });

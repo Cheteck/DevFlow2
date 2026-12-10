@@ -190,6 +190,21 @@ export async function createSolaraCapabilityHandler(
 
 let wired = false;
 
+/** M-006 T2-2 lot B : `true` quand la surface Solara est montée (sentinel du wire). */
+export function isSolaraCapabilityWired(): boolean {
+  return wired;
+}
+
+/**
+ * M-006 T2-2 lot B : remet le sentinel `wired` à `false` pour autoriser un
+ * remontage par `wireSolaraCapabilityHttpSurface` (qui re-vérifie alors les
+ * mêmes conditions qu'au boot : grant `solara:post:create:tenant` présent).
+ * Le retrait du handler lui-même relève du registre (`removeByOwner`).
+ */
+export function resetSolaraCapabilityWiredFlag(): void {
+  wired = false;
+}
+
 export interface SolaraCapabilityWiringOptions {
   readonly grantsPath?: string;
   readonly actorResolver?: SolaraCapabilityKernelOptions["actorResolver"];
