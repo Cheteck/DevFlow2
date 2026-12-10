@@ -16,7 +16,6 @@
  */
 
 import type { DatabasePort } from "@mosaix/ports-database";
-import type { PermissionString } from "@mosaix/types";
 import type {
   SpacePublication,
   SpacePublicationsReaderPort,
@@ -25,7 +24,7 @@ import { createSolaraCapabilityKernel } from "./solara-capability-wiring.js";
 
 export const SPACES_PUBLICATIONS_CALLER_APP = "@ijideals/spaces";
 export const SPACES_PUBLICATIONS_CAPABILITY_ID = "solara.feed.read";
-const FEED_READ_PERMISSION: PermissionString = "solara:feed:read:tenant";
+const FEED_READ_PERMISSION = "solara:feed:read:tenant";
 
 type FeedReadExecutor = (
   capabilityId: string,

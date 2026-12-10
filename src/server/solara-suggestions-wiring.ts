@@ -21,7 +21,6 @@
  */
 
 import type { DatabasePort } from "@mosaix/ports-database";
-import type { PermissionString } from "@mosaix/types";
 import type {
   SolaraSuggestedSpace,
   SolaraSuggestionsReaderPort,
@@ -30,7 +29,7 @@ import { createSpacesCapabilityKernel } from "./spaces-capability-wiring.js";
 
 export const SOLARA_SUGGESTIONS_CALLER_APP = "@ijideals/solara";
 export const SOLARA_SUGGESTIONS_CAPABILITY_ID = "spaces.space.read";
-const SPACE_READ_PERMISSION: PermissionString = "spaces:space:read:tenant";
+const SPACE_READ_PERMISSION = "spaces:space:read:tenant";
 
 type SpaceReadExecutor = (
   capabilityId: string,

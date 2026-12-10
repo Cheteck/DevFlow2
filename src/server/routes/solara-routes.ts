@@ -22,7 +22,6 @@ import {
   loadCapabilityGrants,
   type CapabilityGrant,
 } from "@mosaix/server";
-import { resolveGrantPrincipal, type PermissionString } from "@mosaix/types";
 import type { UserProfile } from "../../shell/profiles.js";
 import { readLimitedJson } from "../utils/safe-body-parser.js";
 
@@ -69,15 +68,15 @@ async function effectivePermissions(
   try {
     const grants = await (deps.loadGrants ?? loadGrantsOnce)();
     const tenantId = deps.tenantId;
-    const principal = resolveGrantPrincipal({
+    const principal = {
       userId: deps.currentUser.id,
       roles: [deps.currentUser.role],
-    });
+    };
     const registry = new PermissionRegistry();
     applyCapabilityGrants(registry, grants);
     const candidates = [...new Set(grants.map((grant) => grant.permission))];
     const granted = candidates.filter((permission) =>
-      registry.check(permission as PermissionString, { organizationId: tenantId }, principal),
+      registry.check(permission, { organizationId: tenantId }, principal),
     );
     return [...new Set([...base, ...granted])];
   } catch {
