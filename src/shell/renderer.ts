@@ -946,13 +946,15 @@ export function renderUserSwitcherWidget(
 export function renderUserMenuDrawer(
   user: UserProfile,
   activeSpace?: SpaceProfile | string | null,
+  availableSpaces?: readonly SpaceProfile[],
 ): string {
   if (!user || isGuestProfile(user)) return "";
 
+  const spacesSource = availableSpaces ?? SPACES_LIST;
   if (typeof activeSpace === "string") {
-    activeSpace = SPACES_LIST.find((s) => s.id === activeSpace) ?? null;
+    activeSpace = spacesSource.find((s) => s.id === activeSpace) ?? null;
   }
-  const userSpaces = SPACES_LIST.filter((space) => {
+  const userSpaces = spacesSource.filter((space) => {
     if (user.role === "admin") return true;
     return space.ownerUserRole === user.role;
   });

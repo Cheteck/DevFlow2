@@ -251,6 +251,66 @@ describe("right user-menu drawer", () => {
     // explicit "Session authentifiée" fallback.
     expect(member).toContain(MEMBER.email || "Session authentifiée");
   });
+
+  it("resolves a string activeSpace from the provided availableSpaces", () => {
+    const providedSpace: SpaceProfile = {
+      id: "atelier-fourni",
+      name: "Atelier Fourni",
+      handle: "@atelier-fourni",
+      badge: "Studio",
+      ownerUserRole: "member",
+    };
+    const html = renderUserMenuDrawer(MEMBER, "atelier-fourni", [providedSpace]);
+    // Acting-as Space identity (name + badge label), not the user fallback.
+    expect(html).toContain('href="/spaces?view=profile&space=atelier-fourni"');
+    expect(html).toContain(">Atelier Fourni</a>");
+    expect(html).toContain(">Studio Space<");
+    expect(html).not.toContain(`>${MEMBER.roleLabel}<`);
+  });
+
+  it("derives userSpaces exclusively from the provided list", () => {
+    const providedSpaces: SpaceProfile[] = [
+      {
+        id: "atelier-fourni",
+        name: "Atelier Fourni",
+        handle: "@atelier-fourni",
+        badge: "Studio",
+        ownerUserRole: "member",
+      },
+      {
+        id: "boutique-fournie",
+        name: "Boutique Fournie",
+        handle: "@boutique-fournie",
+        badge: "Boutique",
+        ownerUserRole: "member",
+      },
+      {
+        id: "direction-reservee",
+        name: "Direction Réservée",
+        handle: "@direction-reservee",
+        badge: "Direction",
+        ownerUserRole: "admin",
+      },
+    ];
+    const html = renderUserMenuDrawer(MEMBER, null, providedSpaces);
+    expect(html).toContain('id="user-menu-spaces-list"');
+    expect(html).toContain("switchActiveSpace('atelier-fourni')");
+    expect(html).toContain("Atelier Fourni");
+    expect(html).toContain("switchActiveSpace('boutique-fournie')");
+    expect(html).toContain("Boutique Fournie");
+    // Role filtering still applies over the provided list (no global dump).
+    expect(html).not.toContain("Direction Réservée");
+  });
+
+  it("treats an explicitly empty availableSpaces as authoritative", () => {
+    const html = renderUserMenuDrawer(MEMBER, "atelier-fourni", []);
+    // No space resolved — user identity fallback, and no spaces section.
+    expect(html).toContain(`>${MEMBER.name}<`);
+    expect(html).toContain(`>${MEMBER.roleLabel}<`);
+    expect(html).not.toContain('href="/spaces?view=profile&space=atelier-fourni"');
+    expect(html).not.toContain("switchActiveSpace('atelier-fourni')");
+    expect(html).not.toContain('id="user-menu-spaces-list"');
+  });
 });
 
 describe("primary sidebar", () => {
