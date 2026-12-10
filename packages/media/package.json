@@ -1,0 +1,44 @@
+{
+  "name": "@mosaix/media",
+  "version": "0.1.0",
+  "description": "MosaiX Media — service applicatif média générique (ADR-0055 lot 1) : upload validé par politique, variantes via le port image-processing, quotas owner+tenant, métadonnées et blobs derrière ports propres, tombstone à la suppression",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "dev": "tsc --build --watch",
+    "build": "tsc --build",
+    "clean": "rimraf dist",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "files": [
+    "dist"
+  ],
+  "eslintBoundaries": {
+    "type": "capability"
+  },
+  "dependencies": {
+    "@mosaix/contracts": "workspace:*",
+    "@mosaix/image-processing": "workspace:*",
+    "@mosaix/ports-storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./media": {
+      "import": "./dist/media-service.js",
+      "types": "./dist/media-service.d.ts",
+      "default": "./dist/media-service.js"
+    }
+  }
+}
