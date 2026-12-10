@@ -20,7 +20,10 @@
     "type": "capability"
   },
   "dependencies": {
-    "@mosaix/contracts": "workspace:*"
+    "@mosaix/contracts": "workspace:*",
+    "@mosaix/migrations": "workspace:*",
+    "@mosaix/orm": "workspace:*",
+    "@mosaix/ports-database": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.0",

@@ -85,5 +85,8 @@ describe("createShellMigrationRegistry", () => {
     expect(ids).toContain("commerce.shop.v1.001_create_commerce_tables");
     expect(ids).toContain("portfolio.catalog.v1.001_create_portfolio_tables");
     expect(ids).toContain("booking.scheduling.v1.001_create_booking_tables");
+    // Trust (ADR-0053, lot 3 phase 2): shared capability provider registered
+    // alongside the BACs at the same rank.
+    expect(ids).toContain("trust.statements.v1.001_create_trust_tables");
   });
 });

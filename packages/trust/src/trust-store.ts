@@ -24,6 +24,7 @@ import type {
 import {
   GENESIS_PREV_HASH,
   TrustServiceError,
+  chainJournalIntents,
   hashJournalEntry,
 } from "./journal.js";
 import type {
@@ -46,24 +47,11 @@ export function createTrustStore(): TrustStore {
   function buildEntries(
     intents: readonly TrustJournalIntent[],
   ): TrustJournalEntry[] {
-    let seq = entries.length;
-    let prevHash = entries.length > 0 ? entries[entries.length - 1].hash : GENESIS_PREV_HASH;
-    return intents.map((intent) => {
-      seq += 1;
-      const withoutHash: Omit<TrustJournalEntry, "hash"> = {
-        type: intent.type,
-        actorId: intent.actorId,
-        at: intent.at,
-        correlationId: intent.correlationId,
-        refs: { ...intent.refs },
-        seq,
-        prevHash,
-      };
-      const hash = hashJournalEntry(prevHash, withoutHash);
-      const entry: TrustJournalEntry = { ...withoutHash, hash };
-      prevHash = hash;
-      return entry;
-    });
+    return chainJournalIntents(
+      intents,
+      entries.length,
+      entries.length > 0 ? entries[entries.length - 1].hash : GENESIS_PREV_HASH,
+    );
   }
 
   return {

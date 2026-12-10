@@ -126,6 +126,40 @@ export function hashJournalEntry(
 }
 
 /**
+ * Enchaîne un batch d'intentions depuis une tête de chaîne donnée
+ * (`headSeq` = dernier `seq` committé, 0 si journal vide ; `headPrevHash`
+ * = dernier `hash` committé, {@link GENESIS_PREV_HASH} si vide). Pur et
+ * sans I/O : les adapters appellent ce helper DANS leur transaction,
+ * après lecture de la tête sous verrou, puis persistent les entrées
+ * retournées dans la même transaction. Sémantique identique à celle de
+ * l'adapter mémoire (`trust-store.ts`).
+ */
+export function chainJournalIntents(
+  intents: readonly TrustJournalIntent[],
+  headSeq: number,
+  headPrevHash: string,
+): TrustJournalEntry[] {
+  let seq = headSeq;
+  let prevHash = headPrevHash;
+  return intents.map((intent) => {
+    seq += 1;
+    const withoutHash: Omit<TrustJournalEntry, "hash"> = {
+      type: intent.type,
+      actorId: intent.actorId,
+      at: intent.at,
+      correlationId: intent.correlationId,
+      refs: { ...intent.refs },
+      seq,
+      prevHash,
+    };
+    const hash = hashJournalEntry(prevHash, withoutHash);
+    const entry: TrustJournalEntry = { ...withoutHash, hash };
+    prevHash = hash;
+    return entry;
+  });
+}
+
+/**
  * Port de persistance Trust : toutes les méthodes sont asynchrones et les
  * mutations sont atomiques.
  *

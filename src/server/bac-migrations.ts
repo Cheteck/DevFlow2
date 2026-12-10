@@ -94,6 +94,7 @@ import { migration as subscriptionSchemaMigration } from "../../apps/subscriptio
 import { migration as subscriptionHardeningMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926160000_harden_subscription.js";
 import { migration as developerPortalCatalogMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261120220000_create_catalog_tables.js";
 import { migration as developerPortalDocumentationMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261206200000_create_documentation_tables.js";
+import { TrustPostgresMigrationProvider } from "../../packages/trust/src/infrastructure/migrations.js";
 
 /**
  * Reference of the canonical ids (`owner.module.version.sequence_name`) of
@@ -139,12 +140,16 @@ export const BAC_CANONICAL_IDS = {
   developerPortalCatalog: "developer-portal.catalog.v1.001_create_catalog_tables",
   developerPortalDocumentation:
     "developer-portal.documentation.v1.001_create_documentation_tables",
+  // Trust (ADR-0053, lot 3 phase 2) : capability partagée `@mosaix/trust`,
+  // pas un BAC — son provider est enregistré ici au même rank que les BAC
+  // (schéma dédié `trust`, tables `trust.statements/challenges/journal`).
+  trust: "trust.statements.v1.001_create_trust_tables",
 } as const;
 
 /** Registration rank for every BAC provider: after shell-core (rank 0). */
 export const BAC_MIGRATION_RANK = 1;
 
-/** The 10 BAC providers in deterministic (owner-alphabetical) order. */
+/** The 10 BAC providers (+ the Trust provider, lot 3 phase 2) in deterministic (owner-alphabetical) order. */
 export function createBacMigrationProviders(): readonly MigrationProvider[] {
   return [
     new ManifestMigrationProvider("beam", [
@@ -198,6 +203,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       subscriptionSchemaMigration,
       subscriptionHardeningMigration,
     ]),
+    new TrustPostgresMigrationProvider(),
   ];
 }
 

@@ -179,6 +179,24 @@ export const EXCEPTIONS = [
       "exception documentée comme mobile-bridge→orm, à résorber si reclassé primitive.",
   },
   {
+    fromPathPrefix: "packages/trust/",
+    toType: "primitive",
+    reason:
+      "trust (capability) : son adaptateur PostgreSQL (lot 3 phase 2, ADR-0053) persiste via " +
+      "@mosaix/orm (primitive) et déclare sa migration via @mosaix/migrations (primitive), " +
+      "confinés à src/infrastructure/ — même exception documentée que mobile-bridge→orm, " +
+      "à résorber si le package est reclassé primitive ou scindé en adapter dédié.",
+  },
+  {
+    fromPathPrefix: "src/server/bac-migrations.ts",
+    toSpecifierPrefix: "../../packages/trust/",
+    reason:
+      "composition root des migrations : importe le TrustPostgresMigrationProvider en relatif " +
+      "comme les providers BAC du même fichier, le package @mosaix/trust n'étant pas encore lié " +
+      "dans node_modules (lot 3 phase 2, aucun composition root consommateur) — résorption : " +
+      "passer au spécifieur @mosaix/trust après `pnpm install` du lot d'intégration.",
+  },
+  {
     fromPathPrefix: "packages/adapters/otp-database/",
     toType: "primitive",
     reason:
@@ -398,6 +416,14 @@ export const RAW_SQL_BASELINE = [
     owner: "portfolio-bac",
     reason:
       "Introspection de schéma dialectale (hasTenantColumn) : information_schema.columns sous PostgreSQL, pragma_table_info sous SQLite — lecture seule, aucune entrée utilisateur ; QueryBuilder ne couvre pas l'introspection.",
+    expires: "2027-06-30",
+  },
+  {
+    file: "packages/trust/src/infrastructure/postgres-trust-store.ts",
+    max: 1,
+    owner: "trust",
+    reason:
+      "Verrou consultatif transactionnel du journal Trust (lot 3 phase 2, ADR-0053) : SELECT pg_advisory_xact_lock(<clé fixe>) émis sur la connexion transactionnelle avant lecture de la tête de chaîne — aucun équivalent QueryBuilder/Repository (verrou serveur par transaction, portée xact) ; clé entière constante du module, jamais d'entrée utilisateur.",
     expires: "2027-06-30",
   },
 ];
