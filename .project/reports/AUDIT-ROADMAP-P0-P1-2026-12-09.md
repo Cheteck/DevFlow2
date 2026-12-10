@@ -683,6 +683,30 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   (`967d113`/bump `70fabab`, suite Solara 223/223). Alignement Spaces en lot séparé arbitré :
   publications + annuaire au repli neutre, title UUID neutralisé (handles lisibles inchangés,
   `76d3833`/bump `aac3e11`, suite Spaces 134/134).
+- **Atterrissages des programmes concurrents (arbitrés, post-bilan)** : signature
+  `renderUserMenuDrawer` complétée côté callee (3e param `availableSpaces`, `?? SPACES_LIST`,
+  liste vide explicite autoritaire — `c480ca4`, tsc racine et build débloqués) ; dérivation
+  déclarative adminOnly alignée sur `platform:admin:access:platform` (production scopée +
+  catalog, staging partiel excluant les hunks voisins — `b1f8f5d`) ; core ADR-0047 atterri
+  (contexte d'exécution `(input, context)`, scopes acting-as, outcome `not_found` structuré —
+  sous-module `afcfb10`, bump `fd12d51`, http-surface aligné 5/5) ; payment-processing
+  restructuration atterrie (`cf9d200`, 20/20) puis inclusion Phase 2b (`73687f7` : invocation
+  explicite, rejets typés 400/403 sur handlers réels, `x-idempotency-key` obligatoire —
+  rupture assumée après audit zéro consommateur, fallback `order:amount` supprimé) ;
+  résiduels séparés clos : legacy T1.4 par source unique `buildBacAccessRule` dans registry
+  (`d7c6bf4`, catalog 44/44) et lint renderer (6 morts retirés, eslint 0 — `5871eaf`) ;
+  correctif boot discovery (`5125f8f`) : retrait des `configSchema` JSON des manifestes payment
+  et shifty (seuls 2 manifestes JSON concernés ; le contrat attend un ZodSchema, les loaders
+  gardent leur zod — unification = convergence M-006), boot prouvé (healthz 200,
+  bac-access 12/12).
+- **Métriques finales bis 2026-12-10 (post-atterrissages)** : suite complète **3879 passed /
+  0 failed** (15 skipped, 3 todo, exit 0 — première relance intégralement verte ; les chiffres
+  3769/7 ci-dessus restent la mesure historique pré-atterrissages) ; build racine vert ;
+  tsc racine 0 sur l'arbre stagé/commité vérifié ; lint **32 erreurs** toutes en fichiers de
+  programmes concurrents encore en WT (subscription-payment 12, db-backup WT 4, solidarity/
+  commerce 7, access-control rules 2, casts ORM différés token/credential/session, vues 1) —
+  renderer soldé. Réserves restantes : format (b)/(c) attente mainteneur, implémentation
+  M-006 bloquée par le programme Shell WT sur http-pipeline, unification schémas discovery.
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
