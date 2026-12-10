@@ -74,3 +74,5 @@ apps/*/src/**/*.d.ts.map
 remotion/
 # Local media imports (served in dev via /public, re-hosted by the media pipeline)
 public/portfolio/
+
+/prototypes/
