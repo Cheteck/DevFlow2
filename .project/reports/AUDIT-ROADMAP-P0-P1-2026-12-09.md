@@ -707,6 +707,42 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   commerce 7, access-control rules 2, casts ORM différés token/credential/session, vues 1) —
   renderer soldé. Réserves restantes : format (b)/(c) attente mainteneur, implémentation
   M-006 bloquée par le programme Shell WT sur http-pipeline, unification schémas discovery.
+- **Sidebar secondaire — groupes d'abord (retour utilisateur navigateur, arbitré)** :
+  `renderSecondaryNavFromViewModel` compose les groupes contextuels (`<details>`) avant les
+  actions plates ; header/compteur inchangés, branche Imperia intacte (`395b468`, DOM réel
+  prouvé : Filtres du flux avant Activité/Mon Profil).
+- **M-006 convergence implémentée (lots 1-3, ADR-0056 option 1 génératrice)** :
+  lot 1 `initializeShell()` explicite — les 16 effets top-level du pipeline (createApplication,
+  thème, config, access rules, stores auth, feature flags, settings, wirings, thème persisté)
+  déplacés dans une initialisation à promesse partagée (concurrence mutualisée, échec
+  réessayable) appelée par `start.ts` avant `startMosaix` ; import du module sans bootstrap
+  prouvé par test sous-processus (`98796d0`, staging partiel excluant les 3 lignes booking WT
+  du programme Shell, toujours préservées) ;
+  lot 2 configuration unique bornée — appel `loadConfig` jeté du pipeline supprimé (validation
+  par `createApplication` après dotenv), `shell.config.json` chargé une fois (normalisé) et
+  transmis à `startMosaix` via option optionnelle (sans override : chemin historique inchangé,
+  prouvé par tests) ; audit exhaustif `config.shell` en réponse au HOLD arbitré (seuls lecteurs :
+  payment/shifty sur des champs absents avant comme après ; `navigation.primary`/`layouts`/
+  `workspaces`/`branding.logo` sans lecteur hors tests) (`e77b712`) ;
+  lot 3 découverte génératrice — `BacDescriptorWiringContext` en contracts (`5205704`),
+  alias `createWiredDescriptor(db, ctx)` déléguant aux factories historiques inchangées dans les
+  12 composition-roots (11 sous-modules commités séquentiellement + shifty parent, stagings
+  partiels excluant les hunks programme des mêmes fichiers), génération depuis les ids activés
+  (`bacs.json`) avec recoupement strict activés == générés ∪ {inventory, payment-processing},
+  factory absente ou import/exécution en échec = erreur de boot nommée (fail-closed arbitré,
+  plus de fallback silencieux pour les 12 câblés) (`005d929` + alignement test relocalisation
+  shifty `2722787`). Réserves documentées : double lecture résiduelle de `bacs.json`
+  (initializeShell puis startMosaix), `descriptor.id` des factories non revalidé,
+  unification discovery JSON/Zod hors périmètre (correctif boot `5125f8f` conservé).
+- **Métriques finales ter 2026-12-10 (post-convergence M-006)** : suite complète **3941 passed /
+  1 failed** — l'unique échec est le flake libvips déjà classé
+  (`media-management.service.test.ts` recovery, vert en isolé 14/14 à chaque relance, échoue
+  uniquement sous charge de suite complète) ; build racine vert ; tsc racine 0 ; lint
+  **32 erreurs / 69 warnings** toutes en fichiers de programmes concurrents encore WT
+  (subscription-payment 12, db-backup 4, solidarity/commerce, access-control rules, casts ORM).
+  Boot réel prouvé à chaque lot (healthz 200, bac-access 12/12 via le nouveau chemin).
+  Réserves restantes : format (b)/(c) attente mainteneur ; lint 32E des programmes WT ;
+  dettes M-006 documentées ci-dessus.
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
