@@ -21,7 +21,7 @@ export async function loadMiddlewares() {
   return [];
 }
 
-export async function initialize(context) {
+export async function initialize() {
   throw new Error("Intentional initialization failure for test-bac-fail");
 }
 

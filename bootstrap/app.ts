@@ -21,7 +21,6 @@ import {
   validateEnv,
   type NormalizedEnv,
   type ReadonlyAppConfig,
-  type PlatformConfig,
 } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import type { IdentityStore } from "@mosaix/ports-identity-store";

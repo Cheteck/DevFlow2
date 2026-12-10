@@ -53,7 +53,7 @@ describe("Feed Engine Strategy OCP Extensions", () => {
   });
 
   it("allows registering custom target filter strategies for custom targetType without modifying FeedAggregator", () => {
-    registerFeedTargetFilter("channel", (post, _options) => {
+    registerFeedTargetFilter("channel", (post) => {
       return post.targetId === "ch_announcements";
     });
 

@@ -3,7 +3,6 @@
  * Verifies that all in-memory fallbacks fail fast in production.
  */
 import { describe, expect, it, afterEach } from "vitest";
-import { InMemoryGuard } from "@mosaix/support";
 
 // Citadelle
 import { InMemoryTokenStore } from "../../apps/citadelle/src/infrastructure/in-memory-token-store.js";

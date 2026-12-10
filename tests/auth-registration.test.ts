@@ -205,7 +205,7 @@ describe("Public registration (POST /api/auth/register)", () => {
     registerAuthRoutes(router);
     const route = findRoute(router, "/api/auth/register", "POST")!;
 
-    mocks.mockRegisterUser.mockImplementation(async (input: any) => {
+    mocks.mockRegisterUser.mockImplementation(async (input: { password: string }) => {
       expect(typeof input.password).toBe("string");
       expect(input.password.length).toBeGreaterThanOrEqual(8);
       return "identity_hashed";
