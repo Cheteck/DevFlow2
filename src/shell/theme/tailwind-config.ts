@@ -29,6 +29,10 @@ export const TAILWIND_COLOR_KEYS: readonly string[] = [
   "primary-hover",
   "on-primary",
   "primary-container",
+  // Teinte pleine du thème (fonds de boutons) : définie par theme-bridge
+  // (--mx-primary-solid = --color-primary en clair ; en sombre = teinte de
+  // base NON éclaircie, car text-primary est éclairci pour le contraste).
+  "primary-solid",
   "secondary",
   "tertiary",
   "surface",

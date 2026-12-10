@@ -4,7 +4,7 @@
 
 import { escapeHtml } from "@mosaix/support";
 import type { ThemeMode } from "@mosaix/contracts";
-import type { UserProfile } from "../profiles.js";
+import type { SpaceProfile, UserProfile } from "../profiles.js";
 import type { FeedPost } from "../feed-store.js";
 import {
   renderPrimarySidebar,
@@ -15,6 +15,7 @@ import {
   renderUserSwitcherWidget,
   renderUserMenuDrawer,
   renderHeaderSearchAndDevControls,
+  renderCommandPaletteModal,
   renderShellToastContainer,
   renderShellConfirmModal,
 } from "../renderer.js";
@@ -32,7 +33,10 @@ export interface HomePageOptions {
   activeMode: ThemeMode;
   sharedStyles: string;
   currentUser: UserProfile;
-  currentSpace: string | null;
+  /** Space actif déjà résolu par le pipeline (objet) ou identifiant legacy. */
+  currentSpace: SpaceProfile | string | null;
+  /** Spaces accessibles au principal pour le sélecteur ; fournie par le pipeline. */
+  availableSpaces?: readonly SpaceProfile[];
   feedPosts: FeedPost[];
   widgetsHtml: string;
   requestUrl?: string;
@@ -71,6 +75,21 @@ export function renderHomePage(opts: HomePageOptions): string {
   const navbarAuth: SsrAuthContext = opts.auth ?? { kind: "anonymous" };
   const nav = opts.navProfile ?? currentUser;
 
+  // La sidebar secondaire est `fixed` : le workspace réserve sa largeur via
+  // une marge. Quand aucune sidebar n'est rendue (BAC sans contexte déclaré),
+  // cette marge devenait une gouttière morte de 264 px. On ne la réserve donc
+  // que si le rendu produit réellement une sidebar.
+  const secondarySidebar = renderSecondarySidebar(
+    nav,
+    "shell_home",
+    requestUrl || "/",
+    currentSpace,
+    opts.secondaryNav,
+  );
+  const secondarySidebarOffset = secondarySidebar.trim()
+    ? "lg:ml-[336px]"
+    : "lg:ml-[72px]";
+
   return `<!DOCTYPE html>
 <html class="${activeMode === "dark" ? "dark" : ""}" lang="fr" data-theme-mode="${activeMode}">
 <head>
@@ -95,35 +114,37 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
 </head>
 <body class="bg-background text-on-surface min-h-screen font-sans antialiased selection:bg-primary/30 selection:text-primary">
 
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[400] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-primary-solid focus:text-on-primary focus:font-bold focus:shadow-lg">Aller au contenu principal</a>
+
   <div class="flex min-h-screen">
 
     <!-- 1. PRIMARY SIDEBAR (RBAC FILTERED) -->
     ${renderPrimarySidebar(nav, "/", currentSpace, opts.primaryNav)}
 
     <!-- 2. SECONDARY CONTEXTUAL SIDEBAR (PERMISSION FILTERED) -->
-    ${renderSecondarySidebar(nav, "shell_home", requestUrl || "/", currentSpace, opts.secondaryNav)}
+    ${secondarySidebar}
 
     <!-- MOBILE NAVIGATION DRAWER -->
     ${renderMobileDrawer(nav, "/", activeMode, opts.primaryNav, opts.secondaryNav)}
 
     <!-- 3. MAIN CONTENT CONTAINER -->
-    <div class="main-workspace flex-1 flex flex-col min-w-0 md:ml-[72px] lg:ml-[336px]">
+    <div class="main-workspace flex-1 flex flex-col min-w-0 md:ml-[72px] ${secondarySidebarOffset}">
       
       <!-- TOP NAVIGATION BAR WITH USER SWITCHER (PRE-PRODUCTION GRADE) -->
-      <header class="h-14 sticky top-0 z-40 bg-surface/85 backdrop-blur-2xl border-b border-white/[0.06] px-4 sm:px-6 flex items-center justify-between gap-4 select-none">
+      <header class="h-14 sticky top-0 z-40 bg-surface/85 backdrop-blur-2xl border-b border-white/[0.06] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-3 select-none">
         
         <!-- Left Title / Context / Breadcrumb -->
-        <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
           <button onclick="toggleMobileDrawer()" class="md:hidden p-2 rounded-xl hover:bg-surface-variant/40 transition text-on-surface-variant hover:text-on-surface cursor-pointer shrink-0" title="Menu Principal">
             <span class="material-symbols-outlined text-lg">menu</span>
           </button>
 
           <button onclick="toggleSecondarySidebar()" class="hidden lg:flex p-2 rounded-xl hover:bg-surface-variant/40 transition text-on-surface-variant hover:text-on-surface cursor-pointer shrink-0" title="Masquer / Afficher le panneau latéral">
-            <span class="material-symbols-outlined text-lg">menu_open</span>
+            <span class="material-symbols-outlined text-lg">view_sidebar</span>
           </button>
 
           <div class="flex flex-col min-w-0">
-            <div class="flex items-center gap-2 text-[10px] text-on-surface-variant/70 font-medium">
+            <div class="flex items-center gap-2 text-[10px] text-on-surface-variant font-medium">
               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
               <span class="font-bold text-emerald-400 uppercase tracking-wider">Cluster Pré-Production</span>
               <span class="text-outline-variant/40">·</span>
@@ -134,30 +155,24 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
         </div>
 
         <!-- Right Controls & User Profile -->
-        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           ${renderHeaderSearchAndDevControls()}
 
-          <!-- Live Theme Customizer Trigger Button -->
-          <button onclick="toggleThemeCustomizerDrawer()" class="p-2 rounded-xl bg-surface-container-low hover:bg-surface-container border border-primary/20 hover:border-primary/40 transition text-primary flex items-center gap-1.5 cursor-pointer shadow-sm select-none" title="Ouvrir l'Éditeur Visuel Live">
-            <span class="material-symbols-outlined text-base animate-spin-slow">palette</span>
-            <span class="text-xs font-bold hidden xl:inline" id="live-editor-btn-label">Éditeur Visuel</span>
-          </button>
-
           <!-- Dynamic Language Selector -->
-          <div class="hidden lg:flex items-center gap-0.5 bg-surface-container-low border border-outline-variant/20 p-0.5 rounded-xl text-xs" id="mosaix-lang-selector">
+          <div class="hidden 2xl:flex items-center gap-0.5 bg-surface-container-low border border-outline-variant/20 p-0.5 rounded-xl text-xs" id="mosaix-lang-selector">
             <button onclick="setLocale('fr')" id="lang-btn-fr" class="px-2 py-1 rounded-lg transition text-on-surface-variant hover:bg-surface-variant/30 font-semibold cursor-pointer">FR</button>
             <button onclick="setLocale('en')" id="lang-btn-en" class="px-2 py-1 rounded-lg transition text-on-surface-variant hover:bg-surface-variant/30 font-semibold cursor-pointer">EN</button>
             <button onclick="setLocale('ar')" id="lang-btn-ar" class="px-2 py-1 rounded-lg transition text-on-surface-variant hover:bg-surface-variant/30 font-semibold cursor-pointer">AR</button>
           </div>
 
-          <div class="hidden lg:block h-5 w-px bg-outline-variant/20"></div>
+          <div class="hidden 2xl:block h-5 w-px bg-outline-variant/20"></div>
 
           <!-- Sélecteur de thème canonique, partagé avec tout le shell. -->
-          <div class="hidden lg:flex items-center">
+          <div class="hidden 2xl:flex items-center">
             ${renderThemeSwitch({ activeMode, variant: "icon" })}
           </div>
 
-          <div class="hidden lg:block h-5 w-px bg-outline-variant/20"></div>
+          <div class="hidden 2xl:block h-5 w-px bg-outline-variant/20"></div>
 
           <!-- USER SWITCHER WIDGET (authenticated/demo) or AUTH BUTTONS (anonymous) -->
           ${navbarAuth.kind === "anonymous" ? renderAuthButtons(requestUrl || "/") : renderUserSwitcherWidget(navbarAuth.profile, currentSpace)}
@@ -166,7 +181,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
       </header>
 
       <!-- MAIN SCROLLABLE DASHBOARD -->
-      <main class="flex-1 p-4 sm:p-6 lg:p-8 w-full mx-auto grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <main id="main-content" tabindex="-1" class="flex-1 p-4 sm:p-6 lg:p-8 w-full mx-auto grid grid-cols-1 xl:grid-cols-3 gap-6">
 
         <!-- LEFT & CENTER FEED COLUMNS (SPAN 2) -->
         <div class="xl:col-span-2 space-y-6">
@@ -179,7 +194,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
             <div class="flex items-center gap-3">
               <span class="material-symbols-outlined text-secondary text-2xl">workspaces</span>
               <div>
-                <p class="text-xs font-bold text-on-surface">Espace Actif : <span class="text-secondary">${escapeHtml(currentSpace)}</span></p>
+                <p class="text-xs font-bold text-on-surface">Espace Actif : <span class="text-secondary">${escapeHtml(typeof currentSpace === "string" ? currentSpace : (currentSpace.name ?? currentSpace.id))}</span></p>
                 <p class="text-[11px] text-on-surface-variant">Toutes les contributions et données sont restreintes au contexte de cet espace.</p>
               </div>
             </div>
@@ -210,7 +225,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                 <button onclick="openCommandPalette()" class="px-4 py-2.5 rounded-2xl bg-surface-container hover:bg-surface-variant border border-outline-variant/30 text-xs font-bold text-on-surface flex items-center gap-2 transition cursor-pointer shadow-sm">
                   <span class="material-symbols-outlined text-sm text-primary">search</span>
                   <span>Recherche Rapide</span>
-                  <kbd class="text-[9px] px-1.5 py-0.5 rounded bg-surface-container-highest font-mono text-on-surface-variant">⌘K</kbd>
+                  <kbd data-mosaix-shortcut="command" class="text-[10px] px-1.5 py-0.5 rounded bg-surface-container font-mono text-on-surface">Ctrl+K</kbd>
                 </button>
               </div>
             </div>
@@ -222,8 +237,8 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                   <span class="material-symbols-outlined text-xl">workspaces</span>
                 </div>
                 <div class="min-w-0">
-                  <h4 class="text-xs font-bold text-on-surface group-hover:text-emerald-400 transition-colors">Espaces & Équipes</h4>
-                  <p class="text-[10px] text-on-surface-variant/80 truncate">Gérer vos contextes</p>
+                  <h3 class="text-xs font-bold text-on-surface group-hover:text-emerald-400 transition-colors">Espaces & Équipes</h3>
+                  <p class="text-[10px] text-on-surface-variant truncate">Gérer vos contextes</p>
                 </div>
               </a>
 
@@ -232,8 +247,8 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                   <span class="material-symbols-outlined text-xl">grid_view</span>
                 </div>
                 <div class="min-w-0">
-                  <h4 class="text-xs font-bold text-on-surface group-hover:text-primary transition-colors">Vos Applications</h4>
-                  <p class="text-[10px] text-on-surface-variant/80 truncate">Boutique, Galerie, Agenda</p>
+                  <h3 class="text-xs font-bold text-on-surface group-hover:text-primary transition-colors">Vos Applications</h3>
+                  <p class="text-[10px] text-on-surface-variant truncate">Boutique, Galerie, Agenda</p>
                 </div>
               </a>
 
@@ -242,8 +257,8 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                   <span class="material-symbols-outlined text-xl">edit_square</span>
                 </div>
                 <div class="min-w-0">
-                  <h4 class="text-xs font-bold text-on-surface group-hover:text-primary-hover transition-colors">Publier un message</h4>
-                  <p class="text-[10px] text-on-surface-variant/80 truncate">Échanger avec le réseau</p>
+                  <h3 class="text-xs font-bold text-on-surface group-hover:text-primary-hover transition-colors">Publier un message</h3>
+                  <p class="text-[10px] text-on-surface-variant truncate">Échanger avec le réseau</p>
                 </div>
               </button>
             </div>
@@ -264,7 +279,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
             </div>
 
             <div class="relative">
-              <textarea id="composer-text" rows="3" placeholder="Exprimez-vous ou partagez une ressource..." class="w-full bg-surface-container-low/60 border border-outline-variant/30 rounded-xl p-3 text-xs text-on-surface focus:outline-none focus:border-primary transition resize-none placeholder:text-on-surface-variant/50"></textarea>
+              <textarea id="composer-text" rows="3" aria-labelledby="shell-composer-title" placeholder="Exprimez-vous ou partagez une ressource..." class="w-full bg-surface-container-low/60 border border-outline-variant/30 rounded-xl p-3 text-xs text-on-surface focus:outline-none focus:border-primary transition resize-none placeholder:text-on-surface-variant/50"></textarea>
             </div>
 
             <div class="flex items-center justify-between pt-1">
@@ -283,7 +298,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                 </button>
               </div>
 
-              <button onclick="publishPost()" class="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-on-primary font-bold text-xs flex items-center gap-2 transition shadow-lg shadow-primary/20 cursor-pointer">
+              <button onclick="publishPost()" class="px-5 py-2 rounded-xl bg-primary-container hover:bg-primary-container/90 text-on-primary-container font-bold text-xs flex items-center gap-2 transition shadow-lg shadow-primary/20 cursor-pointer">
                 <span class="material-symbols-outlined text-sm">send</span>
                 <span id="publish-btn-text">Publier</span>
               </button>
@@ -321,7 +336,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                         <span class="font-bold text-xs text-on-surface">${escapeHtml(post.author)}</span>
                         <span class="px-2 py-0.5 rounded-full text-[9px] font-semibold bg-surface-variant/60 text-on-surface-variant">${escapeHtml(post.authorRole)}</span>
                       </div>
-                      <span class="text-[10px] text-on-surface-variant/60">${escapeHtml(post.timestamp)} &bull; Source : <strong class="text-primary font-medium">${escapeHtml(post.bacSource)}</strong></span>
+                      <span class="text-[10px] text-on-surface-variant">${escapeHtml(post.timestamp)} &bull; Source : <strong class="text-secondary font-medium">${escapeHtml(post.bacSource)}</strong></span>
                     </div>
                   </div>
 
@@ -368,32 +383,32 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                 <span class="material-symbols-outlined text-primary text-base">apps</span>
                 Vos Outils Principaux
               </h3>
-              <a href="/spaces" class="text-[10px] font-bold text-primary hover:underline">Voir tout</a>
+              <a href="/spaces" class="text-[10px] font-bold text-tertiary hover:underline">Voir tout</a>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
               <a href="/commerce" class="p-2.5 rounded-xl bg-surface-container/60 hover:bg-surface-container border border-outline-variant/15 transition flex flex-col gap-1 text-left group">
                 <span class="text-lg">🛍️</span>
                 <span class="font-bold text-xs text-on-surface group-hover:text-primary transition-colors">Boutique</span>
-                <span class="text-[9px] text-on-surface-variant/70">Produits & Vente</span>
+                <span class="text-[9px] text-on-surface-variant">Produits & Vente</span>
               </a>
 
               <a href="/portfolio" class="p-2.5 rounded-xl bg-surface-container/60 hover:bg-surface-container border border-outline-variant/15 transition flex flex-col gap-1 text-left group">
                 <span class="text-lg">🎨</span>
                 <span class="font-bold text-xs text-on-surface group-hover:text-primary transition-colors">Portfolio</span>
-                <span class="text-[9px] text-on-surface-variant/70">Galerie & Vitrine</span>
+                <span class="text-[9px] text-on-surface-variant">Galerie & Vitrine</span>
               </a>
 
               <a href="/beam" class="p-2.5 rounded-xl bg-surface-container/60 hover:bg-surface-container border border-outline-variant/15 transition flex flex-col gap-1 text-left group">
                 <span class="text-lg">💬</span>
                 <span class="font-bold text-xs text-on-surface group-hover:text-primary transition-colors">Messagerie</span>
-                <span class="text-[9px] text-on-surface-variant/70">Salons & Direct</span>
+                <span class="text-[9px] text-on-surface-variant">Salons & Direct</span>
               </a>
 
               <a href="/booking" class="p-2.5 rounded-xl bg-surface-container/60 hover:bg-surface-container border border-outline-variant/15 transition flex flex-col gap-1 text-left group">
                 <span class="text-lg">📅</span>
                 <span class="font-bold text-xs text-on-surface group-hover:text-primary transition-colors">Agenda</span>
-                <span class="text-[9px] text-on-surface-variant/70">Prise de RDV</span>
+                <span class="text-[9px] text-on-surface-variant">Prise de RDV</span>
               </a>
             </div>
           </div>
@@ -408,22 +423,22 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
             <div class="space-y-2.5">
               <div class="flex items-start justify-between group cursor-pointer hover:bg-surface-variant/20 p-2 -mx-2 rounded-lg transition-colors">
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] font-bold text-on-surface-variant/70 uppercase tracking-wider flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span> Gouvernance
+                  <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-primary-solid animate-pulse"></span> Gouvernance
                   </span>
                   <span class="font-semibold text-xs text-on-surface group-hover:text-primary transition-colors">#ImperiaVote</span>
-                  <span class="text-[10px] text-on-surface-variant/70">12.5k pulses</span>
+                  <span class="text-[10px] text-on-surface-variant">12.5k pulses</span>
                 </div>
                 <span class="material-symbols-outlined text-on-surface-variant/50 text-sm group-hover:text-primary transition-colors">arrow_outward</span>
               </div>
 
               <div class="flex items-start justify-between group cursor-pointer hover:bg-surface-variant/20 p-2 -mx-2 rounded-lg transition-colors">
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] font-bold text-on-surface-variant/70 uppercase tracking-wider flex items-center gap-1">
+                  <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider flex items-center gap-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Réseau
                   </span>
                   <span class="font-semibold text-xs text-on-surface group-hover:text-primary transition-colors">Solara ECHoS</span>
-                  <span class="text-[10px] text-on-surface-variant/70">8.2k pulses</span>
+                  <span class="text-[10px] text-on-surface-variant">8.2k pulses</span>
                 </div>
                 <span class="material-symbols-outlined text-on-surface-variant/50 text-sm group-hover:text-primary transition-colors">arrow_outward</span>
               </div>
@@ -438,9 +453,10 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
   </div>
 
   ${renderMobileBottomNav("/", nav, currentSpace, opts.primaryNav)}
-  ${navbarAuth.kind === "anonymous" ? "" : renderUserMenuDrawer(navbarAuth.profile, currentSpace)}
+  ${navbarAuth.kind === "anonymous" ? "" : renderUserMenuDrawer(navbarAuth.profile, currentSpace, opts.availableSpaces)}
   ${renderShellToastContainer()}
   ${renderShellConfirmModal()}
+  ${renderCommandPaletteModal(opts.primaryNav, nav)}
 
   <script>
     // Theme switcher buttons call window.setTheme directly (defined in shell-client-scripts.ts).
@@ -451,13 +467,6 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
       localStorage.setItem('mosaix_secondary_sidebar_collapsed', isCollapsed ? 'true' : 'false');
     }
 
-    function toggleThemeCustomizerDrawer() {
-      const drawer = document.getElementById('theme-customizer-drawer');
-      if (drawer) {
-        drawer.classList.toggle('translate-x-full');
-      }
-    }
-
     async function publishPost() {
       const input = document.getElementById('composer-text');
       if (!input || !input.value.trim()) {
@@ -465,10 +474,10 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
         return;
       }
       try {
-        const res = await fetch('/api/feed', {
+        const res = await fetch('/api/solara/posts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: input.value.trim() })
+          body: JSON.stringify({ content: input.value.trim(), targetType: 'feed', targetId: 'global' })
         });
         if (res.ok) {
           input.value = '';

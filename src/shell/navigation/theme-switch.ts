@@ -105,7 +105,9 @@ export const THEME_SWITCH_CSS = `
   .mx-theme-option:hover { color: var(--color-on-surface, #f5f5f5); background: rgba(128, 128, 140, 0.12); }
   .mx-theme-option:focus-visible { outline: 2px solid var(--color-primary, #c9a4ff); outline-offset: 2px; }
   .mx-theme-option.is-active {
-    background: var(--color-primary, #c9a4ff);
+    /* Fond plein pour le texte blanc : en sombre --color-primary est la
+       teinte TEXTE éclaircie (illisible sous blanc) → primary-solid. */
+    background: var(--color-primary-solid, var(--color-primary, #c9a4ff));
     color: var(--color-on-primary, #1b1b1f);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
     font-weight: 600;

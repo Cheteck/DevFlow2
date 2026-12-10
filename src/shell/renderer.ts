@@ -185,7 +185,7 @@ export function renderPrimarySidebar(
           <span class="material-symbols-outlined text-2xl group-hover:scale-110 transition-transform">home</span>
 
           <!-- Active Pill Indicator -->
-          <div class="absolute left-0 w-1 bg-primary rounded-r-full transition-all duration-300 origin-left
+          <div class="absolute left-0 w-1 bg-primary-solid rounded-r-full transition-all duration-300 origin-left
                       ${activeRoute === "/" ? "h-7 scale-y-100 shadow-sm shadow-primary/50" : "h-2 scale-y-0 group-hover:h-4 group-hover:scale-y-100"}"></div>
         </a>
 
@@ -200,7 +200,7 @@ export function renderPrimarySidebar(
               <span class="text-2xl group-hover:scale-110 transition-transform">${renderBacIcon(app.icon)}</span>
 
               <!-- Active Pill Indicator -->
-              <div class="absolute left-0 w-1 bg-primary rounded-r-full transition-all duration-300 origin-left
+              <div class="absolute left-0 w-1 bg-primary-solid rounded-r-full transition-all duration-300 origin-left
                           ${isActive ? "h-7 scale-y-100 shadow-sm shadow-primary/50" : "h-2 scale-y-0 group-hover:h-4 group-hover:scale-y-100"}"></div>
             </a>
           `;
@@ -357,7 +357,7 @@ export function renderSecondaryNavFromViewModel(
     return `
               <a ${isActive ? 'aria-current="page"' : ""} class="sidebar-nav-item flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all duration-200 group text-xs font-medium ${isActive ? "bg-primary/15 text-primary font-semibold border border-primary/25 shadow-sm" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/30 hover:translate-x-0.5 border border-transparent"}" href="${action.route || "#"}" data-search="${escapeHtml(action.label.toLowerCase())}">
                 <div class="flex items-center gap-2 truncate">
-                  ${isActive ? `<span class="w-1 h-3.5 rounded-full bg-primary shrink-0"></span>` : ""}
+                  ${isActive ? `<span class="w-1 h-3.5 rounded-full bg-primary-solid shrink-0"></span>` : ""}
                   <span class="material-symbols-outlined text-base ${isActive ? "text-primary" : "text-primary/80"} group-hover:scale-110 transition-transform">${escapeHtml(action.icon || "bolt")}</span>
                   <span class="truncate">${escapeHtml(action.label)}</span>
                 </div>
@@ -457,7 +457,7 @@ export function renderSecondaryNavFromViewModel(
       <!-- Context CTA -->
       ${secondaryNav.cta ? `
       <div class="mt-auto pt-3 border-t border-outline-variant/15 flex flex-col gap-2">
-        <button onclick="${secondaryNav.cta.route ? `window.location.href='${escapeHtml(secondaryNav.cta.route)}'` : `console.log('CTA custom: ${secondaryNav.cta.id}')`}" class="w-full bg-primary hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
+        <button onclick="${secondaryNav.cta.route ? `window.location.href='${escapeHtml(secondaryNav.cta.route)}'` : `console.log('CTA custom: ${secondaryNav.cta.id}')`}" class="w-full bg-primary-solid hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
           <span class="material-symbols-outlined text-sm">${escapeHtml(secondaryNav.cta.icon || "bolt")}</span>
           <span>${escapeHtml(secondaryNav.cta.label)}</span>
         </button>
@@ -671,7 +671,7 @@ export function renderSecondarySidebar(
                   return `
             <a ${isActive ? 'aria-current="page"' : ""} class="sidebar-nav-item flex items-center justify-between px-3 py-2 rounded-xl transition-all duration-200 group text-xs font-medium ${isActive ? "bg-primary/15 text-primary font-semibold border border-primary/25 shadow-sm" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/30 hover:translate-x-0.5 border border-transparent"}" href="${action.route}" data-search="${escapeHtml(action.label.toLowerCase())}">
               <div class="flex items-center gap-2.5 truncate">
-                ${isActive ? `<span class="w-1 h-3.5 rounded-full bg-primary shrink-0"></span>` : ""}
+                ${isActive ? `<span class="w-1 h-3.5 rounded-full bg-primary-solid shrink-0"></span>` : ""}
                 <span class="material-symbols-outlined text-base ${isActive ? "text-primary" : "text-primary/80"} group-hover:scale-110 transition-transform">${action.icon}</span>
                 <span class="truncate">${escapeHtml(action.label)}</span>
               </div>
@@ -693,11 +693,11 @@ export function renderSecondarySidebar(
       <!-- Context Call to Action & Space Indicator -->
       <div class="mt-auto pt-3 border-t border-outline-variant/15 flex flex-col gap-2">
         ${isGuestProfile(user) ? `
-        <a href="/login?next=${encodeURIComponent(currentUrl)}" class="w-full bg-primary hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
+        <a href="/login?next=${encodeURIComponent(currentUrl)}" class="w-full bg-primary-solid hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
           <span class="material-symbols-outlined text-sm">login</span>
           <span>Se connecter</span>
         </a>` : `
-        <button onclick="${cta.action}" class="w-full bg-primary hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
+        <button onclick="${cta.action}" class="w-full bg-primary-solid hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
           <span class="material-symbols-outlined text-sm">${cta.icon}</span>
           <span>${escapeHtml(cta.label)}</span>
         </button>`}
@@ -848,7 +848,7 @@ export function renderAuthButtons(requestPath = "/"): string {
       >Se connecter</a>
       <a
         href="/register?next=${next}"
-        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-primary text-on-primary hover:bg-primary/90 shadow-sm shadow-primary/25 transition"
+        class="px-3 py-1.5 rounded-xl text-xs font-bold bg-primary-solid text-on-primary hover:bg-primary/90 shadow-sm shadow-primary/25 transition"
       >Créer un compte</a>
     </div>
   `;
@@ -922,7 +922,7 @@ export function renderUserSwitcherWidget(
 
         <div class="hidden sm:flex flex-col text-left min-w-0 max-w-[120px]">
           <span class="font-bold text-xs text-on-surface leading-tight truncate">${escapeHtml(displayName)}</span>
-          <span class="text-[10px] text-on-surface-variant/80 truncate mt-0.5 font-medium">${escapeHtml(displayLabel)}</span>
+          <span class="text-[10px] text-on-surface-variant truncate mt-0.5 font-medium">${escapeHtml(displayLabel)}</span>
         </div>
 
         <span class="material-symbols-outlined text-on-surface-variant text-base group-hover:text-on-surface transition-transform duration-200">expand_more</span>
@@ -981,6 +981,7 @@ export function renderUserMenuDrawer(
       role="dialog"
       aria-modal="true"
       aria-labelledby="user-menu-drawer-title"
+      inert
       aria-hidden="true"
       class="fixed inset-y-0 right-0 z-[150] flex w-full translate-x-full pointer-events-none flex-col justify-between gap-4 overflow-y-auto border-l border-outline-variant/50 bg-surface-container-low p-4 shadow-2xl transition-transform duration-300 ease-out sm:w-80"
     >
@@ -1232,7 +1233,7 @@ export function renderMobileCreateSheet(user?: UserProfile): string {
           <div class="text-3xl">🔒</div>
           <h3 class="font-bold text-sm text-on-surface">Connectez-vous pour créer</h3>
           <p class="text-[11px] text-on-surface-variant">Publications, espaces, réservations et votes nécessitent un compte.</p>
-          <a href="/login?next=/" class="inline-block px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold">Se connecter</a>
+          <a href="/login?next=/" class="inline-block px-4 py-2 rounded-xl bg-primary-solid text-on-primary text-xs font-bold">Se connecter</a>
         </div>
       </div>
     </div>
@@ -1343,7 +1344,7 @@ export function renderMobileNotificationsSheet(user?: UserProfile): string {
           <span class="material-symbols-outlined text-4xl text-primary/40">notifications_off</span>
           <p class="font-bold text-xs text-on-surface">Connectez-vous pour vos alertes</p>
           <p class="text-[10px] text-on-surface-variant">Les notifications personnelles nécessitent un compte.</p>
-          <a href="/login?next=/" class="inline-block mt-2 px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold">Se connecter</a>
+          <a href="/login?next=/" class="inline-block mt-2 px-4 py-2 rounded-xl bg-primary-solid text-on-primary text-xs font-bold">Se connecter</a>
         </div>
       </div>
     </div>
@@ -1761,7 +1762,7 @@ export function renderDevInspectorDrawer(): string {
                 </div>
                 <label class="relative inline-flex items-center cursor-pointer shrink-0">
                   <input type="checkbox" ${flag.value ? "checked" : ""} onchange="toggleFeatureFlag('${key}', this.checked)" class="sr-only peer">
-                  <div class="w-9 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                  <div class="w-9 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-solid"></div>
                 </label>
               </div>
             `,
