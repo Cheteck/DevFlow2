@@ -13,6 +13,7 @@ import type {
   ShellConfiguration,
 } from "../config/shell-config.js";
 import { resolveBacActions } from "../config/shell-config.js";
+import { buildBacAccessRule } from "../config/bac-access-rules.js";
 
 export type NavSurface = "desktop" | "mobile" | "palette";
 export type NavEntryKind = "destination" | "action";
@@ -88,19 +89,10 @@ function fromNavItem(item: NavItem): NavRegistryEntry {
   };
 }
 
-function bacAudience(bac: BacContribution): "public" | "authenticated" {
-  if (bac.audience !== undefined) return bac.audience;
-  // Compatibilité : `requiresAuth === false` = public ; absent ou `true` =
-  // authenticated (même défaut fail-safe que le chargeur).
-  return bac.requiresAuth === false ? "public" : "authenticated";
-}
-
 function fromBac(bac: BacContribution): NavRegistryEntry {
-  const audience = bacAudience(bac);
-  // Même dérivation que le garde d'accès (bac-access-rules) : la destination
-  // n'exige une session que si sa vue par défaut n'est pas publique.
-  const publicViews =
-    bac.publicViews ?? bac.anonymousViews ?? (audience === "public" ? [""] : []);
+  const rule = buildBacAccessRule(bac);
+  const audience = rule.audience;
+  const publicViews = rule.publicViews ?? rule.anonymousViews;
   return {
     id: bac.id,
     label: bac.name,
@@ -108,11 +100,7 @@ function fromBac(bac: BacContribution): NavRegistryEntry {
     route: bac.route,
     requiresAuth:
       audience === "authenticated" && !publicViews.includes(bac.defaultView ?? ""),
-    // `permissions: ["platform:admin:access:platform"]` est le remplacement déclaratif de
-    // `adminOnly` ; on dérive le drapeau pour les configs construites à la main.
-    adminOnly:
-      bac.adminOnly === true ||
-      (bac.permissions?.includes("platform:admin:access:platform") ?? false),
+    adminOnly: rule.adminOnly === true,
     ...(bac.permissions !== undefined
       ? { permissions: bac.permissions }
       : {}),
@@ -138,7 +126,8 @@ function fromAction(
     // Une action sans permission hérite de l'audience du BAC ; une action
     // protégée par permission exige toujours une session.
     requiresAuth:
-      bacAudience(bac) === "authenticated" || Boolean(action.permission),
+      buildBacAccessRule(bac).audience === "authenticated" ||
+      Boolean(action.permission),
     adminOnly: false,
     visibleInNavigation: true,
     surfaces: [...ALL_SURFACES],
