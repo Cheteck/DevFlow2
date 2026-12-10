@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-10 — UI/UX : HMR reload fonctionnel, a11y (inert/meta/label), launcher mobile
+
+### Fixed
+- **Reload HMR cassé en dev** (`91b4a21`) : `/__dev/reload-client.js` n'était jamais servi (filtre `/api/` du dispatcher avant les handlers reload) et injecté même hors `NODE_ENV=development` → erreur console MIME sur chaque page. Le dispatcher sert désormais le client avant le filtre ; `sendHtml` n'injecte que si dev.
+- **Accessibilité** : panneaux mobiles fermés `hidden`+`aria-hidden` avec descendants focusables → attribut `inert` ajouté/retiré en synchro (`ssr-engine`, `renderer`, `shell-client-scripts`) ; `label-content-name-mismatch` corrigé (aria-label = texte visible) ; `<meta name="description">` ajouté (home via `ssr-engine`, BAC via `bac-page` — ce dernier reste non committé, travail d'un autre agent).
+- **Bug découvert au dogfooding** : `renderAppsLauncher` perdait `md:hidden` (test rouge préexistant) restauré.
+
+### Verified
+- Live (navigateur intégré, `localhost:3000`) : `/__dev/reload-client.js` → 200 `application/javascript`, **0 erreur console** sur 11 pages ; Lighthouse accueil **a11y 0.93 / SEO 1.00 / Best Practices 1.00** (avant : 0.89 / 0.80 — échecs restants : `color-contrast`, `heading-order`).
+- Tests : 45/45 verts (`apps-launcher`, `bac-page-navigation`, `reload-routes`, `guest-surfaces`) ; tsc sans nouvelle erreur sur les fichiers touchés.
+
 ## 2026-12-10 — Nettoyage documentation (audit CTO) + seed test-data v2
 
 ### Documentation
