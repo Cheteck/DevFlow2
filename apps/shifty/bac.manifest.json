@@ -12,47 +12,6 @@
     "shifty.ledger",
     "shifty.wallet"
   ],
-  "configSchema": {
-    "type": "object",
-    "properties": {
-      "defaultProvider": {
-        "type": "string",
-        "enum": ["satim", "stripe", "manual", "wallet"],
-        "description": "Fournisseur de paiement par défaut"
-      },
-      "supportedProviders": {
-        "type": "array",
-        "items": { "type": "string" },
-        "description": "Liste des fournisseurs activés"
-      },
-      "defaultCommissionRateBps": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 10000,
-        "default": 500,
-        "description": "Commission plateforme par défaut en points de base (500 = 5%)"
-      },
-      "escrowEnabled": {
-        "type": "boolean",
-        "default": true,
-        "description": "Activer l'escrow pour Spaces/tenants"
-      },
-      "webhookSecrets": {
-        "type": "object",
-        "properties": {
-          "satim": { "type": "string", "description": "Secret HMAC SATIM" },
-          "stripe": { "type": "string", "description": "Secret webhook Stripe" }
-        },
-        "description": "Secrets pour vérification webhooks (via env en prod)"
-      },
-      "idempotencyKeyTtlDays": {
-        "type": "integer",
-        "default": 30,
-        "description": "TTL des clés d'idempotence en jours"
-      }
-    },
-    "required": ["defaultProvider", "supportedProviders"]
-  },
   "configDefaults": {
     "defaultProvider": "manual",
     "supportedProviders": ["manual", "wallet"],

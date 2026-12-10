@@ -66,17 +66,6 @@
   ],
   "dependencies": ["commerce"],
   "provides": ["payment-processing", "payment-api"],
-  "configSchema": {
-    "type": "object",
-    "properties": {
-      "pspProvider": { "type": "string", "enum": ["stripe", "satim", "adyen", "mollie"], "default": "stripe" },
-      "webhookSecret": { "type": "string" },
-      "defaultCurrency": { "type": "string", "default": "EUR" },
-      "idempotencyKeyHeader": { "type": "string", "default": "x-idempotency-key" },
-      "tenantHeader": { "type": "string", "default": "x-tenant-id" }
-    },
-    "required": ["webhookSecret"]
-  },
   "configDefaults": {
     "pspProvider": "stripe",
     "defaultCurrency": "EUR",
