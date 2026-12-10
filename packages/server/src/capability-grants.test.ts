@@ -89,8 +89,10 @@ describe("capability grants (ADR-0043 G3)", () => {
       join(process.cwd(), "config", "capability-grants.json"),
     );
 
-    // Exact committed baseline: the G3 pilot's two admin-only portfolio reads
-    // plus the M-008 Solara/Spaces tenant grants. Any widening of
+    // Exact committed baseline: the G3 pilot's two admin-only portfolio reads,
+    // the M-008 Solara/Spaces tenant grants, and the Solara feed/comment/
+    // reaction grants (member/moderator/admin/superadmin, tenant default)
+    // backing the /api/solara/* surface. Any widening of
     // config/capability-grants.json must update this expectation deliberately.
     // No wildcard subject.
     expect(grants).toEqual([
@@ -181,6 +183,66 @@ describe("capability grants (ADR-0043 G3)", () => {
       },
       {
         permission: "spaces:module:toggle:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solara:feed:read:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solara:feed:read:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "solara:feed:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solara:feed:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solara:comment:add:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solara:comment:add:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "solara:comment:add:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solara:comment:add:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solara:reaction:add:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solara:reaction:add:tenant",
+        tenantId: "default",
+        subject: "role:moderator",
+      },
+      {
+        permission: "solara:reaction:add:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solara:reaction:add:tenant",
         tenantId: "default",
         subject: "role:superadmin",
       },

@@ -30,6 +30,8 @@ import { handleMaintenanceRoutes } from "./routes/maintenance-routes.js";
 import type { UserService } from "../../apps/citadelle/src/composition-root.js";
 import type { ImperiaGovernanceController } from "../../apps/imperia/src/composition-root.js";
 import { handleImperiaRoutes } from "./routes/imperia-routes.js";
+import type { Router as SdkRouter } from "@mosaix/http";
+import { handleSolaraRoutes } from "./routes/solara-routes.js";
 import { handleThemeRoutes } from "./routes/theme-routes.js";
 import { handleThemePaletteRoutes } from "./routes/theme-palette-routes.js";
 import { handleProfileRoutes } from "./routes/profile-routes.js";
@@ -114,6 +116,9 @@ export interface ApiDispatcherContext {
   buildImperiaServices?: (
     db: DatabasePort,
   ) => Promise<{ controller: ImperiaGovernanceController }>;
+  // Solara social API (GET/POST /api/solara/*). Same OCP injection rule: the
+  // dispatcher never imports the BAC's layers; without it routes stay 404.
+  buildSolaraServices?: (db: DatabasePort) => { router: SdkRouter };
   /**
    * Whether the request carries a real session. `currentUser` may be a demo
    * projection for anonymous visitors, so Beam must not persist under that id.
@@ -340,6 +345,25 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     currentUser: ctx.currentUser,
     tenantId: ctx.tenantId,
     controller,
+  });
+});
+
+// 6a-ter. Solara social API — /api/solara/*. The controller/router come from
+// the BAC's public composition root via the injected factory; without it the
+// route stays unregistered (honest 404) instead of serving fabricated data.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/solara/")) {
+    return false;
+  }
+  if (!ctx.buildSolaraServices) {
+    return false;
+  }
+  const { router } = ctx.buildSolaraServices(ctx.db);
+  return handleSolaraRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    router,
   });
 });
 

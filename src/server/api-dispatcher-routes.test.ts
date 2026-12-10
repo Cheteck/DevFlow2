@@ -7,7 +7,9 @@
  */
 import { Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Router } from "@mosaix/http";
 import { dispatchApiRequest, type ApiDispatcherContext } from "./api-dispatcher.js";
+import { handleSolaraRoutes } from "./routes/solara-routes.js";
 import {
   setSpaceContextPort,
   type SpaceContextPort,
@@ -292,5 +294,204 @@ describe("dispatch /api/space/switch", () => {
 
     expect(state.status).toBe(404);
     expect(state.headers["Set-Cookie"] ?? state.headers["set-cookie"] ?? "").toContain("Max-Age=0");
+  });
+});
+
+describe("dispatch /api/solara/*", () => {
+  function makeSolaraRouter(captured: { req?: unknown }) {
+    const router = new Router();
+    router.post("/api/solara/comments", async (req) => {
+      captured.req = req;
+      return { statusCode: 201, body: { message: "Commentaire ajouté" } };
+    });
+    router.get("/api/solara/comments", async (req) => {
+      captured.req = req;
+      return { statusCode: 200, body: { comments: [] } };
+    });
+    return router;
+  }
+
+  it("authentifié → principal construit depuis le contexte serveur, body transmis", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res, state } = makeResponse();
+    const handled = await dispatchApiRequest(
+      makeRequest("POST", "/api/solara/comments", JSON.stringify({ postId: "p1", content: "salut" })) as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments"),
+      makeCtx({
+        currentUser: { id: "user-9", role: "member", permissions: ["solara:comment:add:tenant"] },
+        buildSolaraServices: () => ({ router }),
+      }),
+    );
+
+    expect(handled).toBe(true);
+    expect(state.status).toBe(201);
+    const req = captured.req as {
+      principal?: { sub: string; tenantId: string; roles: string[]; permissions: string[] };
+      body?: unknown;
+    };
+    expect(req.principal).toEqual({
+      sub: "user-9",
+      tenantId: "tenant-1",
+      roles: ["member"],
+      permissions: ["solara:comment:add:tenant"],
+    });
+    expect(req.body).toEqual({ postId: "p1", content: "salut" });
+  });
+
+  it("invité (isAuthenticated false) → principal absent, jamais l'identité démo", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res, state } = makeResponse();
+    await dispatchApiRequest(
+      makeRequest("POST", "/api/solara/comments", JSON.stringify({ postId: "p1", content: "salut" })) as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments"),
+      makeCtx({ isAuthenticated: false, buildSolaraServices: () => ({ router }) }),
+    );
+
+    expect(state.status).toBe(201);
+    const req = captured.req as { principal?: unknown };
+    expect(req.principal).toBeUndefined();
+  });
+
+  it("sans factory injectée → 404 (fail-closed)", async () => {
+    const { res, state } = makeResponse();
+    const handled = await dispatchApiRequest(
+      makeRequest("GET", "/api/solara/comments?postId=p1") as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments?postId=p1"),
+      makeCtx(),
+    );
+
+    expect(handled).toBe(true);
+    expect(state.status).toBe(404);
+  });
+
+  it("tenant default + rôle gouverné → permissions enrichies depuis les grants", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res, state } = makeResponse();
+    await dispatchApiRequest(
+      makeRequest("GET", "/api/solara/comments?postId=p1") as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments?postId=p1"),
+      makeCtx({
+        tenantId: "default",
+        currentUser: { id: "owner-1", role: "admin", permissions: [] },
+        buildSolaraServices: () => ({ router }),
+      }),
+    );
+
+    expect(state.status).toBe(200);
+    const req = captured.req as { principal?: { permissions: string[] } };
+    expect(req.principal?.permissions).toContain("solara:feed:read:tenant");
+    expect(req.principal?.permissions).toContain("solara:comment:add:tenant");
+    expect(req.principal?.permissions).toContain("solara:reaction:add:tenant");
+    // Union sans doublons.
+    expect(new Set(req.principal?.permissions).size).toBe(req.principal?.permissions.length);
+  });
+
+  it("tenant différent → aucun enrichissement (permissions de base seules)", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res } = makeResponse();
+    await dispatchApiRequest(
+      makeRequest("GET", "/api/solara/comments?postId=p1") as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments?postId=p1"),
+      makeCtx({
+        tenantId: "autre-tenant",
+        currentUser: { id: "owner-1", role: "admin", permissions: ["base:perm"] },
+        buildSolaraServices: () => ({ router }),
+      }),
+    );
+
+    const req = captured.req as { principal?: { permissions: string[] } };
+    expect(req.principal?.permissions).toEqual(["base:perm"]);
+  });
+
+  it("isAuthenticated indéterminé (undefined) → aucun principal construit", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res } = makeResponse();
+    await handleSolaraRoutes(
+      makeRequest("GET", "/api/solara/comments?postId=p1") as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments?postId=p1"),
+      {
+        currentUser: { id: "owner-1", role: "admin", permissions: [] } as never,
+        tenantId: "default",
+        router,
+      },
+    );
+
+    const req = captured.req as { principal?: unknown };
+    expect(req.principal).toBeUndefined();
+  });
+
+  it("authentifié mais tenant serveur absent → aucun principal (aucun fallback inventé)", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res } = makeResponse();
+    await handleSolaraRoutes(
+      makeRequest("GET", "/api/solara/comments?postId=p1") as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments?postId=p1"),
+      {
+        currentUser: { id: "owner-1", role: "admin", permissions: [] } as never,
+        isAuthenticated: true,
+        router,
+      },
+    );
+
+    const req = captured.req as { principal?: unknown };
+    expect(req.principal).toBeUndefined();
+  });
+
+  it("currentUser absent malgré isAuthenticated → aucun principal", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res } = makeResponse();
+    await handleSolaraRoutes(
+      makeRequest("GET", "/api/solara/comments?postId=p1") as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments?postId=p1"),
+      {
+        currentUser: undefined as never,
+        tenantId: "default",
+        isAuthenticated: true,
+        router,
+      },
+    );
+
+    const req = captured.req as { principal?: unknown };
+    expect(req.principal).toBeUndefined();
+  });
+
+  it("chargement des grants impossible → repli fail-closed sur les permissions de base", async () => {
+    const captured: { req?: unknown } = {};
+    const router = makeSolaraRouter(captured);
+    const { res, state } = makeResponse();
+    const handled = await handleSolaraRoutes(
+      makeRequest("GET", "/api/solara/comments?postId=p1") as never,
+      res as never,
+      new URL("http://localhost/api/solara/comments?postId=p1"),
+      {
+        currentUser: { id: "owner-1", role: "admin", permissions: ["base:perm"] } as never,
+        tenantId: "default",
+        isAuthenticated: true,
+        router,
+        loadGrants: async () => {
+          throw new Error("grants unreadable");
+        },
+      },
+    );
+
+    expect(handled).toBe(true);
+    expect(state.status).toBe(200);
+    const req = captured.req as { principal?: { permissions: string[] } };
+    expect(req.principal?.permissions).toEqual(["base:perm"]);
   });
 });

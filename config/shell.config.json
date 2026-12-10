@@ -29,7 +29,7 @@
     },
     {
       "id": "solara",
-      "name": "Réseau Social",
+      "name": "Solara Social",
       "route": "/solara",
       "visibleInNavigation": true,
       "audience": "authenticated",
@@ -38,7 +38,11 @@
       "actions": [
         { "id": "sol-feed", "label": "Fil d'actualité", "icon": "dynamic_feed", "route": "/solara?view=feed", "type": "navigate", "permission": "solara:feed:read:tenant" },
         { "id": "sol-activity", "label": "Activité", "icon": "notifications", "route": "/solara?view=activity", "type": "navigate", "permission": "solara:feed:read:tenant" },
-        { "id": "sol-profile", "label": "Mon Profil", "icon": "person", "route": "/solara?view=profile", "type": "navigate", "permission": "solara:feed:read:tenant" }
+        { "id": "sol-profile", "label": "Mon Profil", "icon": "person", "route": "/solara?view=profile", "type": "navigate", "permission": "solara:feed:read:tenant" },
+        { "id": "sol-mode-for-you", "label": "Pour Toi", "icon": "auto_awesome", "route": "/solara?view=feed&mode=for_you", "type": "navigate", "permission": "solara:feed:read:tenant", "group": "solara-feed-modes", "groupLabel": "Filtres du flux", "groupIcon": "tune" },
+        { "id": "sol-mode-trending", "label": "Tendances", "icon": "whatshot", "route": "/solara?view=feed&mode=trending", "type": "navigate", "permission": "solara:feed:read:tenant", "group": "solara-feed-modes", "groupLabel": "Filtres du flux", "groupIcon": "tune" },
+        { "id": "sol-mode-chronological", "label": "Chronologique", "icon": "schedule", "route": "/solara?view=feed&mode=chronological", "type": "navigate", "permission": "solara:feed:read:tenant", "group": "solara-feed-modes", "groupLabel": "Filtres du flux", "groupIcon": "tune" },
+        { "id": "sol-mode-media", "label": "Médias", "icon": "image", "route": "/solara?view=feed&mode=media", "type": "navigate", "permission": "solara:feed:read:tenant", "group": "solara-feed-modes", "groupLabel": "Filtres du flux", "groupIcon": "tune" }
       ]
     },
     {

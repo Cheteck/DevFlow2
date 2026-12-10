@@ -88,5 +88,65 @@
     "permission": "spaces:module:toggle:tenant",
     "tenantId": "default",
     "subject": "role:superadmin"
+  },
+  {
+    "permission": "solara:feed:read:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "solara:feed:read:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "solara:feed:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solara:feed:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solara:comment:add:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "solara:comment:add:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "solara:comment:add:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solara:comment:add:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solara:reaction:add:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "solara:reaction:add:tenant",
+    "tenantId": "default",
+    "subject": "role:moderator"
+  },
+  {
+    "permission": "solara:reaction:add:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solara:reaction:add:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
   }
 ]

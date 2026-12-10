@@ -190,6 +190,7 @@ import { buildSpaceServices } from "../server/space-api-wiring.js";
 import { buildBeamServices } from "../server/beam-api-wiring.js";
 import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
 import { buildImperiaServices } from "../server/imperia-api-wiring.js";
+import { buildSolaraServices } from "../server/solara-api-wiring.js";
 import { resolveTenantId } from "./tenant-context.js";
 
 /** Dev-only: inject the HMR reload client into SSR HTML responses. */
@@ -955,6 +956,8 @@ async function handleRequest(
         buildCitadelleServices,
         // Imperia : gouvernance plateforme (GET/PUT/POST /api/imperia/*).
         buildImperiaServices,
+        // Solara : réseau social (GET/POST /api/solara/*).
+        buildSolaraServices,
         isAuthenticated: ssrAuth.kind !== "anonymous",
       });
       if (isApiHandled) {
