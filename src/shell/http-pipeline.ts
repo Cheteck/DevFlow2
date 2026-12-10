@@ -123,9 +123,10 @@ import { experienceSurfaceRegistry } from "@mosaix/experience-engine";
 import { resolveSurfaceContext } from "./navigation/surface-context.js";
 
 // Chargeur de configuration : lit config/shell.config.json à la racine du projet.
-const shellConfigLoader = new FileShellConfigLoader(
-  FileShellConfigLoader.defaultConfigPath(process.cwd()),
-);
+// Instancié par initializeShell() (M-006 Lot 1, ADR-0056 §Décision 1-2) :
+// l'import de ce module n'exécute aucun bootstrap. L'état de module ci-dessous
+// est assigné par l'initialisation explicite puis lu au moment de la requête.
+let shellConfigLoader!: FileShellConfigLoader;
 let shellConfiguration: ShellConfiguration | null = null;
 
 // ─── Configuration centralisée (Lot 1 — socle) ─────────────────────
@@ -134,9 +135,11 @@ let shellConfiguration: ShellConfiguration | null = null;
 // est injectée explicitement ici, puis distribuée aux composants concernés.
 // ─── Fichier de log du dev server (dogfooding: FileLogger réutilise
 // l'interface Logger existante, zéro dépendance externe) ──────────────────
-const logDir = path.join(process.cwd(), ".mosaix", "logs");
-const fileLogger = new FileLogger("info", { component: "ShellServer" }, { logDir, fileName: "server.log" });
-const consoleLogger = new ConsoleLogger("info", { component: "ShellServer" });
+// Instanciés par initializeShell() : le constructeur de FileLogger crée le
+// répertoire de logs (effet de bord disque), donc aucun à l'import. Le logger
+// combiné ci-dessous les lit au moment de chaque appel.
+let fileLogger!: FileLogger;
+let consoleLogger!: ConsoleLogger;
 
 // Logger combiné : écrit sur la console ET dans le fichier de log.
 // Permet de garder les diagnostics visibles tout en les persistant sur disque.
@@ -168,9 +171,9 @@ const logger: Logger = {
   },
 };
 
-// Configuration chargée et validée au démarrage (fail-fast explicite).
+// La configuration est chargée et validée par initializeShell() (fail-fast
+// explicite à l'initialisation, jamais à l'import — M-006 Lot 1).
 // Immuable après validation : pas de reload, pas de cache, pas de résolution DB dans ce lot.
-loadConfig(undefined, { isProduction: appEnvIsProduction() });
 
 // Détection de l'environnement de production pour le fail-fast conditionnel.
 // MOSAIX_ENV est canonique, NODE_ENV est l'alias legacy (convention S-05).
@@ -226,22 +229,145 @@ import { renderHomePage } from "./pages/home-page.js";
 // migrations applied via the CLI — the boot path never runs DDL or seeds.
 // Fresh checkout or pending migrations? Run: pnpm mosaix migrate
 // (add --seed for baseline demo data).
-logger.info("Boot: createApplication starting");
-const app = await createApplication();
-logger.info("Boot: createApplication done");
+//
+// M-006 Lot 1 (ADR-0056 §Décision 1-2) : toute cette initialisation sort du
+// top-level du module vers initializeShell(), appelée explicitement par
+// src/start.ts AVANT startMosaix({ shellModule }). L'import de ce module
+// n'exécute plus aucun bootstrap (ni await, ni registration, ni connexion DB).
+// L'état de module est assigné par initializeShell() puis lu au moment de la
+// requête par les fonctions de ce fichier (inchangé).
+let initializationPromise: Promise<void> | null = null;
 
-// Theme assignments persistence: explicit boot configuration (before any
-// request can initialize the theme runtime) — replaces the former ambient
-// container lookup, whose tokens were never registered in production.
-await configureThemeBridgeDatabase(app.dbAdapter);
+let app!: Awaited<ReturnType<typeof createApplication>>;
+let compositionOverrideManager!: Awaited<
+  ReturnType<typeof createApplication>
+>["compositionOverrideManager"];
+let identityStore!: IdentityStore;
+let platformSettingsService!: ReturnType<typeof createPlatformSettingsService>;
+let persistedPlatformThemeId: string | null = null;
 
-// Chargement de la configuration déclarative du Shell (autonomie projet).
-// En cas d'absence de fichier, la configuration minimale est utilisée.
-const configResult = await shellConfigLoader.load();
-shellConfiguration = configResult.config;
-logger.info(
-  `Boot: Shell configuration loaded from ${shellConfiguration?.version ?? "minimal"}`,
-);
+/**
+ * Initialise le Shell : loggers → configuration validée → createApplication
+ * (DB, garde migrations fail-fast) → thème → configuration déclarative →
+ * règles d'accès BAC → composition auth partagée → feature flags → réglages
+ * plateforme → descriptors BAC → thème plateforme persisté.
+ *
+ * Idempotente et sûre concurrente : deux appels simultanés partagent la même
+ * promesse d'initialisation ; un appel après complétion est un no-op résolu.
+ * Si l'initialisation échoue, la promesse est libérée pour permettre un
+ * nouvel essai.
+ */
+export function initializeShell(): Promise<void> {
+  initializationPromise ??= (async (): Promise<void> => {
+    shellConfigLoader = new FileShellConfigLoader(
+      FileShellConfigLoader.defaultConfigPath(process.cwd()),
+    );
+    const logDir = path.join(process.cwd(), ".mosaix", "logs");
+    fileLogger = new FileLogger(
+      "info",
+      { component: "ShellServer" },
+      { logDir, fileName: "server.log" },
+    );
+    consoleLogger = new ConsoleLogger("info", { component: "ShellServer" });
+
+    // Configuration chargée et validée au démarrage (fail-fast explicite).
+    loadConfig(undefined, { isProduction: appEnvIsProduction() });
+
+    logger.info("Boot: createApplication starting");
+    app = await createApplication();
+    logger.info("Boot: createApplication done");
+
+    // Theme assignments persistence: explicit boot configuration (before any
+    // request can initialize the theme runtime) — replaces the former ambient
+    // container lookup, whose tokens were never registered in production.
+    await configureThemeBridgeDatabase(app.dbAdapter);
+
+    // Chargement de la configuration déclarative du Shell (autonomie projet).
+    // En cas d'absence de fichier, la configuration minimale est utilisée.
+    const configResult = await shellConfigLoader.load();
+    shellConfiguration = configResult.config;
+    logger.info(
+      `Boot: Shell configuration loaded from ${shellConfiguration?.version ?? "minimal"}`,
+    );
+
+    loadAccessRulesFromConfig(shellConfiguration);
+    compositionOverrideManager = app.compositionOverrideManager;
+
+    // -----------------------------------------------------------------------
+    // Shared Auth Composition (Shell) — public registration + login
+    // Wires persistent SQLite stores + LocalPasswordProvider into the singleton
+    // used by `src/server/routes/auth-routes.ts` and `src/shell/ssr-auth-context.ts`.
+    // -----------------------------------------------------------------------
+    identityStore = new SQLiteIdentityStoreAdapter(app.dbAdapter);
+    const sessionStore: SessionStore = new SQLiteSessionStoreAdapter(app.dbAdapter);
+    const credentialStore: CredentialStore = new SQLiteCredentialStoreAdapter(app.dbAdapter);
+    const tokenStore: TokenStore = new SQLiteTokenStoreAdapter(app.dbAdapter);
+
+    const authContainer = getSharedAuthComposition({
+      sessionStore,
+      identityStore,
+      credentialStore,
+      tokenStore,
+      providers: new Map(),
+    });
+
+    // Register the local password provider. The Shell routes call
+    // `authManager.authenticate({ provider: "credentials", ... })`, so the
+    // provider is registered under the key "credentials".
+    if (authContainer.authManager) {
+      const localProvider = new LocalPasswordProvider({
+        credentialStore,
+        identityStore,
+        secrets: new EnvSecretsAdapter(),
+        sessionCreation: authContainer.authManager,
+        passwordHasher: new ScryptPasswordHasher(),
+      });
+      authContainer.authManager.registerProvider(localProvider);
+      // Also register under "credentials" for backward compatibility with Shell routes
+      authContainer.authManager.registerProvider({
+        id: "credentials",
+        capabilities: localProvider.capabilities,
+        authenticate: (req) => localProvider.authenticate(req),
+      });
+    }
+
+    // Initialize platform feature flags with database adapter for persistent storage
+    await getPlatformFeatureFlags(app.dbAdapter);
+
+    // Initialize platform settings service with persistent Postgres store (platform_settings table created by migration)
+    const platformSettingsStore = new PostgresPlatformSettingsStore(app.dbAdapter);
+    platformSettingsService = createPlatformSettingsService(platformSettingsStore);
+    logger.info("Boot: platformSettingsService initialized with PostgresPlatformSettingsStore");
+
+    // Orchestrateur BAC du Shell : instance unique partagée (module feuille
+    // bac-orchestrator-instance) — `wireBacDescriptors()` (composition root)
+    // l'alimente. Le Shell ne code aucun BAC en dur — chaque app enregistre
+    // son loader via ce point.
+
+    // Connect BAC descriptors to their domain services (Postgres-backed).
+    // A wiring failure never blocks boot: the static fallback renders honest
+    // empty states and the error is logged loudly.
+    await wireBacDescriptors(app.dbAdapter);
+
+    // Resolve and apply persisted platform theme at boot (admin choice in platform_settings)
+    // This establishes the platform-level theme before per-request resolution.
+    try {
+      persistedPlatformThemeId = await getPlatformThemeId(app.dbAdapter);
+      logger.info(`Boot: persisted platform theme resolved to "${persistedPlatformThemeId}"`);
+    } catch (err) {
+      logger.warn(
+        "[theme] cannot read persisted platform theme at boot:",
+        { message: err instanceof Error ? err.message : String(err) },
+      );
+    }
+  })();
+  // Échec : libérer la promesse pour autoriser un nouvel essai (les appelants
+  // concurrents partagent la promesse rejetée d'origine).
+  initializationPromise.catch(() => {
+    initializationPromise = null;
+  });
+  return initializationPromise;
+}
 
 /**
  * Enregistre les règles d'accès BAC depuis la configuration déclarative.
@@ -262,47 +388,6 @@ function loadAccessRulesFromConfig(config: ShellConfiguration): void {
   for (const rule of buildBacAccessRules(config)) {
     registerBacAccessRule(rule);
   }
-}
-
-loadAccessRulesFromConfig(shellConfiguration);
-const { compositionOverrideManager } = app;
-
-// ---------------------------------------------------------------------------
-// Shared Auth Composition (Shell) — public registration + login
-// Wires persistent SQLite stores + LocalPasswordProvider into the singleton
-// used by `src/server/routes/auth-routes.ts` and `src/shell/ssr-auth-context.ts`.
-// ---------------------------------------------------------------------------
-const identityStore: IdentityStore = new SQLiteIdentityStoreAdapter(app.dbAdapter);
-const sessionStore: SessionStore = new SQLiteSessionStoreAdapter(app.dbAdapter);
-const credentialStore: CredentialStore = new SQLiteCredentialStoreAdapter(app.dbAdapter);
-const tokenStore: TokenStore = new SQLiteTokenStoreAdapter(app.dbAdapter);
-
-const authContainer = getSharedAuthComposition({
-  sessionStore,
-  identityStore,
-  credentialStore,
-  tokenStore,
-  providers: new Map(),
-});
-
-// Register the local password provider. The Shell routes call
-// `authManager.authenticate({ provider: "credentials", ... })`, so the
-// provider is registered under the key "credentials".
-if (authContainer.authManager) {
-  const localProvider = new LocalPasswordProvider({
-    credentialStore,
-    identityStore,
-    secrets: new EnvSecretsAdapter(),
-    sessionCreation: authContainer.authManager,
-    passwordHasher: new ScryptPasswordHasher(),
-  });
-  authContainer.authManager.registerProvider(localProvider);
-  // Also register under "credentials" for backward compatibility with Shell routes
-  authContainer.authManager.registerProvider({
-    id: "credentials",
-    capabilities: localProvider.capabilities,
-    authenticate: (req) => localProvider.authenticate(req),
-  });
 }
 
 // Identity facts (roles/display name) for the SSR display profile. The
@@ -347,37 +432,6 @@ async function resolveSsrIdentity(
     });
     return null;
   }
-}
-
-// Initialize platform feature flags with database adapter for persistent storage
-await getPlatformFeatureFlags(app.dbAdapter);
-
-// Initialize platform settings service with persistent Postgres store (platform_settings table created by migration)
-const platformSettingsStore = new PostgresPlatformSettingsStore(app.dbAdapter);
-const platformSettingsService = createPlatformSettingsService(platformSettingsStore);
-logger.info("Boot: platformSettingsService initialized with PostgresPlatformSettingsStore");
-
-// Orchestrateur BAC du Shell : instance unique partagée (module feuille
-// bac-orchestrator-instance) — `wireBacDescriptors()` (composition root)
-// l'alimente. Le Shell ne code aucun BAC en dur — chaque app enregistre
-// son loader via ce point.
-
-// Connect BAC descriptors to their domain services (Postgres-backed).
-// A wiring failure never blocks boot: the static fallback renders honest
-// empty states and the error is logged loudly.
-await wireBacDescriptors(app.dbAdapter);
-
-// Resolve and apply persisted platform theme at boot (admin choice in platform_settings)
-// This establishes the platform-level theme before per-request resolution.
-let persistedPlatformThemeId: string | null = null;
-try {
-  persistedPlatformThemeId = await getPlatformThemeId(app.dbAdapter);
-  logger.info(`Boot: persisted platform theme resolved to "${persistedPlatformThemeId}"`);
-} catch (err) {
-  logger.warn(
-    "[theme] cannot read persisted platform theme at boot:",
-    { message: err instanceof Error ? err.message : String(err) },
-  );
 }
 
 // Static MIME types (module-level: never rebuilt per request).

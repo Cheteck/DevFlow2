@@ -5,6 +5,7 @@ import {
 } from "@mosaix/server";
 import { container } from "@mosaix/container";
 import { createProjectShell } from "./shell/shell.js";
+import { initializeShell } from "./shell/http-pipeline.js";
 import { experienceResolver } from "./server/experience-bootstrap.js";
 
 const logger = {
@@ -20,6 +21,10 @@ const logger = {
 };
 
 const control = createServerControl();
+// Initialisation explicite du Shell (M-006 Lot 1, ADR-0056 §Décision 1-2) :
+// DB + garde migrations fail-fast AVANT startMosaix — importer le Shell ne
+// monte plus rien. startMosaix seul (hôte tiers) reste un mode sans DB.
+await initializeShell();
 const server = await startMosaix({
   shellModule: withServerControl(createProjectShell(), control),
   logger,
