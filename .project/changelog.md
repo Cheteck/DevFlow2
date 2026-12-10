@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-10 — UI/UX vague 3 : Booking câblé PG, API Commerce montée, flux réels exercés
+
+### Fixed
+- **Booking câblé Postgres** (`011c364` + racine `da60e69`) : `createBookingWiredDescriptor(db)` — la vue catalogue rendait des compteurs 0 en dur alors que 10 slots/14 résas seedés existent. `BookingPageView.renderWithSource` alimente KPI (5 ouverts / 27 capacité / 12 actives), 10 cartes slots (statuts, dates fr, prix, capacités) et la liste réservations, via `OrmBookingRepository`. Vérifié au navigateur authentifié.
+- **API Commerce montée au Shell** (`750b74f` + racine `f492728`) : `mountCommerceControllerRoutes` (BAC), `commerce-api-wiring.ts` + `routes/commerce-routes.ts` (Shell, patron Solara : principal serveur uniquement, 401 anonyme sur écritures) + injection dispatcher/pipeline. `params.id` dérivé du segment (le Router SDK ne connaît pas `:param`).
+- **Lighthouse vague 2 complétée** : garde-contraste étendu (ratio réel sur fond teinté, error éclairci par paliers, statuts texte seuls), badges sur fonds clairs corrigés, textes `/50|/70` portés en plein, titres h3→h2 (Imperia/Citadelle/Portfolio), `inert` tiroir compte.
+
+### Verified (dogfooding bout-en-bout, navigateur + API + base)
+- **Login réel** (`admin:create` → formulaire → redirection session).
+- **Solara publier** : POST `/api/solara/posts` → 201, post persisté et visible en tête du flux après rechargement (insertion DOM immédiate absente — limite UX mineure notée).
+- **Commerce commande** : POST `/api/commerce/orders` authentifié → 201, commande persistée mais **Cancelled** : saga checkout fail-closed sans adapter inventaire (BOUND-02, documenté — aucun argent touché). GET liste/détail → 200, anonyme POST → 401.
+- **Lighthouse : 12/12 pages Accessibility 1.00, SEO 1.00, Best Practices 1.00, zéro échec, 0 erreur console.**
+- Nettoyage : post/commande/compte de démo supprimés (0 `@seed.local`), serveur éphémère arrêté. Migrations `trust…` + `media.assets…` + `solidarity.relief.v1.004` appliquées (boot cassé par des migrations d'autres agents en attente).
+- ⚠️ Commits `f492728` (racine) et portfolio `6808fc2` ont embarqué du travail stagé d'autres agents — signalé, non réécrit.
+
 ## 2026-12-10 — UI/UX vague 2 : Lighthouse 1.00/1.00/1.00 sur 12 pages + Solidarity câblé PG
 
 ### Fixed
