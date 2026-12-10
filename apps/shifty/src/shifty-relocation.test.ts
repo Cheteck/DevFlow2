@@ -40,9 +40,14 @@ describe("Shifty — relocation sous apps/ et cohérence des manifests", () => {
     };
     expect(config.bacs.find((bac) => bac.id === "shifty")?.enabled).toBe(true);
 
+    // M-006 Lot 3 : plus de liste manuelle — le wiring est généré depuis les
+    // ids activés ; Shifty expose la factory standard dans son composition-root.
     const wiring = read("src/server/bac-wiring.ts");
-    expect(wiring).toContain('id: "shifty"');
-    expect(wiring).toContain("../../apps/shifty/src/composition-root.js");
+    expect(wiring).toContain("generateBacDescriptorWirings");
+    expect(wiring).toContain("createWiredDescriptor");
+    expect(read("apps/shifty/src/composition-root.ts")).toContain(
+      "export function createWiredDescriptor",
+    );
   });
 
   it("résout tous les handlers déclarés dans bac.manifest.json", () => {
