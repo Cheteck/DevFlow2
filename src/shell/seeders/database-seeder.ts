@@ -284,6 +284,74 @@ async function seedSolidarityTables(db: DatabasePort, seeded: string[]): Promise
     }
   }
 
+  // Backfill géographique des lignes SEED legacy (sans coordonnées) : centroïdes
+  // des communes de la maquette + micro-décalage déterministe par identifiant,
+  // titres FR/AR et unités par type de besoin. Limité aux lignes `seed-*`
+  // (jamais de localisation inventée pour des données opérationnelles réelles).
+  try {
+    const GEO: Record<string, [number, number]> = {
+      alger: [36.7538, 3.0588], jijel: [36.77, 5.79], taher: [36.7725, 5.8941],
+      texenna: [36.7214, 5.7928], mila: [36.451, 6.264], "el milia": [36.7512, 6.2647],
+      bejaia: [36.7508, 5.9841], constantine: [36.365, 6.6147],
+    };
+    const TITLES: Record<string, [string, string, string]> = {
+      WATER: ["Citernes d’eau potable", "صهاريج مياه صالحة للشرب", "L"],
+      FOOD: ["Rations alimentaires", "حصص غذائية", "kg"],
+      BLANKET: ["Couvertures", "أغطية", "unités"],
+      MEDICAL: ["Kits médicaux d’urgence", "أطقم طبية عاجلة", "kits"],
+      SHELTER: ["Tentes familiales", "خيام عائلية", "unités"],
+      CLOTHING: ["Vêtements", "ملابس", "unités"],
+    };
+    const jitter = (id: string): [number, number] => {
+      let h = 0;
+      for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      return [((h % 7) - 3) * 0.015, (((h >> 3) % 7) - 3) * 0.015];
+    };
+    const geoFor = (zone: string, id: string): [number, number] => {
+      const base = GEO[zone.trim().toLowerCase()] ?? GEO["jijel"]!;
+      const [dLat, dLon] = jitter(id);
+      return [Math.round((base[0] + dLat) * 10000) / 10000, Math.round((base[1] + dLon) * 10000) / 10000];
+    };
+    const updateData = async (table: string, id: string, data: unknown): Promise<void> => {
+      const { sql, params } = QueryBuilder.table(table, db.capabilities.dialect)
+        .where("id", id)
+        .update({ data: JSON.stringify(data) })
+        .toSQL();
+      await db.execute(sql, params);
+    };
+    const readRows = async (table: string): Promise<Array<{ id: string; data: unknown }>> => {
+      const { sql, params } = QueryBuilder.table(table, db.capabilities.dialect).select("id", "data").toSQL();
+      const rows = await db.query<{ id: string; data: unknown }>(sql, params);
+      return rows.map((r) => ({ id: r.id, data: typeof r.data === "string" ? JSON.parse(r.data) : r.data }));
+    };
+
+    for (const row of await readRows("solidarity.needs")) {
+      if (!row.id.startsWith("seed-")) continue;
+      const d = (row.data ?? {}) as Record<string, unknown>;
+      if (typeof d["latitude"] === "number") continue;
+      const [lat, lon] = geoFor(String(d["geoZone"] ?? d["commune"] ?? "Jijel"), row.id);
+      const t = TITLES[String(d["type"] ?? "")];
+      await updateData("solidarity.needs", row.id, {
+        ...d,
+        latitude: lat, longitude: lon,
+        title: typeof d["title"] === "string" && d["title"] ? d["title"] : (t?.[0] ?? String(d["type"] ?? "Besoin")),
+        titleAr: typeof d["titleAr"] === "string" && d["titleAr"] ? d["titleAr"] : (t?.[1] ?? ""),
+        unit: typeof d["unit"] === "string" && d["unit"] ? d["unit"] : (t?.[2] ?? "unités"),
+        commune: typeof d["commune"] === "string" ? d["commune"] : String(d["geoZone"] ?? "Jijel"),
+        location: typeof d["location"] === "string" ? d["location"] : String(d["geoZone"] ?? "Jijel"),
+      });
+    }
+    for (const row of await readRows("solidarity.hubs")) {
+      if (!row.id.startsWith("seed-")) continue;
+      const d = (row.data ?? {}) as Record<string, unknown>;
+      if (typeof d["latitude"] === "number") continue;
+      const [lat, lon] = geoFor(String(d["geoZone"] ?? "Jijel"), row.id);
+      await updateData("solidarity.hubs", row.id, { ...d, latitude: lat, longitude: lon });
+    }
+  } catch {
+    // Schéma absent ou lignes hors format : le backfill est best-effort.
+  }
+
   if ((await tableCount(db, "solidarity.audit_blocks")) === 0) {
     const genesisHash = sha256Hex("MOSAIX_SOLIDARITY_GENESIS_ROOT");
     const mk = (index: number, action: string, entityId: string, actor: string, prevHash: string, dataSummary: string) => {
