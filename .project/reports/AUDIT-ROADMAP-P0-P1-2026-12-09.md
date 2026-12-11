@@ -819,9 +819,12 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   (2) tombstone catalogue sur PostgreSQL RÉEL : nouveau test d'intégration env-gaté
   (`catalog-tombstone.integration.test.ts`, DB jetable créée/dropée — 0 résiduel vérifié) :
   suppression bac:/api: prouvée, commerce intact, idempotence au second appel.
-  Restent ouvertes et assumées : format (c) NO-GO (arbre partagé actif — agents
-  Solidarity/Beam en cours, aucun fichier touché), limite commerce gate-only en physique,
+  Restent ouvertes et assumées : limite commerce gate-only en physique,
   dettes lint des programmes WT concurrents.
+  **Décision mainteneur 2026-12-11 (format)** : pas de passe format globale — les
+  fichiers seront formatés au fil de leurs prochaines modifications (formatage à la
+  touche, écarts cosmétiques seulement). L'étape (c) est close en ce sens ; la réserve
+  format (c) des métriques précédentes est résorbée par cette politique.
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
