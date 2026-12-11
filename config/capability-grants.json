@@ -548,5 +548,95 @@
     "permission": "solidarity:donation:submit:tenant",
     "tenantId": "default",
     "subject": "role:member"
+  },
+  {
+    "permission": "solidarity:governance:read:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:governance:read:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:governance:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:governance:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:governance:manage:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:governance:manage:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:governance:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:governance:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:audit:read:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:audit:read:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:audit:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:audit:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:incident:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:incident:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:incident:read:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:incident:read:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "solidarity:report:export:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "solidarity:report:export:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
   }
 ]
