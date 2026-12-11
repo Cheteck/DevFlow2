@@ -808,6 +808,20 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   commit (tsc 0, suites ciblées, boots réels). Réserves finales : format (c) attente
   mainteneur/stabilisation WT ; lint des programmes WT (solidarity inclus, agent actif) ;
   limites T2 documentées ci-dessus.
+- **Critères de validation complémentaires (arbitrage final ChatGPT) exécutés** :
+  clôture d'implémentation roadmap GO du 2026-12-11, validation globale conditionnée à
+  deux preuves ciblées — toutes deux livrées :
+  (1) cycle HTTP authentifié réel du toggle sur boot complet (clone jetable seedé d'un
+  admin superadmin via identity+credential rows du schéma réel, session login réelle) :
+  LOGIN 200 → toggle solara off 200 → SSR authentifié 404 « désactivé » + API feed 404
+  (gate) → webhook payments atteint son handler métier (401 MISSING_SIGNATURE, pas le
+  gate) → liste d'état reflète false → toggle on 200 → SSR/API restaurés 200 ; clone supprimé.
+  (2) tombstone catalogue sur PostgreSQL RÉEL : nouveau test d'intégration env-gaté
+  (`catalog-tombstone.integration.test.ts`, DB jetable créée/dropée — 0 résiduel vérifié) :
+  suppression bac:/api: prouvée, commerce intact, idempotence au second appel.
+  Restent ouvertes et assumées : format (c) NO-GO (arbre partagé actif — agents
+  Solidarity/Beam en cours, aucun fichier touché), limite commerce gate-only en physique,
+  dettes lint des programmes WT concurrents.
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
