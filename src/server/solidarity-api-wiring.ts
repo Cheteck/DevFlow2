@@ -26,7 +26,10 @@ const cache = new WeakMap<DatabasePort, SolidarityApiServices>();
 export function buildSolidarityServices(db: DatabasePort): SolidarityApiServices {
   let services = cache.get(db);
   if (!services) {
-    const composition = createSolidarityComposition(undefined, { databasePort: db });
+    // Secret d'ancrage Merkle (ADR-0053 G3) : clé applicative plateforme
+    // chargée depuis .env au boot du shell ; absent ⇒ ancrage fail-closed.
+    const governanceAnchorSecret = process.env.MOSAIX_APP_KEY?.trim() || undefined;
+    const composition = createSolidarityComposition(undefined, { databasePort: db, governanceAnchorSecret });
     services = { router: composition.router };
     cache.set(db, services);
   }
