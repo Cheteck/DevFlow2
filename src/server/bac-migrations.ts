@@ -92,6 +92,7 @@ import { migration as solidaritySchemaMigration } from "../../apps/solidarity/sr
 import { migration as solidarityAllocationsMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261010090000_add_solidarity_allocations.js";
 import { migration as solidarityConvergenceMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261210090000_add_convergence_tables.js";
 import { migration as solidarityGovernanceMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261211090000_add_governance_tables.js";
+import { migration as solidarityHabilitationSpaceMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261211100000_add_habilitation_space.js";
 import { migration as subscriptionSchemaMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926097000_move_to_subscription_schema.js";
 import { migration as subscriptionHardeningMigration } from "../../apps/subscription/src/infrastructure/migrations/20260926160000_harden_subscription.js";
 import { migration as developerPortalCatalogMigration } from "../../apps/developer-portal/src/infrastructure/migrations/20261120220000_create_catalog_tables.js";
@@ -136,6 +137,7 @@ export const BAC_CANONICAL_IDS = {
   solidarityAllocations: "solidarity.relief.v1.003_allocations",
   solidarityConvergence: "solidarity.relief.v1.004_convergence_tables",
   solidarityGovernance: "solidarity.relief.v1.005_governance_tables",
+  solidarityHabilitationSpace: "solidarity.relief.v1.006_habilitation_space",
   spaces: "spaces.membership.v1.001_create_spaces_tables",
   spacesSchema: "spaces.membership.v1.002_move_to_schema",
   spacesHardening: "spaces.membership.v1.003_harden_rbac",
@@ -202,6 +204,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       solidarityAllocationsMigration,
       solidarityConvergenceMigration,
       solidarityGovernanceMigration,
+      solidarityHabilitationSpaceMigration,
     ]),
     new ManifestMigrationProvider("spaces", [
       spacesMigration,
