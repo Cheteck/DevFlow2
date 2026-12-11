@@ -43,6 +43,7 @@ import type {
   BacDescriptorWiringContext,
 } from "@mosaix/contracts";
 import type { BacConfig } from "@mosaix/server";
+import { ConsoleLogger, type Logger } from "@mosaix/core";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { bacOrchestrator } from "../shell/orchestrator/bac-orchestrator-instance.js";
@@ -62,6 +63,8 @@ import { createSpacesPublicationsReader } from "./spaces-publications-wiring.js"
 import { createSolaraSuggestionsReader } from "./solara-suggestions-wiring.js";
 import { buildTrustServices } from "./trust-api-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
+
+const defaultLogger = new ConsoleLogger("info", { component: "bac-wiring" });
 
 /** Standard factory name every wired BAC composition root must expose (ADR-0056). */
 export const BAC_DESCRIPTOR_FACTORY_NAME = "createWiredDescriptor" as const;
@@ -91,6 +94,13 @@ export interface BacWiringGenerationDeps {
   readonly importCompositionRoot?: BacCompositionRootImporter;
   /** Pre-assembled wiring context (tests); built once when absent. */
   readonly wiringContext?: BacDescriptorWiringContext;
+  /** Logger de composition injecté par l'appelant ; défaut : logger module. */
+  readonly logger?: Logger;
+  /**
+   * Libellés humains des BAC (id nettoyé → nom), fusionnés dans le contexte
+   * de wiring transmis aux factories (projection d'affichage Imperia).
+   */
+  readonly bacLabels?: Readonly<Record<string, string>>;
 }
 
 function cleanBacId(id: string): string {
@@ -213,6 +223,7 @@ async function importBacCompositionRoot(
 export async function buildBacDescriptorWiringContext(
   db: DatabasePort,
   activatedIds: readonly string[],
+  logger: Logger = defaultLogger,
 ): Promise<BacDescriptorWiringContext> {
   // Service Trust partagé (ADR-0053 lot 4b) : même instance pour les
   // badges Solara et Spaces (buildTrustServices est mémoïsé par base).
@@ -222,9 +233,9 @@ export async function buildBacDescriptorWiringContext(
     try {
       return buildTrustServices(db).service;
     } catch (error) {
-      console.error(
+      logger.error(
         "[trust] shared service assembly failed; descriptors render without badges:",
-        error,
+        { error: errorMessage(error) },
       );
       return undefined;
     }
@@ -234,13 +245,13 @@ export async function buildBacDescriptorWiringContext(
   // Space, assemblé sur la capability `solara.feed.read` (échec =
   // section omise, jamais de blocage du boot).
   const publicationsReader = wanted.has("spaces")
-    ? await createSpacesPublicationsReader(db)
+    ? await createSpacesPublicationsReader(db, logger)
     : undefined;
   // Dogfooding Spaces : port consommateur des Spaces suggérables,
   // assemblé sur la capability `spaces.space.read` (échec =
   // repli sur les acteurs Space du feed, jamais de blocage du boot).
   const suggestionsReader = wanted.has("solara")
-    ? await createSolaraSuggestionsReader(db)
+    ? await createSolaraSuggestionsReader(db, logger)
     : undefined;
   return {
     // Lot 7 E1 étape 1 : le descriptor SSR consomme le chemin de
@@ -281,9 +292,19 @@ export async function generateBacDescriptorWirings(
   const cleanIds = [
     ...new Set(activatedIds.map(cleanBacId).filter((id) => id !== "")),
   ];
-  const wiringContext =
+  const baseWiringContext =
     deps.wiringContext ??
-    (await buildBacDescriptorWiringContext(db, cleanIds));
+    (await buildBacDescriptorWiringContext(
+      db,
+      cleanIds,
+      deps.logger ?? defaultLogger,
+    ));
+  // Copie uniquement quand des libellés sont fusionnés : sans eux, la
+  // référence du contexte pré-assemblé est transmise telle quelle.
+  const wiringContext: BacDescriptorWiringContext =
+    deps.bacLabels !== undefined
+      ? { ...baseWiringContext, bacLabels: deps.bacLabels }
+      : baseWiringContext;
   const importer = deps.importCompositionRoot ?? importBacCompositionRoot;
   const targets = cleanIds.filter((id) => !BAC_NO_DESCRIPTOR_ALLOWLIST.has(id));
 
@@ -393,6 +414,8 @@ async function wireOne(wiring: BacDescriptorWiring, orchestrator: BacOrchestrato
 export async function wireBacDescriptors(
   db: DatabasePort,
   activatedIds: readonly string[],
+  logger: Logger = defaultLogger,
+  generationDeps: Pick<BacWiringGenerationDeps, "bacLabels"> = {},
 ): Promise<void> {
   // Autorité de composition unique (ADR-0041) : pages d'administration et
   // slots UI passent désormais par le registre d'expérience.
@@ -409,9 +432,14 @@ export async function wireBacDescriptors(
   // interrompt le boot avec une erreur nommée — plus de fallback silencieux
   // pour les BACs câblés. Les assemblages trust/readers dégradés en
   // `undefined` journalisé restent internes au contexte.
-  const wirings = await generateBacDescriptorWirings(db, activatedIds);
+  const wirings = await generateBacDescriptorWirings(db, activatedIds, {
+    logger,
+    ...(generationDeps.bacLabels !== undefined
+      ? { bacLabels: generationDeps.bacLabels }
+      : {}),
+  });
   await Promise.all(wirings.map((wiring) => wireOne(wiring, orchestrator)));
-  await syncDeveloperPortalCatalog(db, orchestrator);
+  await syncDeveloperPortalCatalog(db, orchestrator, logger);
 
   // ADR-0043 G3 — capability HTTP surface. Opt-in by governance data:
   // without `config/capability-grants.json` nothing is mounted (404 unchanged).
@@ -426,9 +454,9 @@ export async function wireBacDescriptors(
     });
     await wireSpacesCapabilityHttpSurface(db);
   } catch (error) {
-    console.error(
+    logger.error(
       "[capability-http] surface wiring failed; routes stay unmounted:",
-      error,
+      { error: errorMessage(error) },
     );
   }
 }
@@ -436,8 +464,12 @@ export async function wireBacDescriptors(
 const SEMVER_RE =
   /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 
-/** The catalog projection only accepts semver; degrade unknown versions safely. */
-function normalizeVersion(value: string | undefined): string {
+/**
+ * The catalog projection only accepts semver; degrade unknown versions safely.
+ * Exporté (M-006 T2-2 lot B) pour la restauration catalogue du toggle
+ * physique, qui repose les mêmes sources `bac:<id>`/`api:<id>`.
+ */
+export function normalizeVersion(value: string | undefined): string {
   const candidate = (value ?? "").trim();
   return SEMVER_RE.test(candidate) ? candidate : "1.0.0";
 }
@@ -511,7 +543,7 @@ async function collectWorkspaceEntries(): Promise<CatalogSyncSource[]> {
  * registered BACs, their HTTP surface (APIs), and workspace apps/packages.
  * Idempotent (upsert by `sourceId`) and never blocks boot.
  */
-async function syncDeveloperPortalCatalog(db: DatabasePort, orchestrator: BacOrchestrator): Promise<void> {
+async function syncDeveloperPortalCatalog(db: DatabasePort, orchestrator: BacOrchestrator, logger: Logger = defaultLogger): Promise<void> {
   try {
     const sources: CatalogSyncSource[] = [];
     const bacIds = new Set<string>();
@@ -550,14 +582,14 @@ async function syncDeveloperPortalCatalog(db: DatabasePort, orchestrator: BacOrc
       "../../apps/developer-portal/src/composition-root.js"
     );
     const result = await sync(db, sources);
-    console.info(
+    logger.info(
       `[developer-portal] catalog sync: ${result.synced} resources projected` +
         (result.failed > 0 ? `, ${result.failed} failed` : ""),
     );
   } catch (err) {
-    console.warn(
+    logger.warn(
       "[developer-portal] catalog sync skipped:",
-      err instanceof Error ? err.message : err,
+      { error: errorMessage(err) },
     );
   }
 }

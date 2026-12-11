@@ -578,7 +578,14 @@ describe("échecs physiques transactionnels", () => {
         (call[0] as string).includes("DEACTIVATION_PARTIAL_FAILURE"),
     );
     expect(errorLogs.length).toBeGreaterThanOrEqual(1);
-    expect(errorLogs[0]![1]).toMatchObject({ bacId: "solara", enabled: false });
+    // Le logger structuré du module (ConsoleLogger) sérialise le record en
+    // un seul argument JSON sur console.error : les champs vivent sous
+    // `fields`. Repli sur le second argument si un logger l'émet en clair.
+    const firstLog = errorLogs[0]!;
+    const logFields =
+      firstLog[1] ??
+      (JSON.parse(firstLog[0] as string) as { fields?: unknown }).fields;
+    expect(logFields).toMatchObject({ bacId: "solara", enabled: false });
     // Jamais un succès complet : pas d'audit de toggle réussi.
     const audits = infoSpy.mock.calls.filter(
       (call) =>

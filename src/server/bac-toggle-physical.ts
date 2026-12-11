@@ -130,9 +130,12 @@ import {
   unregisterBacAccessRule,
 } from "../shell/bac-access.js";
 import { buildBacAccessRule } from "../shell/config/bac-access-rules.js";
+import { buildBacLabels } from "../shell/navigation/imperia-bac-nav.js";
 import type { ShellConfiguration } from "../shell/config/shell-config.js";
 import { bacOrchestrator } from "../shell/orchestrator/bac-orchestrator-instance.js";
 import type { BacOrchestrator } from "../shell/orchestrator/bac-orchestrator.js";
+import { ConsoleLogger } from "@mosaix/core";
+const logger = new ConsoleLogger("warn", { component: "BacToggle" });
 
 export type BacTogglePhysicalErrorCode =
   | "DEACTIVATION_PARTIAL_FAILURE"
@@ -495,7 +498,7 @@ export class BacTogglePhysicalCoordinator implements BacToggleCoordinatorLike {
       const failures = await this.deactivatePhysicalSteps(cleanId);
       if (failures.length > 0) {
         const failedSurfaces = failures.map((f) => f.step);
-        console.error(
+        logger.error(
           "[bac-toggle] DEACTIVATION_PARTIAL_FAILURE — désactivation physique partielle, état désactivé conservé (gate fermé)",
           {
             bacId: cleanId,
@@ -546,7 +549,7 @@ export class BacTogglePhysicalCoordinator implements BacToggleCoordinatorLike {
       // Persistance impossible : rollback physique, l'état reste désactivé.
       const rollbackFailures = await this.deactivatePhysicalSteps(cleanId);
       if (rollbackFailures.length > 0) {
-        console.error(
+        logger.error(
           "[bac-toggle] Rollback physique après échec de persistance (activation) incomplet",
           {
             bacId: cleanId,
@@ -826,7 +829,7 @@ export class BacTogglePhysicalCoordinator implements BacToggleCoordinatorLike {
             });
       const rollbackFailures = await this.deactivatePhysicalSteps(cleanId);
       if (rollbackFailures.length > 0) {
-        console.error(
+        logger.error(
           "[bac-toggle] Rollback physique après ACTIVATION_FAILED incomplet",
           {
             bacId: cleanId,
@@ -839,7 +842,7 @@ export class BacTogglePhysicalCoordinator implements BacToggleCoordinatorLike {
           },
         );
       }
-      console.error(
+      logger.error(
         "[bac-toggle] ACTIVATION_FAILED — remontage physique refusé, état désactivé conservé",
         { bacId: cleanId, enabled: false, failedStep: failure.step, message: failure.message },
       );
@@ -869,7 +872,15 @@ export class BacTogglePhysicalCoordinator implements BacToggleCoordinatorLike {
       );
     }
     const mod = await import("./bac-wiring.js");
-    const wirings = await mod.generateBacDescriptorWirings(db, [cleanId]);
+    // Libellés BAC comme au boot (même source : ShellConfiguration du
+    // coordinateur) pour que le descripteur Imperia remonté garde ses
+    // noms humains ; repli id nettoyé sinon.
+    const bacLabels = this.deps.shellConfiguration
+      ? buildBacLabels(this.deps.shellConfiguration.bacContributions)
+      : undefined;
+    const wirings = await mod.generateBacDescriptorWirings(db, [cleanId], {
+      ...(bacLabels !== undefined ? { bacLabels } : {}),
+    });
     return wirings as unknown as readonly {
       id: string;
       load: () => Promise<BacDescriptor>;
@@ -983,7 +994,7 @@ export class BacTogglePhysicalCoordinator implements BacToggleCoordinatorLike {
         step: "activation-state",
         message: stepMessage(error),
       };
-      console.error(
+      logger.error(
         "[bac-toggle] RECONCILIATION_FAILED — état d'activation illisible au boot, trafic refusé (fail-closed)",
         { failures: [detail] },
       );
@@ -1044,7 +1055,7 @@ export class BacTogglePhysicalCoordinator implements BacToggleCoordinatorLike {
     }
 
     if (failures.length > 0) {
-      console.error(
+      logger.error(
         "[bac-toggle] RECONCILIATION_FAILED — surfaces incohérentes avec l'état persisté au boot, trafic refusé (fail-closed)",
         { failures },
       );
@@ -1113,7 +1124,7 @@ export function captureBacToggleLoadedBacs(
 ): void {
   const coordinator = activeCoordinator;
   if (!coordinator) {
-    console.warn(
+    logger.warn(
       "[bac-toggle] captureBacToggleLoadedBacs sans coordinateur actif (initializeShell() non appelé ?) — instance BacRuntime non capturée",
       { count: results.length },
     );

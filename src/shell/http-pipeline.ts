@@ -120,7 +120,18 @@ import {
   buildSecondaryNavViewModelFromConfig,
 } from "./navigation/view-model.js";
 import { buildExperienceSecondaryNav } from "./navigation/experience-secondary-nav.js";
-import { experienceSurfaceRegistry } from "@mosaix/experience-engine";
+import {
+  createContributionRegistry,
+  experienceContributionRegistry,
+  experienceSurfaceRegistry,
+} from "@mosaix/experience-engine";
+import {
+  appendImperiaBacNavGroups,
+  buildBacLabels,
+  buildImperiaBacNavGroups,
+  isImperiaBacId,
+} from "./navigation/imperia-bac-nav.js";
+import { resolveEffectivePermissions } from "../server/effective-permissions.js";
 import { resolveSurfaceContext } from "./navigation/surface-context.js";
 
 // Chargeur de configuration : lit config/shell.config.json à la racine du projet.
@@ -292,6 +303,7 @@ import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
 import { buildImperiaServices } from "../server/imperia-api-wiring.js";
 import { buildSolaraServices } from "../server/solara-api-wiring.js";
 import { buildCommerceServices } from "../server/commerce-api-wiring.js";
+import { buildSolidarityServices } from "../server/solidarity-api-wiring.js";
 import { buildPortfolioServices } from "../server/portfolio-api-wiring.js";
 import { buildTrustServices } from "../server/trust-api-wiring.js";
 import { resolveTenantId } from "./tenant-context.js";
@@ -461,7 +473,12 @@ export function initializeShell(): Promise<ShellConfiguration> {
     // uniquement en fin d'initialisation réussie (ci-dessous, avant le
     // return).
     const readResult = await readActivatedBacsConfig(process.cwd());
-    await wireBacDescriptors(app.dbAdapter, readResult.activatedIds);
+    // Libellés humains des BAC (configuration du Shell déjà chargée, même
+    // instance) transmis au descripteur Imperia pour sa grille/détail —
+    // le sidebar les résout de la même source à chaque requête.
+    await wireBacDescriptors(app.dbAdapter, readResult.activatedIds, undefined, {
+      bacLabels: buildBacLabels(configResult.config.bacContributions),
+    });
 
     // M-006 T1 Lot A : service d'activation BAC persistant, construit sur le
     // platformSettingsService déjà assemblé ci-dessus et semé depuis la
@@ -848,6 +865,36 @@ function buildPrimaryNavViewModel(
 }
 
 /**
+ * Permissions effectives du viewer pour les surfaces Imperia (sidebar +
+ * descripteur) : profil SSR UNION grants gouvernés
+ * (`config/capability-grants.json`), via le helper partagé des routes API
+ * (`resolveEffectivePermissions`) — le profil de session seul porte
+ * toujours `permissions: []`. FAIL-CLOSED déclaratif : toute erreur de
+ * résolution journalisée en erreur nommée retombe sur une liste vide
+ * (aucune page BAC déclarée n'est alors visible), jamais sur un défaut
+ * visible. Anonyme : pas d'enrichissement, profil seul.
+ */
+async function resolveImperiaViewerPermissions(
+  currentUser: UserProfile,
+  ssrAuth: SsrAuthContext,
+): Promise<readonly string[]> {
+  if (ssrAuth.kind === "anonymous") return currentUser.permissions;
+  try {
+    return await resolveEffectivePermissions({
+      currentUser,
+      tenantId: resolveTenantId(),
+      isAuthenticated: true,
+    });
+  } catch (err) {
+    logger.error(
+      "[imperia-nav] résolution des permissions effectives du viewer en échec — pages BAC masquées (fail-closed) :",
+      { message: err instanceof Error ? err.message : String(err) },
+    );
+    return [];
+  }
+}
+
+/**
  * Navigation secondaire d'une requête.
  *
  * 1. Si l'URL correspond à une surface déclarée (`experienceSurfaceRegistry`),
@@ -917,6 +964,52 @@ async function resolveSecondaryNavViewModel(
     ...(activeContributions !== undefined ? { activeContributions } : {}),
     ...(fallback !== undefined ? { fallback } : {}),
   });
+
+  // Sidebar Imperia — sections par BAC dérivées du registre d'expérience.
+  //
+  // Chemin PROUVÉ en production Shell pour `/imperia` : le kernel résout
+  // l'expérience une fois et la transmet en mode résolu (M-007) ; or
+  // `experienceSurfaceRegistry` ne contient aucune surface Imperia (seules
+  // les surfaces Spaces sont enregistrées), donc
+  // `buildExperienceSecondaryNav` retourne `undefined` et, sans ce
+  // branchement, le renderer retombait sur sa branche historique codée en
+  // dur à sections vides. Adaptateur minimal (migration-vers-moteur, voir
+  // `imperia-bac-nav.ts`) : base = le ViewModel moteur s'il existe, sinon
+  // le repli configuration (groupes natifs Gouvernance / Gestion
+  // Plateforme inchangés) ; sections BAC ajoutées APRÈS, toujours
+  // dérivées du registre à chaque résolution — aucun registre parallèle.
+  if (isImperiaBacId(bac.id)) {
+    const base = viewModel ?? fallback;
+    if (base === undefined) return undefined;
+    let registry: ReturnType<typeof createContributionRegistry>;
+    if (activeContributions !== undefined) {
+      try {
+        registry = createContributionRegistry();
+        for (const contribution of activeContributions) {
+          registry.register(contribution);
+        }
+      } catch (err) {
+        // Doublon/invalidité dans les contributions résolues : erreur
+        // nommée (le message du registre porte l'id), sections BAC
+        // masquées, groupes natifs conservés — jamais de second registre.
+        logger.error(
+          "[imperia-nav] contributions résolues inexploitables — sections BAC masquées (fail-closed) :",
+          { message: err instanceof Error ? err.message : String(err) },
+        );
+        return base;
+      }
+    } else {
+      registry = experienceContributionRegistry;
+    }
+    const bacGroups = buildImperiaBacNavGroups({
+      registry,
+      bacContributions: config?.bacContributions ?? [],
+      url,
+      visiblePermissions,
+      logger,
+    });
+    return appendImperiaBacNavGroups(base, bacGroups);
+  }
 
   // Switcher d'espace (acting-as) : uniquement sur le cadre du dashboard
   // Spaces, pendant la navigation dans le dashboard. Les espaces listés sont
@@ -1224,6 +1317,8 @@ async function handleRequest(
         buildSolaraServices,
         // Commerce : commandes (GET/POST /api/commerce/*).
         buildCommerceServices,
+        // Solidarity : coordination de crise (GET/POST /api/solidarity/*).
+        buildSolidarityServices,
         // Portfolio media (ADR-0054 Media-1) : handlers média uniquement.
         buildPortfolioServices,
         buildTrustServices,
@@ -1421,6 +1516,14 @@ async function handleRequest(
         (await bacOrchestrator.loadDescriptor(matchedApp.id)) ||
         bacOrchestrator.getDescriptor(matchedApp.id);
 
+      // Imperia uniquement : permissions EFFECTIVES du viewer (profil UNION
+      // grants gouvernés) pour le descripteur ET la sidebar — le profil de
+      // session seul porte toujours `permissions: []` (voir
+      // `resolveImperiaViewerPermissions`, fail-closed sur erreur).
+      const imperiaViewerPermissions = isImperiaBacId(cleanAppId)
+        ? await resolveImperiaViewerPermissions(currentUser, ssrAuth)
+        : undefined;
+
       if (descriptor) {
         // Least privilege for anonymous renders: BAC views must never see
         // member roles/permissions through the execution context.
@@ -1434,7 +1537,9 @@ async function handleRequest(
                 displayName: currentUser.name,
                 ...(currentUser.email ? { email: currentUser.email } : {}),
                 roles: [currentUser.role],
-                permissions: currentUser.permissions,
+                permissions: imperiaViewerPermissions
+                  ? [...imperiaViewerPermissions]
+                  : currentUser.permissions,
                 isAuthenticated: true as const,
               };
         const executionContext: BacExecutionContext = {
@@ -1475,7 +1580,7 @@ async function handleRequest(
         matchedApp,
         req.url || pathname,
         surfaceSpaceId,
-        currentUser.permissions,
+        imperiaViewerPermissions ?? currentUser.permissions,
         activePrincipalId,
         experienceState,
         { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
@@ -1544,6 +1649,10 @@ async function handleRequest(
         res.end(`<div style="font-family:sans-serif; text-align:center; padding:50px;"><h2 style="color:#ef4444;">Accès non autorisé</h2><a href="/" style="color:#6366f1;">&larr; Retour à l'accueil</a></div>`);
         return;
       }
+      // Même enrichment Imperia que la route BAC explicite (cf. ci-dessus).
+      const imperiaViewerPermissions = isImperiaBacId(cleanAppId)
+        ? await resolveImperiaViewerPermissions(currentUser, ssrAuth)
+        : undefined;
       const executionContext: BacExecutionContext = {
         // Lot 7 P1 : tenant résolu par requête (source unique, cf. ci-dessus).
         tenantId: resolveTenantId(),
@@ -1556,7 +1665,9 @@ async function handleRequest(
                 displayName: currentUser.name,
                 ...(currentUser.email ? { email: currentUser.email } : {}),
                 roles: [currentUser.role],
-                permissions: currentUser.permissions,
+                permissions: imperiaViewerPermissions
+                  ? [...imperiaViewerPermissions]
+                  : currentUser.permissions,
                 isAuthenticated: true as const,
               },
         theme: {
@@ -1584,7 +1695,7 @@ async function handleRequest(
         matchedApp,
         req.url || "/",
         surfaceSpaceId,
-        currentUser.permissions,
+        imperiaViewerPermissions ?? currentUser.permissions,
         activePrincipalId,
         experienceState,
         { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
