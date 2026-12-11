@@ -770,12 +770,44 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   READ COMMITTED + fusion metadata clé-à-clé (écart arbitré, documenté au port).
   Preuves boot réel à chaque lot (404 désactivé / 200 activé, webhook atteint son
   handler métier sous désactivation, toggle joignable BAC désactivé).
-  **Lot T2 restant** : démontage physique des registres (unregister routes/middlewares/
-  contributions, instance BacRuntime unique, fermeture des dépendances).
+  **Lot T2** : démontage physique des registres — livré ci-dessous (post-T2).
 - **Métriques finales quater 2026-12-10 (post-T1)** : suite complète **4117 passed /
   0 failed** (15 skipped, 3 todo, exit 0) ; build racine vert ; tsc racine 0 ;
   lint **32 erreurs / 69 warnings** inchangées, toutes en fichiers de programmes
   concurrents encore WT (inventaire identique aux métriques ter).
+- **M-006 T2 — démontage physique (arbitré, lots T2-1 + T2-2A/B)** :
+  T2-1 (`017e692` + sous-modules `e9da41e`/`39bbfc2`/`55a1c28`/`d5e0368`) : ownership canonique
+  rétro-compatible, `removeByOwner` routes/middlewares, `delete` TypedRegistry,
+  `removeByOwnerApp` experience, éviction orchestrateur (bug de résurrection par clé préfixée
+  trouvé et corrigé), instance `BacRuntime` unique conservée, primitives
+  `activateBac`/`deactivateBac` idempotentes ;
+  T2-2 lot A (`2ab0dea` + `755eb29`/`f7dffcf`/`7dcbd7f`) : prédicat webhook canonique en
+  contracts, owner `<bac>#webhook` séparé — `shutdown()` SAUTÉ pour les BACs à webhook
+  (chez Shifty il détruirait les services : faux succès dégradé prouvé sur le loader réel),
+  retrait sélectif des handlers agrégés capability et des closures Shell tagguées
+  (commerce = gate seul, limite documentée : webhook sur le même Router que le métier) ;
+  T2-2 lot B (`3ce1a94` + developer-portal `b69eaeb`) : toggle branché aux séquences
+  physiques transactionnelles — désactivation : persistance → gate → démontage
+  (`DEACTIVATION_PARTIAL_FAILURE` conservant l’état désactivé) ; réactivation : remontage
+  complet → persistance en dernier (`ACTIVATION_FAILED`) ; refus transitif des dépendances
+  (409) ; réconciliation idempotente au boot avant trafic (échec = boot refusé fail-closed) ;
+  tombstone catalogue portal prouvé au niveau service. HOLD levé sur preuves : les deux
+  systèmes de loaders (runtime `dynamicLoaders` jamais évincés par `deactivateBac` vs
+  orchestrateur SSR régénéré) rendent l’ordre runtime-puis-SSR correct.
+  Limites documentées : commerce gate-only en physique, surfaces Spaces experience non
+  taggées (retrait 0), cycle HTTP authentifié prouvé au niveau dispatcher (pas de session
+  admin réelle mintée en test), tombstone portal prouvé sur repo mémoire.
+- **Métriques finales quinquies 2026-12-11 (post-T2)** : suite complète **4201 passed /
+  5 failed** — les 5 échecs sont des flakes de charge classés (portfolio libvips ×2 +
+  command-center supervisor ×3), tous verts en relance isolée groupée (89/89) ; les lots
+  T2 eux-mêmes sont verts sur leurs suites ciblées et le boot réel.
+  **Attention mesure WT du jour** : tsc/build/lint relancés après coup dégradés par des
+  programmes concurrents EN COURS d’édition au même moment (beam `TS2769` dans
+  `beam-service-provider.ts`, lint 59E dont solidarity/beam) — fichiers hors périmètre
+  de ces lots, non touchés ; l’état commité de mes lots a été vérifié vert à chaque
+  commit (tsc 0, suites ciblées, boots réels). Réserves finales : format (c) attente
+  mainteneur/stabilisation WT ; lint des programmes WT (solidarity inclus, agent actif) ;
+  limites T2 documentées ci-dessus.
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
