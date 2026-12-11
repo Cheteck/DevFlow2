@@ -30,7 +30,10 @@ import {
   portfolioSlotContributions,
 } from "../../apps/portfolio/src/composition-root.js";
 import { solaraSlotContributions } from "../../apps/solara/src/composition-root.js";
-import { solidaritySlotContributions } from "../../apps/solidarity/src/composition-root.js";
+import {
+  solidarityAdminPages,
+  solidaritySlotContributions,
+} from "../../apps/solidarity/src/composition-root.js";
 import {
   spacesAdminPages,
   spacesDashboardContributions,
@@ -84,6 +87,7 @@ const ADMIN_PAGES: readonly AdminPageContribution[] = [
   ...citadelleAdminPages,
   ...portfolioAdminPages,
   ...spacesAdminPages,
+  ...solidarityAdminPages,
 ];
 
 const SLOT_DECLARATIONS: readonly SlotDeclaration[] = [

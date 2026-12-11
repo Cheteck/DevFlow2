@@ -180,7 +180,8 @@
         { "id": "sol-volunteers", "label": "Bénévoles (§2.6)", "icon": "groups", "route": "/solidarity?view=volunteers", "type": "navigate" },
         { "id": "sol-regles", "label": "Règles & Garanties", "icon": "fact_check", "route": "/solidarity?view=regles", "type": "navigate" },
         { "id": "sol-reports", "label": "Rapports OCHA / HXL", "icon": "summarize", "route": "/solidarity?view=reports", "type": "navigate" },
-        { "id": "sol-settings", "label": "Paramètres", "icon": "settings", "route": "/solidarity?view=settings", "type": "navigate" }
+        { "id": "sol-settings", "label": "Paramètres", "icon": "settings", "route": "/solidarity?view=settings", "type": "navigate" },
+        { "id": "sol-governance", "label": "Gouvernance", "icon": "admin_panel_settings", "route": "/solidarity?view=governance", "type": "navigate", "permission": "solidarity:governance:read:platform" }
       ]
     },
     {
