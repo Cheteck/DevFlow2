@@ -825,6 +825,22 @@ plutôt que résoudre deux fois dans le pipeline ; C4 par sous-lots validés ava
   fichiers seront formatés au fil de leurs prochaines modifications (formatage à la
   touche, écarts cosmétiques seulement). L'étape (c) est close en ce sens ; la réserve
   format (c) des métriques précédentes est résorbée par cette politique.
+- **Sidebar Imperia par BAC (retour utilisateur, arbitré)** : sections pliables par BAC
+  dans la sidebar Imperia (noms humains, pages déclarées filtrées par les permissions
+  réelles du viewer — fail-closed déclaratif : sans permission explicite, jamais affichée),
+  générées depuis le registre à chaque résolution sur le chemin réel prouvé (mode résolu
+  M-007 sans surface Imperia → adaptateur minimal commenté migration-vers-moteur, aucun
+  second registre) ; grille/détail avec identité BAC (breadcrumb, aria-current) ;
+  l'API `listGovernanceSlots` alignée fail-closed (permissions absentes = `[]`).
+  Preuve boot réel : groupes governance/platform/imperia.bac.{spaces,portfolio,solidarity},
+  aucun lien citadelle/booking sans leurs grants, détail avec breadcrumb.
+  Incident d'arbre partagé réparé en transparence : un commit concurrent a emporté le
+  staging parent dans un commit Solidarity puis l'a réécrit sans mes fichiers ; l'index
+  parent est resté intact et le lot a été recommité proprement par-dessus
+  (`08f141e`, gitlinks imperia `b0907a1` descendant du `4193030` concurrent — aucun
+  travail perdu des deux côtés). Limites assumées : harmonisation des fragments BAC
+  (doubles titres, liens sortants) en lot ultérieur par BAC ; pages admin Solara à déclarer
+  (lot séparé, après harmonisation — arbitrage ChatGPT).
 - **M-001 micro-zones ✅ (session autonome)** : payments mécanique `ea38f41` + typages
   `cc4dfc0` (subagent, revérifié) ; access-control résolution injectée `d1e8cf0`+bump `ca6cdf5` ;
   contracts casts HttpMethod `e3104ba`+bump `2120a36` ; mcp narrowing IPC `9d476f4`+bump `31ebf39`.
