@@ -154,34 +154,52 @@ function expectProblem(
   return problem;
 }
 
-let infoSpy: ReturnType<typeof vi.spyOn>;
 let warnSpy: ReturnType<typeof vi.spyOn>;
+let logSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  // ConsoleLogger route info+warn via console.log (record JSON) — voir observability.ts.
+  logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Appels d'audit du toggle réussi uniquement. */
+function parsedLogRecords(level: string, marker: string): unknown[][] {
+  const out: unknown[][] = [];
+  for (const call of logSpy.mock.calls) {
+    if (typeof call[0] !== "string") continue;
+    try {
+      const record = JSON.parse(call[0] as string) as {
+        level?: string;
+        message?: string;
+        fields?: Record<string, unknown>;
+      };
+      if (record.level === level && record.message?.includes(marker)) {
+        out.push([record.message, record.fields]);
+      }
+    } catch {
+      // Ligne non-JSON ignorée.
+    }
+  }
+  return out;
+}
+
+/** Appels d'audit du toggle réussi uniquement (normalisés [message, fields]). */
 function toggleAuditCalls(): unknown[][] {
-  return infoSpy.mock.calls.filter(
-    (call) =>
-      typeof call[0] === "string" &&
-      (call[0] as string).includes("Toggle BAC appliqué"),
-  );
+  return parsedLogRecords("info", "Toggle BAC appliqué");
 }
 
 /** Appels de refus d'autorisation uniquement. */
 function refusalWarnCalls(): unknown[][] {
-  return warnSpy.mock.calls.filter(
+  const legacy = warnSpy.mock.calls.filter(
     (call) =>
       typeof call[0] === "string" &&
       (call[0] as string).includes("Refus toggle BAC"),
   );
+  return [...legacy, ...parsedLogRecords("warn", "Refus toggle BAC")];
 }
 
 describe("routing (matchBacToggleRoute, segments exacts)", () => {
@@ -261,9 +279,11 @@ describe("dispatch système : toggle on->off->on et GET liste", () => {
     expect(Number.isFinite(Date.parse(String(payload["timestamp"])))).toBe(true);
     // Jamais de secret/signature/payload dans la trace d'audit.
     expect(JSON.stringify(payload)).not.toContain("enabled\":false,\"secret");
+    // Clés métier exactes (+ component lié du logger, sans payload).
     expect(Object.keys(payload).sort()).toEqual([
       "actor",
       "bacId",
+      "component",
       "enabled",
       "timestamp",
     ]);

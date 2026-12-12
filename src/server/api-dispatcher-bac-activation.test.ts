@@ -107,22 +107,43 @@ function expectGate404(
 }
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
+let logSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  // ConsoleLogger route les warns via console.log (record JSON {level,message,fields})
+  // depuis observability.ts — le spy warn seul ne les voit plus.
+  logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Warns d'exemption uniquement (les autres warns éventuels sont ignorés). */
+/** Warns d'exemption uniquement (les autres warns éventuels sont ignorés), normalisés [message, fields]. */
 function exemptionWarns(): unknown[][] {
-  return warnSpy.mock.calls.filter(
+  const legacy = warnSpy.mock.calls.filter(
     (call) =>
       typeof call[0] === "string" &&
       (call[0] as string).includes("Webhook exempté"),
   );
+  const logged: unknown[][] = [];
+  for (const call of logSpy.mock.calls) {
+    if (typeof call[0] !== "string") continue;
+    try {
+      const record = JSON.parse(call[0] as string) as {
+        level?: string;
+        message?: string;
+        fields?: Record<string, unknown>;
+      };
+      if (record.level === "warn" && record.message?.includes("Webhook exempté")) {
+        logged.push([record.message, record.fields]);
+      }
+    } catch {
+      // Ligne de log non-JSON : ignorée.
+    }
+  }
+  return [...legacy, ...logged];
 }
 
 describe("table curatée BAC -> préfixes (resolveBacActivationGate)", () => {
@@ -188,7 +209,6 @@ describe("table curatée BAC -> préfixes (resolveBacActivationGate)", () => {
     "/api/space/switches",
     // BAC sans préfixe dispatcher (no-op documenté).
     "/api/developer-portal/anything",
-    "/api/solidarity/anything",
     "/api/subscription/anything",
     "/api/inventory/anything",
     // Statique portfolio : gaté dans http-pipeline, pas dans cette table.
@@ -218,6 +238,13 @@ describe("table curatée BAC -> préfixes (resolveBacActivationGate)", () => {
     ]);
   });
 
+  it("solidarity : préfixe /api/solidarity gaté (surface dispatcher câblée)", () => {
+    expect(
+      BAC_ACTIVATION_GATE_TABLE.filter((e) => e.bacId === "solidarity"),
+    ).toEqual([{ bacId: "solidarity", kind: "prefix", path: "/api/solidarity" }]);
+    expect(resolveBacActivationGate("/api/solidarity/anything")?.bacId).toBe("solidarity");
+  });
+
   it("tri plus-long-d'abord (longueurs non croissantes)", () => {
     const lengths = BAC_ACTIVATION_GATE_TABLE.map((e) => e.path.length);
     expect(lengths).toEqual([...lengths].sort((a, b) => b - a));
@@ -225,7 +252,7 @@ describe("table curatée BAC -> préfixes (resolveBacActivationGate)", () => {
 
   it("aucun BAC no-op ni exemption plateforme dans la table", () => {
     const bacs = new Set(BAC_ACTIVATION_GATE_TABLE.map((e) => e.bacId));
-    for (const noop of ["developer-portal", "solidarity", "subscription", "inventory"]) {
+    for (const noop of ["developer-portal", "subscription", "inventory"]) {
       expect(bacs.has(noop)).toBe(false);
     }
     expect(BAC_ACTIVATION_GATE_TABLE.some((e) => e.path.startsWith("/api/trust"))).toBe(false);
@@ -590,11 +617,14 @@ describe("dispatch : exemptions webhook (warn seulement sur acceptation exempté
 
     const warns = exemptionWarns();
     expect(warns).toHaveLength(1);
-    // Champs structurés UNIQUEMENT : bac + chemin (jamais payload/secret).
-    expect(warns[0]![1]).toEqual({
-      bac: "payment-processing",
-      path: "/api/payments/webhook",
-    });
+    // Champs structurés : bac + chemin (+ component lié du logger) — jamais payload/secret.
+    expect(warns[0]![1]).toEqual(
+      expect.objectContaining({
+        bac: "payment-processing",
+        path: "/api/payments/webhook",
+      }),
+    );
+    expect(Object.keys(warns[0]![1] as object).sort()).toEqual(["bac", "component", "path"]);
     // Poursuite normale de la boucle : ici fallback historique du
     // dispatcher (aucun handler /api/payments/* enregistré au niveau
     // dispatcher) — le warn ci-dessus est la preuve de l'exemption.
@@ -619,10 +649,13 @@ describe("dispatch : exemptions webhook (warn seulement sur acceptation exempté
     expect(buildCommerceServices).toHaveBeenCalledTimes(1);
     const warns = exemptionWarns();
     expect(warns).toHaveLength(1);
-    expect(warns[0]![1]).toEqual({
-      bac: "commerce",
-      path: "/api/commerce/checkout/webhook",
-    });
+    expect(warns[0]![1]).toEqual(
+      expect.objectContaining({
+        bac: "commerce",
+        path: "/api/commerce/checkout/webhook",
+      }),
+    );
+    expect(Object.keys(warns[0]![1] as object).sort()).toEqual(["bac", "component", "path"]);
   });
 
   it("POST /api/shifty/webhooks/<segment> accepté : warn, puis boucle normale", async () => {
@@ -632,10 +665,13 @@ describe("dispatch : exemptions webhook (warn seulement sur acceptation exempté
 
     const warns = exemptionWarns();
     expect(warns).toHaveLength(1);
-    expect(warns[0]![1]).toEqual({
-      bac: "shifty",
-      path: "/api/shifty/webhooks/stripe_123",
-    });
+    expect(warns[0]![1]).toEqual(
+      expect.objectContaining({
+        bac: "shifty",
+        path: "/api/shifty/webhooks/stripe_123",
+      }),
+    );
+    expect(Object.keys(warns[0]![1] as object).sort()).toEqual(["bac", "component", "path"]);
     expectGate404(state, "/api/shifty/webhooks/stripe_123");
   });
 
