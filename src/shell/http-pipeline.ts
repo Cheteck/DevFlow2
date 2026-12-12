@@ -938,8 +938,8 @@ function buildPrimaryNavViewModel(
 }
 
 /**
- * Permissions effectives du viewer pour les surfaces Imperia (sidebar +
- * descripteur) : profil SSR UNION grants gouvernés
+ * Permissions effectives du viewer pour les descripteurs BAC et la
+ * navigation secondaire (tous BAC) : profil SSR UNION grants gouvernés
  * (`config/capability-grants.json`), via le helper partagé des routes API
  * (`resolveEffectivePermissions`) — le profil de session seul porte
  * toujours `permissions: []`. FAIL-CLOSED déclaratif : toute erreur de
@@ -947,7 +947,7 @@ function buildPrimaryNavViewModel(
  * (aucune page BAC déclarée n'est alors visible), jamais sur un défaut
  * visible. Anonyme : pas d'enrichissement, profil seul.
  */
-async function resolveImperiaViewerPermissions(
+async function resolveViewerEffectivePermissions(
   currentUser: UserProfile,
   ssrAuth: SsrAuthContext,
 ): Promise<readonly string[]> {
@@ -960,7 +960,7 @@ async function resolveImperiaViewerPermissions(
     });
   } catch (err) {
     logger.error(
-      "[imperia-nav] résolution des permissions effectives du viewer en échec — pages BAC masquées (fail-closed) :",
+      "[viewer-permissions] résolution des permissions effectives du viewer en échec — pages BAC masquées (fail-closed) :",
       { message: err instanceof Error ? err.message : String(err) },
     );
     return [];
@@ -1755,13 +1755,14 @@ async function handleRequest(
         (await bacOrchestrator.loadDescriptor(matchedApp.id)) ||
         bacOrchestrator.getDescriptor(matchedApp.id);
 
-      // Imperia uniquement : permissions EFFECTIVES du viewer (profil UNION
-      // grants gouvernés) pour le descripteur ET la sidebar — le profil de
-      // session seul porte toujours `permissions: []` (voir
-      // `resolveImperiaViewerPermissions`, fail-closed sur erreur).
-      const imperiaViewerPermissions = isImperiaBacId(cleanAppId)
-        ? await resolveImperiaViewerPermissions(currentUser, ssrAuth)
-        : undefined;
+      // Permissions EFFECTIVES du viewer (profil UNION grants gouvernés)
+      // pour le descripteur ET la navigation secondaire, tous BAC — le
+      // profil de session seul porte toujours `permissions: []` (voir
+      // `resolveViewerEffectivePermissions`, fail-closed sur erreur).
+      const viewerPermissions = await resolveViewerEffectivePermissions(
+        currentUser,
+        ssrAuth,
+      );
 
       if (descriptor) {
         // Least privilege for anonymous renders: BAC views must never see
@@ -1776,8 +1777,8 @@ async function handleRequest(
                 displayName: currentUser.name,
                 ...(currentUser.email ? { email: currentUser.email } : {}),
                 roles: [currentUser.role],
-                permissions: imperiaViewerPermissions
-                  ? [...imperiaViewerPermissions]
+                permissions: viewerPermissions
+                  ? [...viewerPermissions]
                   : currentUser.permissions,
                 isAuthenticated: true as const,
               };
@@ -1819,7 +1820,7 @@ async function handleRequest(
         matchedApp,
         req.url || pathname,
         surfaceSpaceId,
-        imperiaViewerPermissions ?? currentUser.permissions,
+        viewerPermissions ?? currentUser.permissions,
         activePrincipalId,
         experienceState,
         { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
@@ -1888,10 +1889,12 @@ async function handleRequest(
         res.end(`<div style="font-family:sans-serif; text-align:center; padding:50px;"><h2 style="color:#ef4444;">Accès non autorisé</h2><a href="/" style="color:#6366f1;">&larr; Retour à l'accueil</a></div>`);
         return;
       }
-      // Même enrichment Imperia que la route BAC explicite (cf. ci-dessus).
-      const imperiaViewerPermissions = isImperiaBacId(cleanAppId)
-        ? await resolveImperiaViewerPermissions(currentUser, ssrAuth)
-        : undefined;
+      // Même résolution des permissions effectives que la route BAC
+      // explicite (cf. ci-dessus).
+      const viewerPermissions = await resolveViewerEffectivePermissions(
+        currentUser,
+        ssrAuth,
+      );
       const executionContext: BacExecutionContext = {
         // Lot 7 P1 : tenant résolu par requête (source unique, cf. ci-dessus).
         tenantId: resolveTenantId(),
@@ -1904,8 +1907,8 @@ async function handleRequest(
                 displayName: currentUser.name,
                 ...(currentUser.email ? { email: currentUser.email } : {}),
                 roles: [currentUser.role],
-                permissions: imperiaViewerPermissions
-                  ? [...imperiaViewerPermissions]
+                permissions: viewerPermissions
+                  ? [...viewerPermissions]
                   : currentUser.permissions,
                 isAuthenticated: true as const,
               },
@@ -1934,7 +1937,7 @@ async function handleRequest(
         matchedApp,
         req.url || "/",
         surfaceSpaceId,
-        imperiaViewerPermissions ?? currentUser.permissions,
+        viewerPermissions ?? currentUser.permissions,
         activePrincipalId,
         experienceState,
         { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
