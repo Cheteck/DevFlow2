@@ -5,6 +5,16 @@
  * Déclaration idempotente (upsert versionné Booking), slot réutilisé par
  * fenêtre, suspension gardée provider côté Booking.
  */
+/** Vue minimale d'une réservation Booking pour la lecture déléguée (P4c.2a) — aucun type Booking importé. */
+export interface BookingReservationView {
+  id: string;
+  customerId: string;
+  /** Statut Booking brut (« confirmed », « held », « cancelled »…) — jamais réinterprété. */
+  status: string;
+  createdAt: string;
+  holdExpiresAt?: string;
+}
+
 export interface BookingSessionPort {
   declareSessionResource(args: {
     providerId: string;
@@ -31,4 +41,21 @@ export interface BookingSessionPort {
     capacity: number;
     actorId: string;
   }): Promise<{ slotId: string }>;
+
+  /**
+   * P4c.2a — lecture des réservations d'un slot (organisateur fournisseur :
+   * droits vérifiés côté Booking). Toute erreur Booking est propagée —
+   * jamais de liste vide simulée en cas d'indisponibilité.
+   */
+  listSlotReservationsForProvider(args: {
+    providerId: string;
+    slotId: string;
+    actorId: string;
+  }): Promise<BookingReservationView[]>;
+
+  /** P4c.2a — lecture des réservations propres de l'acteur sur un slot. */
+  listMySlotReservations(args: {
+    slotId: string;
+    customerId: string;
+  }): Promise<BookingReservationView[]>;
 }

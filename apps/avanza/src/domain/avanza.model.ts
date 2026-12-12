@@ -604,6 +604,24 @@ export interface DelegateSessionResult {
   commitment: EventResourceCommitment;
 }
 
+/** Entrée unifiée de lecture des inscriptions d'une session (P4c.2a). */
+export interface SessionRegistrationView {
+  /** Id d'inscription interne ou de réservation Booking selon la source. */
+  id: string;
+  actorId: string;
+  /** Statut source : confirmed|waitlisted|cancelled (interne) ; statut Booking brut (délégué). */
+  status: string;
+  createdAt: string;
+  holdExpiresAt?: string;
+  mine: boolean;
+}
+
+export interface ListSessionRegistrationsResult {
+  session: EventSession;
+  source: "internal" | "booking";
+  registrations: SessionRegistrationView[];
+}
+
 export interface AuditRecord {
   id: string;
   eventId?: string;

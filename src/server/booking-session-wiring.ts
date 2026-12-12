@@ -78,6 +78,38 @@ export function createBookingSessionPort(db: DatabasePort): BookingSessionPort {
           return mapBookingError(err);
         }
       },
+      async listSlotReservationsForProvider(args) {
+        try {
+          const rows = await booking.listReservationsByProvider(args.providerId, args.actorId);
+          return rows
+            .filter((r) => r.slotId === args.slotId)
+            .map((r) => ({
+              id: r.id,
+              customerId: r.customerId,
+              status: r.status,
+              createdAt: r.createdAt,
+              holdExpiresAt: r.holdExpiresAt,
+            }));
+        } catch (err) {
+          return mapBookingError(err);
+        }
+      },
+      async listMySlotReservations(args) {
+        try {
+          const rows = await booking.listReservationsByCustomer(args.customerId);
+          return rows
+            .filter((r) => r.slotId === args.slotId)
+            .map((r) => ({
+              id: r.id,
+              customerId: r.customerId,
+              status: r.status,
+              createdAt: r.createdAt,
+              holdExpiresAt: r.holdExpiresAt,
+            }));
+        } catch (err) {
+          return mapBookingError(err);
+        }
+      },
       async ensureSessionSlot(args) {
         try {
           const existing = (await booking.listSlots({ providerId: args.providerId })).find(

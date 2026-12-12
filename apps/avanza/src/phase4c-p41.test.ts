@@ -33,6 +33,12 @@ function fakePort(state: FakeState): BookingSessionPort {
       state.calls.push(`slot:${args.capacity}`);
       return { slotId: "slot-test-1" };
     },
+    async listSlotReservationsForProvider() {
+      return [];
+    },
+    async listMySlotReservations() {
+      return [];
+    },
   };
 }
 

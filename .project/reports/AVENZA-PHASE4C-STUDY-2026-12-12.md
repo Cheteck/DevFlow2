@@ -86,4 +86,22 @@ Preuves :
 - **Navigateur réel** : délégation (201, commitment `suspended`, slot créé) → publication refusée à juste titre sous occurrence annulée (garde D-B3 en réel) → sur un événement frais : délégation→publication→recherche Booking `event.session` trouvant la ressource→**réservation Booking confirmée** (éligibilité traversée de bout en bout via HTTP Shell)→annulation de session propre.
 - Suites : Booking **59/59**, Avenza **122/122** (116 + 6 P4c.1, boot inclus sur les manifestes étendus).
 
+## 6. P4c.2a implémentée (2026-12-12) — lecture déléguée
+
+Commits P4c.0+P4c.1 : Booking `fc1e68c`, racine `d598fa4`.
+
+- **Reader** : `BookingSessionPort.listSlotReservationsForProvider` (lecture fournisseur gardée côté Booking : `listReservationsByProvider` filtrée sur le slot) et `listMySlotReservations` (lecture client : `listReservationsByCustomer` filtrée sur le slot) ; vues typées minimales sans import Booking côté Avenza ; erreurs Booking mappées (403/400) et **toujours propagées** — jamais de repli en liste vide.
+- **Service** `listSessionRegistrations(eventId, sessionId, actor)` : scope vérifié (session de l’occurrence de l’URL, sinon 404 scopé), gate `getEventVisible(occurrence)`, organisateurs étendus ⇒ toutes les réservations du slot ; autres acteurs ⇒ les leurs seulement (`mine` calculé) ; statuts Booking bruts préservés (`held` distinct de `confirmed`, `holdExpiresAt` exposé) ; aucune écriture locale en mode délégué. Mode interne inchangé (registrations P4b, organisateur tout / acteur les siennes).
+- **HTTP** : `GET /avanza/events/:id/sessions/:sessionId/registrations` gardé `event:read` (401 anonyme prouvé).
+
+Preuves :
+- Unitaires P4c.2a (**6**) : organisateur voit confirmed+held distingués via le chemin provider ; acteur voit les siennes (`mine:true`), tiers sans réservation voit [] légitime ; panne du port propagée (jamais de vide simulé) ; port absent sur session déléguée ⇒ erreur explicite ; scope session↔occurrence 404 ; mode interne inchangé (organisateur/acteur) ; HTTP 401/403/200.
+- **Base réelle via wiring Shell** : délégation+publication via les services câblés → réservation Booking de bob après inscription confirmée ⇒ lecture organisateur = 1 entrée `confirmed` (id Booking réel), lecture bob = la sienne (`mine:true`), lecture carol (inscrite à l’occurrence, aucune résa) = [] légitime sans fuite ; nettoyage vérifié.
+- **Navigateur réel** : `GET …/sessions` montre la session déléguée (`authority:"booking"`) ; `GET …/registrations` organisateur ⇒ 200 `source:"booking"` ; sans cookies ⇒ 401.
+- Suites : Avenza **128/128** (122 + 6 P4c.2a).
+
+**Restant en HOLD** : P4c.2b (dégradation/indisponibilité Booking en lecture : timeouts, réponses invalides — preuve systématique qu’aucune panne ne devient liste vide ni disponibilité fictive) et P4c.3 (exécution reprenable des compensations).
+
+**Verdict ChatGPT revue P4c.2a (2026-12-12) : GO commit.** « La frontière entre P4c.2a et P4c.2b est correctement respectée. » Réserve P1 conservée pour P4c.2b : la propagation d’erreur est démontrée, pas encore les comportements face aux timeouts, indisponibilités réseau, réponses invalides ou erreurs transitoires. Le choix `event:read` sans capability dédiée est validé (patron existant). P4c.2b et P4c.3 restent en HOLD.
+
 **Verdict ChatGPT revue P4c.0/P4c.1 (2026-12-12) : GO commit.** Conditions P4c.1 levées (fournisseur explicite validé par Booking sans commitment en échec ; idempotence prouvée sur les scénarios — pas encore toutes les courses concurrentes ; publication cohérente fail-closed des deux sens ; anti-contournement au niveau service). Réserve P1 conservée : la séquence déclaration→slot→suspension→transaction locale peut laisser des ressources Booking orphelines si une étape intermédiaire échoue — non bloquant pour ce commit tant que ces états restent détectables et récupérables ; ne jamais les considérer comme des engagements cohérents tant que le commitment n’est pas persisté. **P4c.2 scindée** : P4c.2a lecture déléguée (reader par slot, visibilité organisateur/acteur, confirmed≠held) — HOLD ; P4c.2b dégradation/indisponibilité (une panne Booking ne devient jamais liste vide ni disponibilité fictive) — HOLD. **P4c.3 HOLD maintenu** : aucune exécution reprenable démontrée (progression persistée, reprise après panne à prouver).

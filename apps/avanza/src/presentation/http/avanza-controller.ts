@@ -363,6 +363,17 @@ export class AvanzaController extends Controller {
     });
   }
 
+  /** Lecture des inscriptions d'une session (P4c.2a) : gardée event:read, filtrage au service. */
+  async listSessionRegistrations(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_READ, async () => {
+      const id = req.params?.["id"];
+      const sessionId = req.params?.["sessionId"];
+      if (!id || !sessionId) return this.badRequest("Paramètres id/sessionId manquants");
+      const result = await this.service.listSessionRegistrations(id, sessionId, actorOf(req));
+      return this.json({ success: true, session: result.session, source: result.source, registrations: result.registrations });
+    });
+  }
+
   private transition(to: string) {
     return async (req: HttpRequest): Promise<HttpResponse> =>
       this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
@@ -732,6 +743,7 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.post(`${base}/:id/sessions/:sessionId/reschedule`, (req) => controller.rescheduleSession(req));
     router.post(`${base}/:id/sessions/:sessionId/delegate`, (req) => controller.delegateSession(req));
     router.post(`${base}/:id/sessions/:sessionId/registrations`, (req) => controller.registerForSession(req));
+    router.get(`${base}/:id/sessions/:sessionId/registrations`, (req) => controller.listSessionRegistrations(req));
     router.post(`${base}/:id/sessions/:sessionId/registrations/:registrationId/cancel`, (req) =>
       controller.cancelSessionRegistration(req),
     );

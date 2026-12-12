@@ -34,6 +34,7 @@ import type {
   EventResourceCommitment,
   EventSession,
   GetSeriesResult,
+  ListSessionRegistrationsResult,
   RegisterSessionResult,
   SpaceCollaboration,
   ViewerAgendaEntry,
@@ -2219,6 +2220,78 @@ export class AvanzaService {
       });
       return { session: updatedSession, commitment };
     });
+  }
+
+  /**
+   * Lecture des inscriptions d'une session (P4c.2a) : visibilité de
+   * l'occurrence d'abord (`getEventVisible`) ; organisateurs étendus ⇒ toutes
+   * les inscriptions, autres acteurs ⇒ les leurs uniquement. Mode interne :
+   * `SessionRegistration` Avenza. Mode délégué : lecture Booking à la
+   * demande via le port (statuts bruts — `held` jamais assimilé à confirmé),
+   * aucune écriture locale ; port absent ou Booking en erreur ⇒ erreur
+   * explicite, jamais de liste vide simulée (dégradation traitée en P4c.2b).
+   */
+  async listSessionRegistrations(
+    eventId: string,
+    sessionId: string,
+    actor?: ActorReference | null,
+  ): Promise<ListSessionRegistrationsResult> {
+    const session = await this.requireSession(sessionId);
+    if (session.eventId !== eventId) throw new SessionNotFoundError(sessionId);
+    const event = await this.getEventVisible(eventId, actor ?? null);
+    const isOrganizer = await this.isOrganizerExtended(event, actor ?? null);
+
+    if (session.capacityAuthority === "internal") {
+      const regs = await this.repository.listSessionRegistrationsBySession(sessionId);
+      const visible = isOrganizer
+        ? regs
+        : actor
+          ? regs.filter((r) => actorEquals(r.actor, actor))
+          : [];
+      return {
+        session,
+        source: "internal",
+        registrations: visible.map((r) => ({
+          id: r.id,
+          actorId: r.actor.actorId,
+          status: r.registration,
+          createdAt: r.createdAt,
+          mine: !!actor && actorEquals(r.actor, actor),
+        })),
+      };
+    }
+
+    const commitment = await this.repository.getCommitmentBySession(sessionId);
+    if (!commitment) {
+      throw new AvanzaValidationError("Commitment introuvable pour cette session déléguée.");
+    }
+    if (!this.bookingSessionPort) {
+      throw new AvanzaValidationError(
+        "Port Booking indisponible sur cet hôte : lecture des inscriptions déléguées impossible (état dégradé explicite).",
+      );
+    }
+    const port = this.bookingSessionPort;
+    const views = isOrganizer && actor
+      ? await port.listSlotReservationsForProvider({
+          providerId: commitment.providerId,
+          slotId: commitment.slotId,
+          actorId: actor.actorId,
+        })
+      : actor
+        ? await port.listMySlotReservations({ slotId: commitment.slotId, customerId: actor.actorId })
+        : [];
+    return {
+      session,
+      source: "booking",
+      registrations: views.map((v) => ({
+        id: v.id,
+        actorId: v.customerId,
+        status: v.status,
+        createdAt: v.createdAt,
+        holdExpiresAt: v.holdExpiresAt,
+        mine: !!actor && v.customerId === actor.actorId,
+      })),
+    };
   }
 
   /**
