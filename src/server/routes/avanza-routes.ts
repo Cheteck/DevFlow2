@@ -33,7 +33,14 @@ function sendJson(res: http.ServerResponse, response: HttpResponse): void {
     "Content-Type": "application/json; charset=utf-8",
     ...(response.headers ?? {}),
   };
-  const data = response.body === undefined ? "" : JSON.stringify(response.body);
+  // Corps texte brut (pages HTML de contenu négocié, ex. publications) :
+  // jamais re-sérialisé en chaîne JSON — même patron que booking-routes.
+  const data =
+    response.body === undefined
+      ? ""
+      : typeof response.body === "string"
+        ? response.body
+        : JSON.stringify(response.body);
   headers["Content-Length"] = Buffer.byteLength(data, "utf-8");
   res.writeHead(response.statusCode, headers);
   res.end(data);

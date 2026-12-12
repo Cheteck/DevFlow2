@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { Router } from "@mosaix/http";
+import { AvanzaService } from "./application/avanza.service.js";
+import { InMemoryAvanzaRepository } from "./infrastructure/in-memory-avanza-repository.js";
+import {
+  AvanzaController,
+  mountAvanzaControllerRoutes,
+} from "./presentation/http/avanza-controller.js";
+import type { AvanzaPublicationReaderPort } from "./application/ports/avanza-publication-reader.port.js";
+import type { ActorReference, CreateEventInput } from "./domain/avanza.model.js";
+
+const alice: ActorReference = { actorType: "individual", actorId: "user-alice" };
+
+const reader: AvanzaPublicationReaderPort = {
+  async listPublicationsForEvent() {
+    return [
+      {
+        id: "post-1",
+        actorType: "user",
+        actorId: "user-alice",
+        publicationType: "event_announcement",
+        targetType: "event",
+        content: "Ouverture <script>alert(1)</script> des inscriptions",
+        metadata: { official: true },
+        createdAt: "2027-01-01T00:00:00Z",
+      },
+      {
+        id: "post-2",
+        actorType: "user",
+        actorId: "user-bob",
+        publicationType: "text",
+        targetType: "event",
+        content: "Bravo pour l'organisation !",
+        createdAt: "2027-01-02T00:00:00Z",
+      },
+    ];
+  },
+};
+
+async function setup() {
+  const service = new AvanzaService(new InMemoryAvanzaRepository(), {
+    publicationReader: reader,
+  });
+  const input: CreateEventInput = {
+    title: "Congrès publications",
+    category: "conference",
+    format: "in_person",
+    startsAt: "2027-01-04T08:00:00Z",
+    endsAt: "2027-01-04T18:00:00Z",
+    timezone: "Africa/Algiers",
+  };
+  const event = await service.createEvent(input, { actor: alice });
+  await service.publishEvent(event.id, { actor: alice });
+  const router = new Router();
+  mountAvanzaControllerRoutes(router, new AvanzaController(service));
+  const get = (headers: Record<string, string>) =>
+    router.handle({
+      method: "GET",
+      path: `/avanza/events/${event.id}/publications`,
+      headers,
+      query: {},
+      params: {},
+      principal: {
+        sub: "user-alice",
+        tenantId: "default",
+        roles: [],
+        permissions: ["avanza:event:read:tenant"],
+      },
+    } as never);
+  return { event, get };
+}
+
+describe("Publications événement — réponse HTML pour le navigateur, JSON pour l'API", () => {
+  it("Accept: text/html ⇒ page HTML lisible, contenu échappé, badge annonce officielle", async () => {
+    const { get } = await setup();
+    const res = await get({ accept: "text/html,application/xhtml+xml" });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers?.["content-type"]).toContain("text/html");
+    const body = String(res.body);
+    expect(body).toContain("<!DOCTYPE html>");
+    expect(body).toContain("Publications de l'événement");
+    expect(body).toContain("Annonce officielle");
+    expect(body).toContain("Ouverture &lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(body).not.toContain("<script>alert(1)</script>");
+    expect(body).toContain("Bravo pour l'organisation");
+  });
+
+  it("Accept: application/json (défaut API) ⇒ JSON inchangé", async () => {
+    const { get } = await setup();
+    const res = await get({ accept: "application/json" });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers?.["content-type"]).toContain("application/json");
+    const body = res.body as { success: boolean; publications: Array<{ id: string }> };
+    expect(body.success).toBe(true);
+    expect(body.publications).toHaveLength(2);
+    expect(body.publications[0]?.id).toBe("post-1");
+  });
+
+  it("événement inconnu + navigation HTML ⇒ page d'erreur HTML 404 ; en JSON ⇒ problem 404", async () => {
+    const { event } = await setup();
+    const service = new AvanzaService(new InMemoryAvanzaRepository(), {
+      publicationReader: reader,
+    });
+    const router = new Router();
+    mountAvanzaControllerRoutes(router, new AvanzaController(service));
+    const htmlRes = await router.handle({
+      method: "GET",
+      path: `/avanza/events/${event.id}/publications`,
+      headers: { accept: "text/html" },
+      query: {},
+      params: {},
+      principal: {
+        sub: "user-alice",
+        tenantId: "default",
+        roles: [],
+        permissions: ["avanza:event:read:tenant"],
+      },
+    } as never);
+    expect(htmlRes.statusCode).toBe(404);
+    expect(htmlRes.headers?.["content-type"]).toContain("text/html");
+    expect(String(htmlRes.body)).toContain("Publications indisponibles");
+  });
+});

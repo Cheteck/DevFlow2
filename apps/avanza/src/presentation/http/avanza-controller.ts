@@ -89,6 +89,82 @@ function actorOf(req: HttpRequest): ActorReference {
   };
 }
 
+function escapeHtmlPublications(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function publicationField(post: unknown, key: string): string {
+  if (post === null || typeof post !== "object") return "";
+  const value = (post as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : "";
+}
+
+const PUBLICATIONS_PAGE_CSS = [
+  "body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#161616;color:#f5f5f5;margin:0;padding:2rem 1rem}",
+  "main{max-width:56rem;margin:0 auto}",
+  "h1{font-size:1.5rem;margin:0 0 .25rem}",
+  ".sub{color:rgba(255,255,255,.6);font-size:.875rem;margin:0 0 1.5rem}",
+  ".card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);border-radius:.75rem;padding:1rem 1.25rem;margin-bottom:1rem}",
+  ".badge{display:inline-block;border-radius:9999px;background:rgba(16,185,129,.15);color:#6ee7b7;font-size:.75rem;font-weight:500;padding:.125rem .5rem;margin-right:.5rem}",
+  ".badge-announcement{background:rgba(14,165,233,.15);color:#7dd3fc}",
+  ".meta{color:rgba(255,255,255,.55);font-size:.8rem;margin-top:.5rem}",
+  ".content{white-space:pre-wrap;line-height:1.6;margin:.5rem 0 0}",
+  ".empty{border:1px dashed rgba(255,255,255,.15);border-radius:.75rem;padding:2rem;text-align:center;color:rgba(255,255,255,.55)}",
+  "a{color:#38bdf8}",
+].join("");
+
+function renderEventPublicationsPage(eventId: string, publications: readonly unknown[]): string {
+  const cards =
+    publications.length === 0
+      ? '<p class="empty">Aucune publication pour cet événement pour le moment.</p>'
+      : publications
+          .map((post) => {
+            const type = publicationField(post, "publicationType") || "publication";
+            const isAnnouncement = type === "event_announcement";
+            const actor = [publicationField(post, "actorType"), publicationField(post, "actorId")]
+              .filter(Boolean)
+              .join(" · ");
+            const createdAt = publicationField(post, "createdAt");
+            return [
+              '<article class="card">',
+              `<span class="badge${isAnnouncement ? " badge-announcement" : ""}">${escapeHtmlPublications(isAnnouncement ? "Annonce officielle" : type)}</span>`,
+              `<p class="content">${escapeHtmlPublications(publicationField(post, "content"))}</p>`,
+              `<p class="meta">${escapeHtmlPublications([actor, createdAt].filter(Boolean).join(" — "))}</p>`,
+              "</article>",
+            ].join("");
+          })
+          .join("");
+  return [
+    "<!DOCTYPE html>",
+    '<html lang="fr"><head><meta charset="utf-8" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+    `<title>Publications — événement ${escapeHtmlPublications(eventId)}</title>`,
+    `<style>${PUBLICATIONS_PAGE_CSS}</style></head><body><main>`,
+    "<h1>Publications de l'événement</h1>",
+    '<p class="sub">Annonces et publications sociales lues chez Solara (aucune copie locale). <a href="/avanza">← Retour à Avenza</a></p>',
+    cards,
+    "</main></body></html>",
+  ].join("");
+}
+
+function renderPublicationsErrorPage(message: string): string {
+  return [
+    "<!DOCTYPE html>",
+    '<html lang="fr"><head><meta charset="utf-8" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+    "<title>Publications — erreur</title>",
+    `<style>${PUBLICATIONS_PAGE_CSS}</style></head><body><main>`,
+    "<h1>Publications indisponibles</h1>",
+    `<p class="sub">${escapeHtmlPublications(message)}</p>`,
+    '<p><a href="/avanza">← Retour à Avenza</a></p>',
+    "</main></body></html>",
+  ].join("");
+}
+
 function bodyOf<T>(req: HttpRequest): Partial<T> {
   const body = req.body;
   if (typeof body === "string") {
@@ -697,16 +773,50 @@ export class AvanzaController extends Controller {
     });
   }
 
+  /**
+   * Publications d'un événement (Solara, lecture seule). Négociation de
+   * contenu : navigation navigateur (`Accept: text/html`) ⇒ page HTML
+   * lisible rendue serveur ; clients API ⇒ JSON inchangé. Les erreurs
+   * suivent le même mode (page d'erreur HTML ou problem JSON).
+   */
   async listEventPublications(req: HttpRequest): Promise<HttpResponse> {
-    return this.unguarded(async () => {
+    const wantsHtml = (header(req, "accept") ?? "").includes("text/html");
+    const htmlResponse = (html: string, statusCode = 200): HttpResponse<string> => ({
+      statusCode,
+      headers: { "content-type": "text/html; charset=utf-8" },
+      body: html,
+    });
+    try {
       const id = req.params?.["id"];
-      if (!id) return this.badRequest("Paramètre id manquant");
+      if (!id) {
+        return wantsHtml
+          ? htmlResponse(renderPublicationsErrorPage("Paramètre id manquant"), 400)
+          : this.badRequest("Paramètre id manquant");
+      }
       const publications = await this.service.listEventPublications(
         id,
         req.principal ? actorOf(req) : null,
       );
+      if (wantsHtml) return htmlResponse(renderEventPublicationsPage(id, publications));
       return this.json({ success: true, publications });
-    });
+    } catch (err) {
+      if (!wantsHtml) return this.errorResponse(err);
+      const status =
+        err instanceof EventNotFoundError || err instanceof EventNotVisibleError
+          ? 404
+          : err instanceof AvanzaValidationError
+            ? 400
+            : err instanceof ForbiddenEventActionError || err instanceof DelegationRequiredError
+              ? 403
+              : 500;
+      const message =
+        err instanceof EventNotVisibleError
+          ? "Not Found"
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      return htmlResponse(renderPublicationsErrorPage(message), status);
+    }
   }
 
   async inviteSpace(req: HttpRequest): Promise<HttpResponse> {
