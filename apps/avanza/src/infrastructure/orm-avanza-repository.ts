@@ -38,6 +38,7 @@ import {
   SessionNotFoundError,
   SessionRegistrationNotFoundError,
 } from "../domain/avanza.errors.js";
+import { assertEventTransition } from "../domain/event-lifecycle.js";
 
 class AvanzaEventRow extends Model {
   static override tableName = "avanza_events";
@@ -509,48 +510,179 @@ export class OrmAvanzaRepository
     }
   }
 
+  /** Verrou consultatif transactionnel par occurrence (ordre global : occurrence → sessions triées). */
+  private async lockOccurrenceTx(tx: DatabaseConnection, eventId: string): Promise<void> {
+    if (this.dialect !== "postgres") return;
+    await tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", [`avanza:event:${eventId}`]);
+  }
+
   /**
-   * Annulation de série atomique (P4.2) : vérifications d'existence puis
-   * écritures série + occurrences + audits dans une seule transaction —
-   * tout ou rien. Série absente ⇒ `SeriesNotFoundError` avant écriture.
+   * Cascade d'annulation d'occurrences dans la transaction courante (P4b.3,
+   * partagée cancelEvent/cancelSeries) : occurrences triées par
+   * (startsAt, id), verrous occurrence puis sessions triées par id,
+   * relectures autoritatives, écritures + audits des seuls effets réels.
+   */
+  private async cascadeCancelOccurrencesTx(args: {
+    repoFor: <U extends Model>(
+      modelCtor: new () => U,
+      tableName?: string,
+      primaryKey?: string,
+    ) => Repository<U>;
+    tx: DatabaseConnection;
+    cancelledOccurrences: AvanzaEvent[];
+    actor: ActorReference;
+    now: string;
+  }): Promise<{
+    cancelledOccurrences: AvanzaEvent[];
+    cancelledSessions: EventSession[];
+    cancelledRegistrations: SessionRegistration[];
+  }> {
+    const eventsRepo = args.repoFor(AvanzaEventRow, "avanza_events", "id");
+    const sessionsRepo = args.repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+    const regsRepo = args.repoFor(AvanzaSessionRegistrationRow, "avanza_session_registrations", "id");
+    const auditsRepo = args.repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+    const sorted = [...args.cancelledOccurrences].sort(
+      (a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id),
+    );
+    const effectiveOccurrences: AvanzaEvent[] = [];
+    const cancelledSessions: EventSession[] = [];
+    const cancelledRegistrations: SessionRegistration[] = [];
+    for (const snapshot of sorted) {
+      await this.lockOccurrenceTx(args.tx, snapshot.id);
+      const freshRows = await eventsRepo.executeQuery(
+        eventsRepo.query().select("data").where("id", "=", snapshot.id).limit(1),
+      );
+      const fresh = parseData<AvanzaEvent>(freshRows[0]?.data);
+      if (!fresh) throw new EventNotFoundError(snapshot.id);
+      const sessionRows = await sessionsRepo.executeQuery(
+        sessionsRepo.query().select("data").where("eventId", "=", snapshot.id),
+      );
+      const sessionIds = sessionRows
+        .map((r) => parseData<EventSession>(r.data)?.id)
+        .filter((id): id is string => typeof id === "string")
+        .sort();
+      for (const sessionId of sessionIds) await this.lockSessionTx(args.tx, sessionId);
+      for (const sessionId of sessionIds) {
+        const rows2 = await sessionsRepo.executeQuery(
+          sessionsRepo.query().select("data").where("id", "=", sessionId).limit(1),
+        );
+        const session = parseData<EventSession>(rows2[0]?.data);
+        if (!session || session.status === "cancelled") continue;
+        const cancelledSession: EventSession = {
+          ...session,
+          status: "cancelled",
+          cancelledAt: args.now,
+          updatedAt: args.now,
+        };
+        await sessionsRepo.upsert(this.sessionRow(cancelledSession), {
+          conflictColumns: ["id"],
+          updateColumns: ["eventId", "status", "startsAt", "data"],
+        });
+        await auditsRepo.create(
+          this.auditRow({
+            id: crypto.randomUUID(),
+            eventId: snapshot.id,
+            actor: args.actor,
+            action: "session.cancelled",
+            at: args.now,
+            details: { sessionId, cascade: "occurrence_cancelled" },
+          }),
+        );
+        cancelledSessions.push(cancelledSession);
+        const regRows = await regsRepo.executeQuery(
+          regsRepo
+            .query()
+            .select("data")
+            .where("sessionId", "=", sessionId)
+            .where("registration", "!=", "cancelled"),
+        );
+        for (const regRow of regRows) {
+          const reg = parseData<SessionRegistration>(regRow.data);
+          if (!reg) continue;
+          const cancelledReg: SessionRegistration = {
+            ...reg,
+            registration: "cancelled",
+            cancelledAt: args.now,
+            updatedAt: args.now,
+          };
+          await regsRepo.upsert(this.sessionRegistrationRow(cancelledReg), {
+            conflictColumns: ["id"],
+            updateColumns: ["sessionId", "eventId", "actorKey", "registration", "data"],
+          });
+          await auditsRepo.create(
+            this.auditRow({
+              id: crypto.randomUUID(),
+              eventId: snapshot.id,
+              actor: args.actor,
+              action: "session.registration_cancelled",
+              at: args.now,
+              details: { sessionId, registrationId: reg.id, cascade: "occurrence_cancelled" },
+            }),
+          );
+          cancelledRegistrations.push(cancelledReg);
+        }
+      }
+      if (fresh.status !== "cancelled") {
+        await eventsRepo.upsert(this.eventRow(snapshot), {
+          conflictColumns: ["id"],
+          updateColumns: ["status", "category", "startsAt", "seriesId", "data"],
+        });
+        effectiveOccurrences.push(snapshot);
+      }
+    }
+    return {
+      cancelledOccurrences: effectiveOccurrences,
+      cancelledSessions,
+      cancelledRegistrations,
+    };
+  }
+
+  /**
+   * Annulation de série atomique (P4.2 + cascade sessions P4b.3) : série,
+   * occurrences futures, leurs sessions et inscriptions actives, audits —
+   * une seule transaction, tout ou rien. Série absente ⇒
+   * `SeriesNotFoundError` avant écriture.
    */
   async applySeriesCancellation(
     series: EventSeries,
     cancelledOccurrences: AvanzaEvent[],
     audits: AuditRecord[],
-  ): Promise<void> {
-    await this.transactionWith(async (repoFor) => {
+  ): Promise<{
+    cancelledOccurrences: AvanzaEvent[];
+    cancelledSessions: EventSession[];
+    cancelledRegistrations: SessionRegistration[];
+  }> {
+    const now = audits[0]?.at ?? new Date().toISOString();
+    return this.transactionWith(async (repoFor, tx) => {
       const seriesRepo = repoFor(AvanzaSeriesRow, "avanza_series", "id");
-      const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
       const auditRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
       const existingSeries = await seriesRepo.executeQuery(
         seriesRepo.query().select("id").where("id", "=", series.id).limit(1),
       );
       if (existingSeries.length === 0) throw new SeriesNotFoundError(series.id);
       for (const occurrence of cancelledOccurrences) {
-        const rows = await eventsRepo.executeQuery(
-          eventsRepo
-            .query()
-            .select("id")
-            .where("id", "=", occurrence.id)
-            .where("seriesId", "=", series.id)
-            .limit(1),
-        );
-        if (rows.length === 0) throw new EventNotFoundError(occurrence.id);
+        if (occurrence.seriesId !== series.id) throw new EventNotFoundError(occurrence.id);
       }
+      const actor = audits[0]?.actor ?? series.createdBy;
+      const effective = await this.cascadeCancelOccurrencesTx({
+        repoFor,
+        tx,
+        cancelledOccurrences,
+        actor,
+        now,
+      });
+      const effectiveIds = new Set(effective.cancelledOccurrences.map((o) => o.id));
       await seriesRepo.upsert(this.seriesRow(series), {
         conflictColumns: ["id"],
         updateColumns: ["status", "data"],
       });
-      for (const occurrence of cancelledOccurrences) {
-        await eventsRepo.upsert(this.eventRow(occurrence), {
-          conflictColumns: ["id"],
-          updateColumns: ["status", "category", "startsAt", "seriesId", "data"],
-        });
-      }
       for (const audit of audits) {
+        if (audit.eventId && audit.action === "event.cancelled" && !effectiveIds.has(audit.eventId)) {
+          continue;
+        }
         await auditRepo.create(this.auditRow(audit));
       }
+      return effective;
     });
   }
 
@@ -561,7 +693,9 @@ export class OrmAvanzaRepository
       return code === "23505" || message.includes("duplicate key");
     };
     try {
-      await this.transactionWith(async (repoFor) => {
+      await this.transactionWith(async (repoFor, tx) => {
+        // Verrou occurrence d'abord (ordre global) : sérialise avec postpone P4b.3.
+        await this.lockOccurrenceTx(tx, session.eventId);
         const sessionRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
         const auditRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
         const existing = await sessionRepo.executeQuery(
@@ -1032,6 +1166,268 @@ export class OrmAvanzaRepository
         }
       }
       return { withdrawn, promoted };
+    });
+  }
+
+  async applyOccurrenceCancellationTx(args: {
+    eventId: string;
+    cancelledEvent: AvanzaEvent;
+    actor: ActorReference;
+    now: string;
+  }): Promise<{
+    cancelled: AvanzaEvent;
+    alreadyCancelled: boolean;
+    cancelledSessions: EventSession[];
+    cancelledRegistrations: SessionRegistration[];
+  }> {
+    return this.transactionWith(async (repoFor, tx) => {
+      const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+      const auditsRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+      await this.lockOccurrenceTx(tx, args.eventId);
+      const freshRows = await eventsRepo.executeQuery(
+        eventsRepo.query().select("data").where("id", "=", args.eventId).limit(1),
+      );
+      const fresh = parseData<AvanzaEvent>(freshRows[0]?.data);
+      if (!fresh) throw new EventNotFoundError(args.eventId);
+      if (fresh.status === "cancelled") {
+        return {
+          cancelled: fresh,
+          alreadyCancelled: true,
+          cancelledSessions: [],
+          cancelledRegistrations: [],
+        };
+      }
+      const effective = await this.cascadeCancelOccurrencesTx({
+        repoFor,
+        tx,
+        cancelledOccurrences: [args.cancelledEvent],
+        actor: args.actor,
+        now: args.now,
+      });
+      await auditsRepo.create(
+        this.auditRow({
+          id: crypto.randomUUID(),
+          eventId: args.eventId,
+          actor: args.actor,
+          action: "event.cancelled",
+          at: args.now,
+        }),
+      );
+      return {
+        cancelled: effective.cancelledOccurrences[0] ?? args.cancelledEvent,
+        alreadyCancelled: false,
+        cancelledSessions: effective.cancelledSessions,
+        cancelledRegistrations: effective.cancelledRegistrations,
+      };
+    });
+  }
+
+  async applyOccurrencePostponeTx(args: {
+    eventId: string;
+    newStartsAt: string;
+    newEndsAt: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<AvanzaEvent> {
+    return this.transactionWith(async (repoFor, tx) => {
+      const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+      const sessionsRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+      const auditsRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+      await this.lockOccurrenceTx(tx, args.eventId);
+      const freshRows = await eventsRepo.executeQuery(
+        eventsRepo.query().select("data").where("id", "=", args.eventId).limit(1),
+      );
+      const fresh = parseData<AvanzaEvent>(freshRows[0]?.data);
+      if (!fresh) throw new EventNotFoundError(args.eventId);
+      assertEventTransition(fresh.status, "postponed");
+      const sessionRows = await sessionsRepo.executeQuery(
+        sessionsRepo.query().select("data").where("eventId", "=", args.eventId),
+      );
+      const newStartMs = new Date(args.newStartsAt).getTime();
+      const newEndMs = new Date(args.newEndsAt).getTime();
+      for (const row of sessionRows) {
+        const session = parseData<EventSession>(row.data);
+        if (!session || session.status === "cancelled") continue;
+        if (
+          new Date(session.startsAt).getTime() < newStartMs ||
+          new Date(session.endsAt).getTime() > newEndMs
+        ) {
+          throw new AvanzaValidationError(
+            "Report impossible : des sessions actives sortiraient de la nouvelle fenêtre de l'occurrence.",
+          );
+        }
+      }
+      const postponed: AvanzaEvent = {
+        ...fresh,
+        startsAt: args.newStartsAt,
+        endsAt: args.newEndsAt,
+        status: "postponed",
+        postponedAt: args.now,
+        updatedAt: args.now,
+      };
+      await eventsRepo.upsert(this.eventRow(postponed), {
+        conflictColumns: ["id"],
+        updateColumns: ["status", "category", "startsAt", "seriesId", "data"],
+      });
+      await auditsRepo.create(
+        this.auditRow({
+          id: crypto.randomUUID(),
+          eventId: args.eventId,
+          actor: args.actor,
+          action: "event.postponed",
+          at: args.now,
+        }),
+      );
+      return postponed;
+    });
+  }
+
+  /** Verrou occurrence→session puis relectures fraîches partagées par les transitions de session. */
+  private async withSessionAndOccurrenceTx<T>(
+    sessionId: string,
+    fn: (ctx: {
+      sessionsRepo: Repository<AvanzaSessionRow>;
+      eventsRepo: Repository<AvanzaEventRow>;
+      auditsRepo: Repository<AvanzaAuditRow>;
+      session: EventSession;
+      occurrence: AvanzaEvent;
+    }) => Promise<T>,
+  ): Promise<T> {
+    const probe = await this.getSession(sessionId);
+    if (!probe) throw new SessionNotFoundError(sessionId);
+    return this.transactionWith(async (repoFor, tx) => {
+      const sessionsRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+      const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+      const auditsRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+      await this.lockOccurrenceTx(tx, probe.eventId);
+      await this.lockSessionTx(tx, sessionId);
+      const sessionRows = await sessionsRepo.executeQuery(
+        sessionsRepo.query().select("data").where("id", "=", sessionId).limit(1),
+      );
+      const session = parseData<EventSession>(sessionRows[0]?.data);
+      if (!session) throw new SessionNotFoundError(sessionId);
+      const eventRows = await eventsRepo.executeQuery(
+        eventsRepo.query().select("data").where("id", "=", session.eventId).limit(1),
+      );
+      const occurrence = parseData<AvanzaEvent>(eventRows[0]?.data);
+      if (!occurrence) throw new EventNotFoundError(session.eventId);
+      return fn({ sessionsRepo, eventsRepo, auditsRepo, session, occurrence });
+    });
+  }
+
+  async publishSessionTx(args: {
+    sessionId: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<EventSession> {
+    return this.withSessionAndOccurrenceTx(args.sessionId, async (ctx) => {
+      if (ctx.session.status !== "draft") {
+        throw new AvanzaValidationError(`Session non publiable (statut "${ctx.session.status}").`);
+      }
+      if (ctx.occurrence.status !== "published" && ctx.occurrence.status !== "ongoing") {
+        throw new AvanzaValidationError(
+          "Publication de session impossible : l'occurrence n'est pas publiée.",
+        );
+      }
+      const published: EventSession = { ...ctx.session, status: "published", updatedAt: args.now };
+      await ctx.sessionsRepo.upsert(this.sessionRow(published), {
+        conflictColumns: ["id"],
+        updateColumns: ["eventId", "status", "startsAt", "data"],
+      });
+      await ctx.auditsRepo.create(
+        this.auditRow({
+          id: crypto.randomUUID(),
+          eventId: ctx.session.eventId,
+          actor: args.actor,
+          action: "session.published",
+          at: args.now,
+          details: { sessionId: args.sessionId },
+        }),
+      );
+      return published;
+    });
+  }
+
+  async cancelSessionTx(args: {
+    sessionId: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<{ session: EventSession; alreadyCancelled: boolean }> {
+    return this.withSessionAndOccurrenceTx(args.sessionId, async (ctx) => {
+      if (ctx.session.status === "cancelled") {
+        return { session: ctx.session, alreadyCancelled: true };
+      }
+      const cancelled: EventSession = {
+        ...ctx.session,
+        status: "cancelled",
+        cancelledAt: args.now,
+        updatedAt: args.now,
+      };
+      await ctx.sessionsRepo.upsert(this.sessionRow(cancelled), {
+        conflictColumns: ["id"],
+        updateColumns: ["eventId", "status", "startsAt", "data"],
+      });
+      await ctx.auditsRepo.create(
+        this.auditRow({
+          id: crypto.randomUUID(),
+          eventId: ctx.session.eventId,
+          actor: args.actor,
+          action: "session.cancelled",
+          at: args.now,
+          details: { sessionId: args.sessionId },
+        }),
+      );
+      return { session: cancelled, alreadyCancelled: false };
+    });
+  }
+
+  async rescheduleSessionTx(args: {
+    sessionId: string;
+    newStartsAt: string;
+    newEndsAt: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<EventSession> {
+    return this.withSessionAndOccurrenceTx(args.sessionId, async (ctx) => {
+      if (ctx.session.status === "cancelled") {
+        throw new AvanzaValidationError("Session annulée non replanifiable.");
+      }
+      const startMs = new Date(args.newStartsAt).getTime();
+      const endMs = new Date(args.newEndsAt).getTime();
+      if (Number.isNaN(startMs) || Number.isNaN(endMs) || startMs >= endMs) {
+        throw new AvanzaValidationError(
+          "endsAt de session doit être strictement postérieur à startsAt.",
+        );
+      }
+      if (
+        startMs < new Date(ctx.occurrence.startsAt).getTime() ||
+        endMs > new Date(ctx.occurrence.endsAt).getTime()
+      ) {
+        throw new AvanzaValidationError(
+          "Session hors fenêtre de l'occurrence (début avant ou fin après l'occurrence).",
+        );
+      }
+      const moved: EventSession = {
+        ...ctx.session,
+        startsAt: args.newStartsAt,
+        endsAt: args.newEndsAt,
+        updatedAt: args.now,
+      };
+      await ctx.sessionsRepo.upsert(this.sessionRow(moved), {
+        conflictColumns: ["id"],
+        updateColumns: ["eventId", "status", "startsAt", "data"],
+      });
+      await ctx.auditsRepo.create(
+        this.auditRow({
+          id: crypto.randomUUID(),
+          eventId: ctx.session.eventId,
+          actor: args.actor,
+          action: "session.rescheduled",
+          at: args.now,
+          details: { sessionId: args.sessionId, startsAt: args.newStartsAt, endsAt: args.newEndsAt },
+        }),
+      );
+      return moved;
     });
   }
 

@@ -21,6 +21,7 @@ import {
   SessionNotFoundError,
   SessionRegistrationNotFoundError,
 } from "../domain/avanza.errors.js";
+import { assertEventTransition } from "../domain/event-lifecycle.js";
 
 /**
  * Repository mémoire (tests, développement sans base, fallback explicite).
@@ -143,11 +144,88 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
     for (const audit of audits) this.audit.push(structuredClone(audit));
   }
 
+  /** Cascade mémoire synchrone (miroir ORM) : occurrences triées, sessions triées, audits des seuls effets. */
+  private cascadeCancelOccurrencesInMemory(args: {
+    snapshots: AvanzaEvent[];
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): {
+    cancelledOccurrences: AvanzaEvent[];
+    cancelledSessions: EventSession[];
+    cancelledRegistrations: SessionRegistration[];
+  } {
+    const sorted = [...args.snapshots].sort(
+      (a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id),
+    );
+    const effectiveOccurrences: AvanzaEvent[] = [];
+    const cancelledSessions: EventSession[] = [];
+    const cancelledRegistrations: SessionRegistration[] = [];
+    for (const snapshot of sorted) {
+      const fresh = this.events.get(snapshot.id);
+      if (!fresh) throw new EventNotFoundError(snapshot.id);
+      const sessions = [...this.sessions.values()]
+        .filter((s) => s.eventId === snapshot.id)
+        .sort((a, b) => a.id.localeCompare(b.id));
+      for (const session of sessions) {
+        if (session.status === "cancelled") continue;
+        const cancelledSession: EventSession = {
+          ...structuredClone(session),
+          status: "cancelled",
+          cancelledAt: args.now,
+          updatedAt: args.now,
+        };
+        this.sessions.set(cancelledSession.id, structuredClone(cancelledSession));
+        this.audit.push({
+          id: `audit-${cancelledSession.id}-${args.now}`,
+          eventId: snapshot.id,
+          actor: args.actor,
+          action: "session.cancelled",
+          at: args.now,
+          details: { sessionId: cancelledSession.id, cascade: "occurrence_cancelled" },
+        });
+        cancelledSessions.push(cancelledSession);
+        for (const reg of [...this.sessionRegistrations.values()].filter(
+          (r) => r.sessionId === session.id && r.registration !== "cancelled",
+        )) {
+          const cancelledReg: SessionRegistration = {
+            ...structuredClone(reg),
+            registration: "cancelled",
+            cancelledAt: args.now,
+            updatedAt: args.now,
+          };
+          this.sessionRegistrations.set(cancelledReg.id, structuredClone(cancelledReg));
+          this.audit.push({
+            id: `audit-${cancelledReg.id}-${args.now}`,
+            eventId: snapshot.id,
+            actor: args.actor,
+            action: "session.registration_cancelled",
+            at: args.now,
+            details: { sessionId: session.id, registrationId: reg.id, cascade: "occurrence_cancelled" },
+          });
+          cancelledRegistrations.push(cancelledReg);
+        }
+      }
+      if (fresh.status !== "cancelled") {
+        this.events.set(snapshot.id, structuredClone(snapshot));
+        effectiveOccurrences.push(structuredClone(snapshot));
+      }
+    }
+    return {
+      cancelledOccurrences: effectiveOccurrences,
+      cancelledSessions,
+      cancelledRegistrations,
+    };
+  }
+
   async applySeriesCancellation(
     series: EventSeries,
     cancelledOccurrences: AvanzaEvent[],
     audits: AuditRecord[],
-  ): Promise<void> {
+  ): Promise<{
+    cancelledOccurrences: AvanzaEvent[];
+    cancelledSessions: EventSession[];
+    cancelledRegistrations: SessionRegistration[];
+  }> {
     // Validation complète avant toute écriture (atomicité mémoire).
     if (!this.series.has(series.id)) throw new SeriesNotFoundError(series.id);
     for (const occurrence of cancelledOccurrences) {
@@ -156,11 +234,22 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
         throw new EventNotFoundError(occurrence.id);
       }
     }
+    const actor = audits[0]?.actor ?? series.createdBy;
+    const now = audits[0]?.at ?? new Date().toISOString();
+    const effective = this.cascadeCancelOccurrencesInMemory({
+      snapshots: cancelledOccurrences,
+      actor,
+      now,
+    });
     this.series.set(series.id, structuredClone(series));
-    for (const occurrence of cancelledOccurrences) {
-      this.events.set(occurrence.id, structuredClone(occurrence));
+    const effectiveIds = new Set(effective.cancelledOccurrences.map((o) => o.id));
+    for (const audit of audits) {
+      if (audit.eventId && audit.action === "event.cancelled" && !effectiveIds.has(audit.eventId)) {
+        continue;
+      }
+      this.audit.push(structuredClone(audit));
     }
-    for (const audit of audits) this.audit.push(structuredClone(audit));
+    return effective;
   }
 
   async saveSeries(series: EventSeries): Promise<void> {
@@ -436,6 +525,198 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
       }
     }
     return { withdrawn, promoted };
+  }
+
+  async applyOccurrenceCancellationTx(args: {
+    eventId: string;
+    cancelledEvent: AvanzaEvent;
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): Promise<{
+    cancelled: AvanzaEvent;
+    alreadyCancelled: boolean;
+    cancelledSessions: EventSession[];
+    cancelledRegistrations: SessionRegistration[];
+  }> {
+    const fresh = this.events.get(args.eventId);
+    if (!fresh) throw new EventNotFoundError(args.eventId);
+    if (fresh.status === "cancelled") {
+      return {
+        cancelled: structuredClone(fresh),
+        alreadyCancelled: true,
+        cancelledSessions: [],
+        cancelledRegistrations: [],
+      };
+    }
+    const effective = this.cascadeCancelOccurrencesInMemory({
+      snapshots: [args.cancelledEvent],
+      actor: args.actor,
+      now: args.now,
+    });
+    this.audit.push({
+      id: `audit-${args.eventId}-${args.now}`,
+      eventId: args.eventId,
+      actor: args.actor,
+      action: "event.cancelled",
+      at: args.now,
+    });
+    return {
+      cancelled: effective.cancelledOccurrences[0] ?? structuredClone(args.cancelledEvent),
+      alreadyCancelled: false,
+      cancelledSessions: effective.cancelledSessions,
+      cancelledRegistrations: effective.cancelledRegistrations,
+    };
+  }
+
+  async applyOccurrencePostponeTx(args: {
+    eventId: string;
+    newStartsAt: string;
+    newEndsAt: string;
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): Promise<AvanzaEvent> {
+    const fresh = this.events.get(args.eventId);
+    if (!fresh) throw new EventNotFoundError(args.eventId);
+    assertEventTransition(fresh.status, "postponed");
+    const newStartMs = new Date(args.newStartsAt).getTime();
+    const newEndMs = new Date(args.newEndsAt).getTime();
+    for (const session of this.sessions.values()) {
+      if (session.eventId !== args.eventId || session.status === "cancelled") continue;
+      if (
+        new Date(session.startsAt).getTime() < newStartMs ||
+        new Date(session.endsAt).getTime() > newEndMs
+      ) {
+        throw new AvanzaValidationError(
+          "Report impossible : des sessions actives sortiraient de la nouvelle fenêtre de l'occurrence.",
+        );
+      }
+    }
+    const postponed: AvanzaEvent = {
+      ...structuredClone(fresh),
+      startsAt: args.newStartsAt,
+      endsAt: args.newEndsAt,
+      status: "postponed",
+      postponedAt: args.now,
+      updatedAt: args.now,
+    };
+    this.events.set(postponed.id, structuredClone(postponed));
+    this.audit.push({
+      id: `audit-${postponed.id}-${args.now}`,
+      eventId: args.eventId,
+      actor: args.actor,
+      action: "event.postponed",
+      at: args.now,
+    });
+    return postponed;
+  }
+
+  async publishSessionTx(args: {
+    sessionId: string;
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): Promise<EventSession> {
+    const session = this.sessions.get(args.sessionId);
+    if (!session) throw new SessionNotFoundError(args.sessionId);
+    const occurrence = this.events.get(session.eventId);
+    if (!occurrence) throw new EventNotFoundError(session.eventId);
+    if (session.status !== "draft") {
+      throw new AvanzaValidationError(`Session non publiable (statut "${session.status}").`);
+    }
+    if (occurrence.status !== "published" && occurrence.status !== "ongoing") {
+      throw new AvanzaValidationError(
+        "Publication de session impossible : l'occurrence n'est pas publiée.",
+      );
+    }
+    const published: EventSession = {
+      ...structuredClone(session),
+      status: "published",
+      updatedAt: args.now,
+    };
+    this.sessions.set(published.id, structuredClone(published));
+    this.audit.push({
+      id: `audit-${published.id}-${args.now}`,
+      eventId: session.eventId,
+      actor: args.actor,
+      action: "session.published",
+      at: args.now,
+      details: { sessionId: session.id },
+    });
+    return published;
+  }
+
+  async cancelSessionTx(args: {
+    sessionId: string;
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): Promise<{ session: EventSession; alreadyCancelled: boolean }> {
+    const session = this.sessions.get(args.sessionId);
+    if (!session) throw new SessionNotFoundError(args.sessionId);
+    if (session.status === "cancelled") {
+      return { session: structuredClone(session), alreadyCancelled: true };
+    }
+    const cancelled: EventSession = {
+      ...structuredClone(session),
+      status: "cancelled",
+      cancelledAt: args.now,
+      updatedAt: args.now,
+    };
+    this.sessions.set(cancelled.id, structuredClone(cancelled));
+    this.audit.push({
+      id: `audit-${cancelled.id}-${args.now}`,
+      eventId: session.eventId,
+      actor: args.actor,
+      action: "session.cancelled",
+      at: args.now,
+      details: { sessionId: session.id },
+    });
+    return { session: cancelled, alreadyCancelled: false };
+  }
+
+  async rescheduleSessionTx(args: {
+    sessionId: string;
+    newStartsAt: string;
+    newEndsAt: string;
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): Promise<EventSession> {
+    const session = this.sessions.get(args.sessionId);
+    if (!session) throw new SessionNotFoundError(args.sessionId);
+    const occurrence = this.events.get(session.eventId);
+    if (!occurrence) throw new EventNotFoundError(session.eventId);
+    if (session.status === "cancelled") {
+      throw new AvanzaValidationError("Session annulée non replanifiable.");
+    }
+    const startMs = new Date(args.newStartsAt).getTime();
+    const endMs = new Date(args.newEndsAt).getTime();
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || startMs >= endMs) {
+      throw new AvanzaValidationError(
+        "endsAt de session doit être strictement postérieur à startsAt.",
+      );
+    }
+    if (
+      startMs < new Date(occurrence.startsAt).getTime() ||
+      endMs > new Date(occurrence.endsAt).getTime()
+    ) {
+      throw new AvanzaValidationError(
+        "Session hors fenêtre de l'occurrence (début avant ou fin après l'occurrence).",
+      );
+    }
+    const moved: EventSession = {
+      ...structuredClone(session),
+      startsAt: args.newStartsAt,
+      endsAt: args.newEndsAt,
+      updatedAt: args.now,
+    };
+    this.sessions.set(moved.id, structuredClone(moved));
+    this.audit.push({
+      id: `audit-${moved.id}-${args.now}`,
+      eventId: session.eventId,
+      actor: args.actor,
+      action: "session.rescheduled",
+      at: args.now,
+      details: { sessionId: session.id, startsAt: args.newStartsAt, endsAt: args.newEndsAt },
+    });
+    return moved;
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

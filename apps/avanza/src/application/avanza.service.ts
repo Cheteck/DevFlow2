@@ -500,30 +500,79 @@ export class AvanzaService {
     return this.transition(eventId, context, "completed");
   }
 
+  /**
+   * Annulation d'occurrence avec cascade sessions (P4b.3) : même mécanisme
+   * transactionnel que cancelSeries — occurrence + sessions actives +
+   * inscriptions annulées en une transaction (relectures autoritatives
+   * après verrous occurrence→sessions triées) ; faits session.* puis fait
+   * d'occurrence émis après commit, pour les seuls effets réels.
+   */
   async cancelEvent(eventId: string, context: ActorContext): Promise<AvanzaEvent> {
-    return this.transition(eventId, context, "cancelled", (e) => {
-      e.cancelledAt = new Date().toISOString();
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      assertEventTransition(event.status, "cancelled");
+      const now = new Date().toISOString();
+      const result = await this.repository.applyOccurrenceCancellationTx({
+        eventId,
+        cancelledEvent: { ...event, status: "cancelled", cancelledAt: now, updatedAt: now },
+        actor,
+        now,
+      });
+      if (!result.alreadyCancelled) {
+        for (const session of result.cancelledSessions) {
+          await this.recordEvent("avanza.session.cancelled", session.id, actor, {
+            eventId,
+            cascade: "occurrence_cancelled",
+          });
+        }
+        for (const registration of result.cancelledRegistrations) {
+          await this.recordEvent("avanza.session.registration_cancelled", registration.id, actor, {
+            sessionId: registration.sessionId,
+            eventId,
+            cascade: "occurrence_cancelled",
+          });
+        }
+        await this.recordEvent("avanza.event.cancelled", eventId, actor, { status: "cancelled" });
+      }
+      return result.cancelled;
     });
   }
 
+  /**
+   * Report d'occurrence (P4b.3, D-B8) : garde transactionnelle sous verrou
+   * occurrence — le déplacement est rejeté si une session active sort de la
+   * nouvelle fenêtre ; aucun déplacement automatique des sessions.
+   */
   async postponeEvent(
     eventId: string,
     context: ActorContext,
     newStartsAt?: string,
     newEndsAt?: string,
   ): Promise<AvanzaEvent> {
-    return this.transition(eventId, context, "postponed", (e) => {
-      if (newStartsAt || newEndsAt) {
-        // Dates effectives validées comme à la création (fin > début, ISO).
-        this.validateEventDates({
-          startsAt: newStartsAt ?? e.startsAt,
-          endsAt: newEndsAt ?? e.endsAt,
-          timezone: e.timezone,
-        } as CreateEventInput);
-        if (newStartsAt) e.startsAt = newStartsAt;
-        if (newEndsAt) e.endsAt = newEndsAt;
-      }
-      e.postponedAt = new Date().toISOString();
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      assertEventTransition(event.status, "postponed");
+      const startsAt = newStartsAt ?? event.startsAt;
+      const endsAt = newEndsAt ?? event.endsAt;
+      this.validateEventDates({ startsAt, endsAt, timezone: event.timezone } as CreateEventInput);
+      const now = new Date().toISOString();
+      const postponed = await this.repository.applyOccurrencePostponeTx({
+        eventId,
+        newStartsAt: startsAt,
+        newEndsAt: endsAt,
+        actor,
+        now,
+      });
+      await this.recordEvent("avanza.event.postponed", eventId, actor, { status: "postponed" });
+      return postponed;
     });
   }
 
@@ -1523,15 +1572,41 @@ export class AvanzaService {
           details: { seriesId },
         })),
       ];
-      await this.repository.applySeriesCancellation(cancelledSeries, cancelled, audits);
+      const effective = await this.repository.applySeriesCancellation(
+        cancelledSeries,
+        cancelled,
+        audits,
+      );
 
-      for (const occurrence of cancelled) {
+      // Faits post-commit sur les seuls effets réels de la transaction :
+      // sessions annulées (par occurrence), inscriptions retirées, puis les
+      // faits d'occurrence, enfin le fait synthétique de série.
+      for (const occurrence of effective.cancelledOccurrences) {
+        for (const session of effective.cancelledSessions.filter((s) => s.eventId === occurrence.id)) {
+          await this.recordEvent("avanza.session.cancelled", session.id, actor, {
+            eventId: occurrence.id,
+            cascade: "occurrence_cancelled",
+          });
+        }
+        for (const registration of effective.cancelledRegistrations.filter(
+          (r) => r.eventId === occurrence.id,
+        )) {
+          await this.recordEvent("avanza.session.registration_cancelled", registration.id, actor, {
+            sessionId: registration.sessionId,
+            eventId: occurrence.id,
+            cascade: "occurrence_cancelled",
+          });
+        }
         await this.recordEvent("avanza.event.cancelled", occurrence.id, actor, { seriesId });
       }
       await this.recordEvent("avanza.series.cancelled", seriesId, actor, {
-        cancelledCount: cancelled.length,
+        cancelledCount: effective.cancelledOccurrences.length,
       });
-      return { series: cancelledSeries, cancelledOccurrences: cancelled, alreadyCancelled: false };
+      return {
+        series: cancelledSeries,
+        cancelledOccurrences: effective.cancelledOccurrences,
+        alreadyCancelled: false,
+      };
     });
   }
 
@@ -1670,18 +1745,13 @@ export class AvanzaService {
       const session = await this.requireSession(sessionId);
       const event = await this.requireEvent(session.eventId);
       await this.assertOrganizer(event, actor);
-      if (session.status !== "draft") {
-        throw new AvanzaValidationError(`Session non publiable (statut "${session.status}").`);
-      }
-      if (event.status !== "published" && event.status !== "ongoing") {
-        throw new AvanzaValidationError(
-          "Publication de session impossible : l'occurrence n'est pas publiée.",
-        );
-      }
-      const now = new Date().toISOString();
-      const published: EventSession = { ...session, status: "published", updatedAt: now };
-      await this.repository.saveSession(published);
-      await this.audit(actor, "session.published", session.eventId, { sessionId });
+      // Décision autoritative dans la transaction (verrous occurrence→session,
+      // relectures fraîches) ; fait émis après commit seulement.
+      const published = await this.repository.publishSessionTx({
+        sessionId,
+        actor,
+        now: new Date().toISOString(),
+      });
       await this.recordEvent("avanza.session.published", session.id, actor, {
         eventId: session.eventId,
       });
@@ -1702,20 +1772,17 @@ export class AvanzaService {
       const session = await this.requireSession(sessionId);
       const event = await this.requireEvent(session.eventId);
       await this.assertOrganizer(event, actor);
-      if (session.status === "cancelled") return { session, alreadyCancelled: true };
-      const now = new Date().toISOString();
-      const cancelled: EventSession = {
-        ...session,
-        status: "cancelled",
-        cancelledAt: now,
-        updatedAt: now,
-      };
-      await this.repository.saveSession(cancelled);
-      await this.audit(actor, "session.cancelled", session.eventId, { sessionId });
-      await this.recordEvent("avanza.session.cancelled", session.id, actor, {
-        eventId: session.eventId,
+      const result = await this.repository.cancelSessionTx({
+        sessionId,
+        actor,
+        now: new Date().toISOString(),
       });
-      return { session: cancelled, alreadyCancelled: false };
+      if (!result.alreadyCancelled) {
+        await this.recordEvent("avanza.session.cancelled", session.id, actor, {
+          eventId: session.eventId,
+        });
+      }
+      return result;
     });
   }
 
@@ -1738,24 +1805,14 @@ export class AvanzaService {
       const session = await this.requireSession(sessionId);
       const event = await this.requireEvent(session.eventId);
       await this.assertOrganizer(event, actor);
-      if (session.status === "cancelled") {
-        throw new AvanzaValidationError("Session annulée non replanifiable.");
-      }
-      this.validateSessionWindow(event, newStartsAt, newEndsAt);
-      const now = new Date().toISOString();
-      const moved: EventSession = {
-        ...session,
-        startsAt: newStartsAt,
-        endsAt: newEndsAt,
-        updatedAt: now,
-      };
-      await this.repository.saveSession(moved);
-      await this.audit(actor, "session.rescheduled", session.eventId, {
+      // Garde autoritative dans la transaction (fenêtre fraîche de l'occurrence).
+      return this.repository.rescheduleSessionTx({
         sessionId,
-        startsAt: newStartsAt,
-        endsAt: newEndsAt,
+        newStartsAt,
+        newEndsAt,
+        actor,
+        now: new Date().toISOString(),
       });
-      return moved;
     });
   }
 

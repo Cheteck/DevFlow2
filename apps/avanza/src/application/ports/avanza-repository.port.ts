@@ -65,16 +65,20 @@ export interface AvanzaRepository {
     audits: AuditRecord[],
   ): Promise<void>;
   /**
-   * Annulation de série atomique (P4.2) : série annulée + occurrences
-   * futures annulées + audits en une transaction — tout ou rien, jamais
-   * d'annulation partielle silencieuse. Lève `SeriesNotFoundError` si la
-   * série est absente (rien n'est écrit).
+   * Annulation de série atomique (P4.2 + cascade sessions P4b.3) : série
+   * annulée + occurrences futures annulées + leurs sessions/registrations
+   * actives annulées + audits en une transaction — tout ou rien, jamais
+   * d'annulation partielle silencieuse. Verrous consultatifs pris en ordre
+   * global stable (occurrences par startsAt/identifiant, puis sessions
+   * triées) ; états relus autoritativement dans la transaction. Retourne
+   * les effets réellement appliqués (les déjà annulés sont exclus).
+   * Lève `SeriesNotFoundError` si la série est absente (rien n'est écrit).
    */
   applySeriesCancellation(
     series: EventSeries,
     cancelledOccurrences: AvanzaEvent[],
     audits: AuditRecord[],
-  ): Promise<void>;
+  ): Promise<WithdrawSessionRegistrationsTxResult & { cancelledOccurrences: AvanzaEvent[] }>;
   saveSeries(series: EventSeries): Promise<void>;
   getSeries(id: string): Promise<EventSeries | null>;
   /** Occurrences d'une série, triées par départ puis identifiant. */
@@ -143,6 +147,61 @@ export interface AvanzaRepository {
     actor: ActorReference;
     now: string;
   }): Promise<WithdrawSessionRegistrationsTxResult>;
+
+  /**
+   * P4b.3 — annulation atomique d'une occurrence avec cascade sessions +
+   * registrations (même mécanisme que la série) : verrou occurrence puis
+   * sessions triées, relectures autoritatives, écritures + audits en une
+   * transaction. Déjà annulée à la relecture ⇒ `alreadyCancelled`, rien écrit.
+   */
+  applyOccurrenceCancellationTx(args: {
+    eventId: string;
+    cancelledEvent: AvanzaEvent;
+    actor: ActorReference;
+    now: string;
+  }): Promise<{
+    cancelled: AvanzaEvent;
+    alreadyCancelled: boolean;
+    cancelledSessions: EventSession[];
+    cancelledRegistrations: SessionRegistration[];
+  }>;
+
+  /**
+   * P4b.3 — report d'occurrence sous garde transactionnelle : verrou
+   * occurrence, relecture des sessions actives, rejet si l'une sort de la
+   * nouvelle fenêtre (D-B8) ; écriture + audit dans la transaction.
+   */
+  applyOccurrencePostponeTx(args: {
+    eventId: string;
+    newStartsAt: string;
+    newEndsAt: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<AvanzaEvent>;
+
+  /**
+   * P4b.3 — transitions de session sous verrous occurrence→session avec
+   * relectures autoritatives dans la transaction (même famille que les
+   * inscriptions P4b.2) : publication (occurrence publiée exigée),
+   * annulation idempotente, replanification bornée à la fenêtre fraîche.
+   */
+  publishSessionTx(args: {
+    sessionId: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<EventSession>;
+  cancelSessionTx(args: {
+    sessionId: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<{ session: EventSession; alreadyCancelled: boolean }>;
+  rescheduleSessionTx(args: {
+    sessionId: string;
+    newStartsAt: string;
+    newEndsAt: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<EventSession>;
 
   saveFollow(follow: EventFollow): Promise<void>;
   deleteFollow(id: string): Promise<void>;
