@@ -582,13 +582,23 @@ export interface BookingCompensation {
   sessionId: string;
   eventId: string;
   commitmentId?: string;
+  /** Slot Booking concerné (reprise sans relecture du commitment). */
+  slotId?: string;
   bookingReservationId?: string;
   actorKey: string;
+  /** Acteur Booking (customerId) pour les compensations participation_cancel. */
+  bookingActorId?: string;
   status: BookingCompensationStatus;
   attempts: number;
   lastError?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface RunCompensationsResult {
+  processed: number;
+  done: number;
+  failed: number;
 }
 
 export interface DelegateSessionInput {

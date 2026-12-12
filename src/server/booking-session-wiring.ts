@@ -33,6 +33,7 @@ function mapBookingError(err: unknown): never {
   if (
     name === "ResourceValidationError" ||
     name === "SlotValidationError" ||
+    name === "SlotNotFoundError" ||
     name === "ResourceNotFoundError"
   ) {
     throw new AvanzaValidationError(message);
@@ -110,6 +111,27 @@ export function createBookingSessionPort(db: DatabasePort): BookingSessionPort {
               createdAt: r.createdAt,
               holdExpiresAt: r.holdExpiresAt,
             }));
+        } catch (err) {
+          return mapBookingError(err);
+        }
+      },
+      async cancelSlot(slotId, actorId) {
+        try {
+          await booking.cancelSlot(slotId, actorId);
+        } catch (err) {
+          return mapBookingError(err);
+        }
+      },
+      async withdrawResource(resourceId, actorId) {
+        try {
+          await booking.withdrawResource(resourceId, actorId);
+        } catch (err) {
+          return mapBookingError(err);
+        }
+      },
+      async cancelReservation(reservationId, actorId) {
+        try {
+          await booking.cancelReservation(reservationId, undefined, actorId);
         } catch (err) {
           return mapBookingError(err);
         }

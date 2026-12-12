@@ -609,7 +609,9 @@ export class AvanzaService {
         now,
       });
       if (!result.alreadyCancelled) {
-        await this.markDelegatedSessionsReleasePending(result.cancelledSessions, actor);
+        const created =
+          await this.markDelegatedSessionsReleasePending(result.cancelledSessions, actor);
+        await this.processCreatedReleaseCompensations(created, actor);
         for (const session of result.cancelledSessions) {
           await this.recordEvent("avanza.session.cancelled", session.id, actor, {
             eventId,
@@ -1666,8 +1668,11 @@ export class AvanzaService {
       );
 
       // Sessions déléguées annulées en cascade : marquage durable release_pending
-      // (+ compensation persistée) avant les faits — traitement Booking en P4c.3.
-      await this.markDelegatedSessionsReleasePending(effective.cancelledSessions, actor);
+      // (+ compensation persistée) avant les faits, puis tentative immédiate
+      // bornée — un échec laisse la progression visible et reprenable (P4c.3).
+      const createdReleases =
+        await this.markDelegatedSessionsReleasePending(effective.cancelledSessions, actor);
+      await this.processCreatedReleaseCompensations(createdReleases, actor);
 
       // Faits post-commit sur les seuls effets réels de la transaction :
       // sessions annulées (par occurrence), inscriptions retirées, puis les
@@ -1939,7 +1944,9 @@ export class AvanzaService {
         now: new Date().toISOString(),
       });
       if (!result.alreadyCancelled && result.session.capacityAuthority === "booking") {
-        await this.markDelegatedSessionsReleasePending([result.session], actor);
+        const created =
+          await this.markDelegatedSessionsReleasePending([result.session], actor);
+        await this.processCreatedReleaseCompensations(created, actor);
       }
       if (!result.alreadyCancelled) {
         await this.recordEvent("avanza.session.cancelled", session.id, actor, {
@@ -2102,6 +2109,55 @@ export class AvanzaService {
         actorKey: actorKey(promoted.actor),
       });
     }
+    // Cascade déléguée (P4c.3, D-C6) : enregistrements DURABLES créés avant
+    // traitement — une panne Booking ne perd jamais l'intention de compenser.
+    // Le traitement immédiat est best-effort : un échec reste pending/failed
+    // visible et reprenable via runPendingBookingCompensations.
+    const commitments = await this.repository.listCommitmentsByEvent(eventId);
+    for (const commitment of commitments) {
+      if (commitment.status === "released") continue;
+      const now = new Date().toISOString();
+      const base = {
+        kind: "participation_cancel" as const,
+        sessionId: commitment.sessionId,
+        eventId,
+        commitmentId: commitment.id,
+        slotId: commitment.slotId,
+        actorKey: actorKey(participationActor),
+        bookingActorId: participationActor.actorId,
+        status: "pending" as const,
+        attempts: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      let records: import("../domain/avanza.model.js").BookingCompensation[] = [];
+      if (this.bookingSessionPort) {
+        try {
+          const views = await this.bookingSessionPort.listMySlotReservations({
+            slotId: commitment.slotId,
+            customerId: participationActor.actorId,
+          });
+          const mine = views.filter((v) => v.status === "confirmed" || v.status === "held");
+          records = mine.map((v) => ({
+            ...base,
+            id: crypto.randomUUID(),
+            bookingReservationId: v.id,
+          }));
+        } catch {
+          records = [{ ...base, id: crypto.randomUUID() }];
+        }
+      } else {
+        records = [{ ...base, id: crypto.randomUUID() }];
+      }
+      for (const record of records) {
+        await this.repository.saveCompensation(record);
+        try {
+          await this.processParticipationCancel(record, actor);
+        } catch {
+          // Échec déjà consigné dans l'enregistrement (failed/pending visible).
+        }
+      }
+    }
   }
 
   /**
@@ -2130,7 +2186,8 @@ export class AvanzaService {
   private async markDelegatedSessionsReleasePending(
     sessions: EventSession[],
     actor: ActorReference,
-  ): Promise<void> {
+  ): Promise<import("../domain/avanza.model.js").BookingCompensation[]> {
+    const created: import("../domain/avanza.model.js").BookingCompensation[] = [];
     for (const session of sessions) {
       if (session.capacityAuthority !== "booking") continue;
       const commitment = await this.repository.getCommitmentBySession(session.id);
@@ -2143,19 +2200,220 @@ export class AvanzaService {
         status: "release_pending",
         updatedAt: now,
       });
-      await this.repository.saveCompensation({
+      const compensation: import("../domain/avanza.model.js").BookingCompensation = {
         id: crypto.randomUUID(),
         kind: "session_release",
         sessionId: session.id,
         eventId: session.eventId,
         commitmentId: commitment.id,
+        slotId: commitment.slotId,
         actorKey: actorKey(actor),
         status: "pending",
         attempts: 0,
         createdAt: now,
         updatedAt: now,
-      });
+      };
+      await this.repository.saveCompensation(compensation);
+      created.push(compensation);
     }
+    return created;
+  }
+
+  /** Tentative immédiate best-effort des compensations fraîchement créées (jamais bloquante pour l'annulation locale déjà persistée). */
+  private async processCreatedReleaseCompensations(
+    compensations: import("../domain/avanza.model.js").BookingCompensation[],
+    actor: ActorReference,
+  ): Promise<void> {
+    for (const comp of compensations) {
+      try {
+        await this.processSessionRelease(comp, actor);
+      } catch {
+        // La compensation reste pending/failed persistée : reprise via l'endpoint run.
+      }
+    }
+  }
+
+  /**
+   * Exécution reprenable d'une compensation `session_release` (P4c.3) :
+   * étapes ordonnées suspendre→slot→réservations futures→retirer, progression
+   * persistée APRÈS chaque étape réussie (une reprise ne répète jamais une
+   * étape déjà marquée), échec ⇒ compensation `failed` avec progression
+   * conservée (rejouable via runBookingCompensations). Ne lève jamais.
+   */
+  private async processSessionRelease(
+    comp: import("../domain/avanza.model.js").BookingCompensation,
+    actor: ActorReference,
+  ): Promise<"done" | "failed"> {
+    const fail = async (err: unknown): Promise<"failed"> => {
+      const message = err instanceof Error ? err.message : String(err);
+      await this.repository.saveCompensation({
+        ...comp,
+        status: "failed",
+        attempts: comp.attempts + 1,
+        lastError: message,
+        updatedAt: new Date().toISOString(),
+      });
+      return "failed";
+    };
+    if (!this.bookingSessionPort) {
+      return fail(new Error("Port Booking indisponible sur cet hôte."));
+    }
+    const commitment = await this.repository.getCommitmentBySession(comp.sessionId);
+    if (!commitment) return fail(new Error("Commitment introuvable."));
+    if (commitment.status === "released") {
+      await this.repository.saveCompensation({
+        ...comp,
+        status: "done",
+        attempts: comp.attempts + 1,
+        lastError: undefined,
+        updatedAt: new Date().toISOString(),
+      });
+      return "done";
+    }
+    const port = this.bookingSessionPort;
+    let steps = { ...commitment.releaseSteps };
+    const saveSteps = async (patch: Partial<typeof steps>): Promise<void> => {
+      steps = { ...steps, ...patch };
+      await this.repository.saveCommitment({
+        ...commitment,
+        releaseSteps: steps,
+        updatedAt: new Date().toISOString(),
+      });
+    };
+    try {
+      if (!steps.resourceSuspended) {
+        await port.suspendResource(commitment.resourceId, commitment.providerId);
+        await saveSteps({ resourceSuspended: true });
+      }
+      if (!steps.slotCancelled) {
+        await port.cancelSlot(commitment.slotId, commitment.providerId);
+        await saveSteps({ slotCancelled: true });
+      }
+      if (!steps.reservationsCancelled) {
+        const views = await port.listSlotReservationsForProvider({
+          providerId: commitment.providerId,
+          slotId: commitment.slotId,
+          actorId: commitment.providerId,
+        });
+        for (const view of views) {
+          if (view.status === "confirmed" || view.status === "held") {
+            await port.cancelReservation(view.id, commitment.providerId);
+          }
+        }
+        await saveSteps({ reservationsCancelled: true });
+      }
+      if (!steps.resourceWithdrawn) {
+        await port.withdrawResource(commitment.resourceId, commitment.providerId);
+        await saveSteps({ resourceWithdrawn: true });
+      }
+      await this.repository.saveCommitment({
+        ...commitment,
+        status: "released",
+        releaseSteps: steps,
+        updatedAt: new Date().toISOString(),
+      });
+      await this.repository.saveCompensation({
+        ...comp,
+        status: "done",
+        attempts: comp.attempts + 1,
+        lastError: undefined,
+        updatedAt: new Date().toISOString(),
+      });
+      await this.audit(actor, "booking_compensation.done", comp.eventId, {
+        compensationId: comp.id,
+        sessionId: comp.sessionId,
+        kind: comp.kind,
+      });
+      return "done";
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  /** Exécution reprenable d'une compensation `participation_cancel` (P4c.3). Ne lève jamais. */
+  private async processParticipationCancel(
+    comp: import("../domain/avanza.model.js").BookingCompensation,
+    actor: ActorReference,
+  ): Promise<"done" | "failed"> {
+    const fail = async (err: unknown): Promise<"failed"> => {
+      const message = err instanceof Error ? err.message : String(err);
+      await this.repository.saveCompensation({
+        ...comp,
+        status: "failed",
+        attempts: comp.attempts + 1,
+        lastError: message,
+        updatedAt: new Date().toISOString(),
+      });
+      return "failed";
+    };
+    if (!this.bookingSessionPort) {
+      return fail(new Error("Port Booking indisponible sur cet hôte."));
+    }
+    if (!comp.slotId || !comp.bookingActorId) {
+      return fail(new Error("Compensation participation incomplète (slot/acteur manquants)."));
+    }
+    const port = this.bookingSessionPort;
+    try {
+      const views = await port.listMySlotReservations({
+        slotId: comp.slotId,
+        customerId: comp.bookingActorId,
+      });
+      const targets = comp.bookingReservationId
+        ? views.filter((v) => v.id === comp.bookingReservationId)
+        : views.filter((v) => v.status === "confirmed" || v.status === "held");
+      for (const target of targets) {
+        if (target.status === "confirmed" || target.status === "held") {
+          await port.cancelReservation(target.id, comp.bookingActorId);
+        }
+      }
+      await this.repository.saveCompensation({
+        ...comp,
+        status: "done",
+        attempts: comp.attempts + 1,
+        lastError: undefined,
+        updatedAt: new Date().toISOString(),
+      });
+      await this.audit(actor, "booking_compensation.done", comp.eventId, {
+        compensationId: comp.id,
+        sessionId: comp.sessionId,
+        kind: comp.kind,
+      });
+      return "done";
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  /**
+   * Reprise organisée des compensations Booking en attente ou en échec
+   * (P4c.3) : traitement FIFO borné, verrou par compensation (les rejeux
+   * concurrents ne produisent aucun double effet — chaque étape est
+   * idempotente et la progression est persistée entre étapes).
+   */
+  async runPendingBookingCompensations(
+    context: ActorContext,
+    limit = 20,
+  ): Promise<import("../domain/avanza.model.js").RunCompensationsResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const pending = await this.repository.listPendingCommitmentsCompensations(
+      Math.max(1, Math.min(100, Math.trunc(limit) || 20)),
+    );
+    let done = 0;
+    let failed = 0;
+    for (const comp of pending) {
+      const outcome = await this.withEventLock(`booking-compensation:${comp.id}`, async () => {
+        const fresh = await this.repository.getCompensation(comp.id);
+        if (!fresh || fresh.status === "done") return "skip" as const;
+        return fresh.kind === "session_release"
+          ? this.processSessionRelease(fresh, actor)
+          : this.processParticipationCancel(fresh, actor);
+      });
+      if (outcome === "done") done += 1;
+      else if (outcome === "failed") failed += 1;
+    }
+    return { processed: done + failed, done, failed };
   }
 
   /**

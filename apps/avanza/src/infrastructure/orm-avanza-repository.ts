@@ -750,6 +750,23 @@ export class OrmAvanzaRepository
         await this.lockOccurrenceTx(tx, session.eventId);
         const sessionRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
         const auditRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+        const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+        // Relecture autoritative de la fenêtre APRÈS verrou (P4c.3) : un report
+        // concurrent committé entre le pré-check service et cette transaction
+        // est vu ici — la session hors nouvelle fenêtre est rejetée.
+        const occRows = await eventsRepo.executeQuery(
+          eventsRepo.query().select("data").where("id", "=", session.eventId).limit(1),
+        );
+        const occurrence = parseData<AvanzaEvent>(occRows[0]?.data);
+        if (!occurrence) throw new EventNotFoundError(session.eventId);
+        if (
+          new Date(session.startsAt).getTime() < new Date(occurrence.startsAt).getTime() ||
+          new Date(session.endsAt).getTime() > new Date(occurrence.endsAt).getTime()
+        ) {
+          throw new AvanzaValidationError(
+            "Session hors fenêtre de l'occurrence (début avant ou fin après l'occurrence).",
+          );
+        }
         const existing = await sessionRepo.executeQuery(
           sessionRepo.query().select("id").where("id", "=", session.id).limit(1),
         );
@@ -1546,6 +1563,39 @@ export class OrmAvanzaRepository
     return rows
       .map((r) => parseData<BookingCompensation>(r.data))
       .filter((c): c is BookingCompensation => c !== null);
+  }
+
+  async getCompensation(id: string): Promise<BookingCompensation | null> {
+    const rows = await this.compensationRepo.executeQuery(
+      this.compensationRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<BookingCompensation>(rows[0]?.data);
+  }
+
+  async listPendingCommitmentsCompensations(limit: number): Promise<BookingCompensation[]> {
+    const rows = await this.compensationRepo.executeQuery(
+      this.compensationRepo
+        .query()
+        .select("data")
+        .where("status", "!=", "done")
+        .orderByExpression("data->>'createdAt' ASC")
+        .orderBy("id", "ASC")
+        .limit(Math.max(1, Math.min(500, limit))),
+    );
+    return rows
+      .map((r) => parseData<BookingCompensation>(r.data))
+      .filter((c): c is BookingCompensation => c !== null);
+  }
+
+  async listCommitmentsByEvent(eventId: string): Promise<EventResourceCommitment[]> {
+    // Pas de colonne eventId sur les commitments (v1.006) : filtrage sur le
+    // JSON data, volume borné par construction (une ligne par session déléguée).
+    const rows = await this.commitmentRepo.executeQuery(
+      this.commitmentRepo.query().select("data").orderBy("sessionId", "ASC").limit(500),
+    );
+    return rows
+      .map((r) => parseData<EventResourceCommitment>(r.data))
+      .filter((c): c is EventResourceCommitment => c !== null && c.eventId === eventId);
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

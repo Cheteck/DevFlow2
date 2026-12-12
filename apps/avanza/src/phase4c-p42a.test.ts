@@ -44,6 +44,9 @@ function fakePort(state: FakeState): BookingSessionPort {
       if (state.failList) throw new Error("Booking indisponible (liste)");
       return state.views.filter((v) => v.customerId === args.customerId);
     },
+    async cancelSlot() {},
+    async withdrawResource() {},
+    async cancelReservation() {},
   };
 }
 

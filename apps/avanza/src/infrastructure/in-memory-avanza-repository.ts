@@ -274,6 +274,16 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
 
   async saveSessionWithAudit(session: EventSession, audit: AuditRecord): Promise<void> {
     if (this.sessions.has(session.id)) throw new SessionAlreadyExistsError(session.id);
+    const occurrence = this.events.get(session.eventId);
+    if (!occurrence) throw new EventNotFoundError(session.eventId);
+    if (
+      new Date(session.startsAt).getTime() < new Date(occurrence.startsAt).getTime() ||
+      new Date(session.endsAt).getTime() > new Date(occurrence.endsAt).getTime()
+    ) {
+      throw new AvanzaValidationError(
+        "Session hors fenêtre de l'occurrence (début avant ou fin après l'occurrence).",
+      );
+    }
     this.sessions.set(session.id, structuredClone(session));
     this.audit.push(structuredClone(audit));
   }
@@ -753,6 +763,26 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
     return [...this.compensations.values()]
       .filter((c) => c.sessionId === sessionId)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .map((c) => structuredClone(c));
+  }
+
+  async getCompensation(id: string): Promise<BookingCompensation | null> {
+    const found = this.compensations.get(id);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listPendingCommitmentsCompensations(limit: number): Promise<BookingCompensation[]> {
+    return [...this.compensations.values()]
+      .filter((c) => c.status !== "done")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .slice(0, Math.max(1, limit))
+      .map((c) => structuredClone(c));
+  }
+
+  async listCommitmentsByEvent(eventId: string): Promise<EventResourceCommitment[]> {
+    return [...this.commitmentsBySession.values()]
+      .filter((c) => c.eventId === eventId)
+      .sort((a, b) => a.sessionId.localeCompare(b.sessionId))
       .map((c) => structuredClone(c));
   }
 

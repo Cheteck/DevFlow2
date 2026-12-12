@@ -58,4 +58,11 @@ export interface BookingSessionPort {
     slotId: string;
     customerId: string;
   }): Promise<BookingReservationView[]>;
+
+  /** P4c.3 — annulation idempotente du slot (droits provider côté Booking). */
+  cancelSlot(slotId: string, actorId: string): Promise<void>;
+  /** P4c.3 — retrait idempotent de la ressource déclarée. */
+  withdrawResource(resourceId: string, actorId: string): Promise<void>;
+  /** P4c.3 — annulation idempotente d'une réservation (acteur = client ou fournisseur). */
+  cancelReservation(reservationId: string, actorId: string): Promise<void>;
 }

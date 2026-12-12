@@ -39,6 +39,9 @@ function fakePort(state: FakeState): BookingSessionPort {
     async listMySlotReservations() {
       return [];
     },
+    async cancelSlot() {},
+    async withdrawResource() {},
+    async cancelReservation() {},
   };
 }
 
@@ -190,12 +193,15 @@ describe("Phase 4c P4c.1 — publication cohérente d'une session déléguée", 
     await service.publishSession(session.id, { actor: alice });
     const result = await service.cancelSession(session.id, { actor: alice });
     expect(result.alreadyCancelled).toBe(false);
+    // P4c.3 : la compensation est tentée immédiatement — le faux port ne
+    // faillit pas, le commitment passe donc released (avant P4c.3 il restait
+    // release_pending en attendant le processeur).
     const commitment = await repo.getCommitmentBySession(session.id);
-    expect(commitment?.status).toBe("release_pending");
+    expect(commitment?.status).toBe("released");
     const compensations = await repo.listCompensationsBySession(session.id);
     expect(compensations).toHaveLength(1);
     expect(compensations[0]?.kind).toBe("session_release");
-    expect(compensations[0]?.status).toBe("pending");
+    expect(compensations[0]?.status).toBe("done");
   });
 });
 

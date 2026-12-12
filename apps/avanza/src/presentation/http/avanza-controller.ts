@@ -376,6 +376,18 @@ export class AvanzaController extends Controller {
     });
   }
 
+  /** Reprise organisée des compensations Booking en attente (P4c.3) : event:manage. */
+  async runBookingCompensations(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const body = bodyOf<{ limit?: number }>(req);
+      const result = await this.service.runPendingBookingCompensations(
+        { actor: actorOf(req) },
+        typeof body.limit === "number" ? body.limit : undefined,
+      );
+      return this.json({ success: true, ...result });
+    });
+  }
+
   private transition(to: string) {
     return async (req: HttpRequest): Promise<HttpResponse> =>
       this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
@@ -753,6 +765,9 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.post(`${base}/:id/unfollow`, (req) => controller.unfollowEvent(req));
     router.get(`${prefix}/avanza/follows`, (req) => controller.listFollowedEvents(req));
     router.get(`${prefix}/avanza/agenda`, (req) => controller.listViewerAgenda(req));
+    router.post(`${prefix}/avanza/booking-compensations/run`, (req) =>
+      controller.runBookingCompensations(req),
+    );
     router.post(`${prefix}/avanza/series`, (req) => controller.createSeries(req));
     router.post(`${prefix}/avanza/series/:id/cancel`, (req) => controller.cancelSeries(req));
     router.get(`${prefix}/avanza/series/:id`, (req) => controller.getSeries(req));

@@ -220,6 +220,10 @@ export interface AvanzaRepository {
   saveCommitment(commitment: EventResourceCommitment): Promise<void>;
   saveCompensation(compensation: BookingCompensation): Promise<void>;
   listCompensationsBySession(sessionId: string): Promise<BookingCompensation[]>;
+  getCompensation(id: string): Promise<BookingCompensation | null>;
+  /** Compensations non terminées (pending|failed), ordre FIFO (createdAt, id). */
+  listPendingCommitmentsCompensations(limit: number): Promise<BookingCompensation[]>;
+  listCommitmentsByEvent(eventId: string): Promise<EventResourceCommitment[]>;
 
   saveFollow(follow: EventFollow): Promise<void>;
   deleteFollow(id: string): Promise<void>;
