@@ -73,10 +73,21 @@ describe("POST /api/spaces (création d'un Space)", () => {
     expect(handled).toBe(false);
   });
 
-  it("refuse les méthodes autres que POST", async () => {
-    const { res, output } = fakeRes();
+  it("délègue GET /api/spaces au routeur BAC (liste gardée, entrée 6f)", async () => {
+    const { res } = fakeRes();
     const handled = await handleSpacesCreateRoutes(
       fakeReq("GET", "/api/spaces", undefined, JSON_HEADERS),
+      res,
+      new URL("http://localhost/api/spaces"),
+      { ...AUTH, spaceService: serviceStub() },
+    );
+    expect(handled).toBe(false);
+  });
+
+  it("refuse les autres méthodes que POST", async () => {
+    const { res, output } = fakeRes();
+    const handled = await handleSpacesCreateRoutes(
+      fakeReq("PUT", "/api/spaces", undefined, JSON_HEADERS),
       res,
       new URL("http://localhost/api/spaces"),
       { ...AUTH, spaceService: serviceStub() },

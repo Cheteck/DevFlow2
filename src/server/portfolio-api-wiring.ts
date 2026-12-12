@@ -9,17 +9,21 @@
  * (OCP, même règle qu'Imperia/Solara).
  *
  * Mémoïsé par DatabasePort (WeakMap) : une seule instance controller par
- * base, jamais recréé par requête. Seuls les handlers média du contrôleur
- * sont exposés par `portfolio-media-routes.ts` — le routeur Portfolio
- * complet n'est jamais monté par le Shell.
+ * base, jamais recréé par requête. Les handlers média sont exposés par
+ * `portfolio-media-routes.ts` ; le routeur complet (même contrôleur) est
+ * délégué par `portfolio-routes.ts` sous `/api/portfolio/*` — les deux
+ * surfaces partagent l'instance, jamais deux contrôleurs divergents.
  */
 
 import type { DatabasePort } from "@mosaix/ports-database";
+import { Router } from "@mosaix/http";
 import { createPortfolioWiredController } from "../../apps/portfolio/src/composition-root.js";
 import type { PortfolioController } from "../../apps/portfolio/src/composition-root.js";
+import { mountPortfolioControllerRoutes } from "../../apps/portfolio/src/presentation/http/portfolio-controller.js";
 
 export interface PortfolioApiServices {
   controller: PortfolioController;
+  router: Router;
 }
 
 const cache = new WeakMap<DatabasePort, PortfolioApiServices>();
@@ -27,7 +31,10 @@ const cache = new WeakMap<DatabasePort, PortfolioApiServices>();
 export function buildPortfolioServices(db: DatabasePort): PortfolioApiServices {
   let services = cache.get(db);
   if (!services) {
-    services = { controller: createPortfolioWiredController(db) };
+    const controller = createPortfolioWiredController(db);
+    const router = new Router();
+    mountPortfolioControllerRoutes(router, controller);
+    services = { controller, router };
     cache.set(db, services);
   }
   return services;

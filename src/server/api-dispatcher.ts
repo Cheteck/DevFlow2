@@ -46,6 +46,8 @@ import {
 import type { TrustService } from "../../packages/trust/src/index.js";
 import type { PortfolioController } from "../../apps/portfolio/src/composition-root.js";
 import { handlePortfolioMediaRoutes } from "./routes/portfolio-media-routes.js";
+import { handlePortfolioRoutes } from "./routes/portfolio-routes.js";
+import { handleSpacesApiRoutes } from "./routes/spaces-api-routes.js";
 import { handleThemeRoutes } from "./routes/theme-routes.js";
 import { handleThemePaletteRoutes } from "./routes/theme-palette-routes.js";
 import { handleProfileRoutes } from "./routes/profile-routes.js";
@@ -107,6 +109,8 @@ export interface SpaceCreationServices {
   spaceModuleService?: SpaceModuleToggleService;
   /** Autorisation centralisée côté domaine (`isSpaceManager`). */
   canManageSpace?: SpacesProfileRouteDeps["canManage"];
+  /** Routeur du BAC pour les chemins courts (liste gardée, templates…). */
+  router?: SdkRouter;
 }
 
 export interface ApiDispatcherContext {
@@ -160,7 +164,10 @@ export interface ApiDispatcherContext {
   // Portfolio media handlers only (ADR-0054 Media-1): POST/DELETE/PATCH
   // /api/portfolio/vendables/{id}/media… Same OCP injection rule: the
   // dispatcher never imports the BAC's layers; without it routes stay 404.
-  buildPortfolioServices?: (db: DatabasePort) => { controller: PortfolioController };
+  buildPortfolioServices?: (db: DatabasePort) => {
+    controller: PortfolioController;
+    router?: SdkRouter;
+  };
   // Trust API (ADR-0053 lot 4a): POST /api/trust/statements|challenges…
   // Same OCP injection rule: the dispatcher never imports the trust
   // domain layers; without it the routes stay 404.
@@ -713,6 +720,29 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
   });
 }, "portfolio", { captureForToggleReregister: true });
 
+// 6a-quater-bis. Portfolio API — /api/portfolio/* (hors médias, traités
+// ci-dessus). Délègue le routeur complet du BAC (même contrôleur que les
+// médias) : sans cette entrée, catalog/analytics/proposals restaient en
+// 404 en production alors que les tests du routeur BAC passaient.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/portfolio/")) {
+    return false;
+  }
+  if (!ctx.buildPortfolioServices) {
+    return false;
+  }
+  const { router } = ctx.buildPortfolioServices(ctx.db);
+  if (!router) {
+    return false;
+  }
+  return handlePortfolioRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    router,
+  });
+}, "portfolio", { captureForToggleReregister: true });
+
 // 6a-quinquies. Trust API — /api/trust/* (ADR-0053 lot 4a). The service
 // comes from @mosaix/trust via the injected factory; without it the route
 // stays unregistered (honest 404) instead of serving fabricated trust data.
@@ -820,6 +850,27 @@ apiRouteRegistry.register((req, res, parsedUrl, ctx) => {
     tenantId: ctx.tenantId,
     spaceService: spaceModuleService,
     canManage: canManageSpace,
+  });
+}, "spaces", { captureForToggleReregister: true });
+
+// 6f. Spaces API (routeur du BAC) — chemins courts uniquement : liste
+// gardée des Spaces (consoles Imperia), templates, capabilities/members
+// courts. Enregistrée APRÈS les handlers racine 6b–6e qui conservent
+// proposals/profile/capabilities longs et la création ; le traducteur
+// retourne false pour tout chemin hors de son périmètre.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!ctx.buildSpaceServices) {
+    return false;
+  }
+  const { router } = ctx.buildSpaceServices(ctx.db);
+  if (!router) {
+    return false;
+  }
+  return handleSpacesApiRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    router,
   });
 }, "spaces", { captureForToggleReregister: true });
 

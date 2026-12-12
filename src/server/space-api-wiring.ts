@@ -11,6 +11,7 @@ import {
   createSpacesService,
   createSpacesProfileService,
   createSpacesModuleToggleService,
+  createSpacesWiredRouter,
   canManageSpaceProfile,
 } from "../../apps/spaces/src/composition-root.js";
 import type { SpaceCreationServices } from "./api-dispatcher.js";
@@ -21,5 +22,6 @@ export function buildSpaceServices(db: DatabasePort): SpaceCreationServices {
     spaceProfileService: createSpacesProfileService(db),
     spaceModuleService: createSpacesModuleToggleService(db),
     canManageSpace: canManageSpaceProfile,
+    router: createSpacesWiredRouter(db),
   };
 }

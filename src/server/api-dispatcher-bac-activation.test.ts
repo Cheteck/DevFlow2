@@ -444,7 +444,7 @@ describe("dispatch : gate par BAC (off = 404 avant handlers, on = handlers attei
     expect(buildBookingServices).toHaveBeenCalledTimes(1);
   });
 
-  it("spaces off : POST /api/spaces gaté ; on : handler atteint (405 sur GET)", async () => {
+  it("spaces off : POST /api/spaces gaté ; on : handler atteint (GET délégué, 404 faute de routeur dans le mock)", async () => {
     const buildSpaceServices = vi.fn(() => ({
       spaceService: {
         createSpaceFromTemplate: vi.fn(async () => ({ id: "s1", name: "S", slug: "s" })),
@@ -462,8 +462,10 @@ describe("dispatch : gate par BAC (off = 404 avant handlers, on = handlers attei
       buildSpaceServices,
       bacActivation: fakeActivation([]),
     });
-    expect(on.state.status).toBe(405);
-    expect(buildSpaceServices).toHaveBeenCalledTimes(1);
+    // GET : le handler de création retourne false (délégation 6f) qui
+    // rappelle la factory — sans routeur dans le mock, fallback 404.
+    expect(on.state.status).toBe(404);
+    expect(buildSpaceServices).toHaveBeenCalledTimes(2);
   });
 
   it("spaces off : /api/space/switch gaté par la règle exacte ; on : 401 métier, jamais le gate", async () => {
@@ -540,7 +542,9 @@ describe("dispatch : gate par BAC (off = 404 avant handlers, on = handlers attei
     });
     // Aucun handler métier pour ce chemin : fallback 404 historique,
     // mais la factory prouve que la boucle handlers a été atteinte.
-    expect(buildPortfolioServices).toHaveBeenCalledTimes(1);
+    // Deux entrées Portfolio consultent la factory (médias puis API
+    // générale) : 2 appels sur un chemin non routé.
+    expect(buildPortfolioServices).toHaveBeenCalledTimes(2);
     expect(on.state.status).toBe(404);
   });
 

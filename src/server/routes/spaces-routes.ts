@@ -285,6 +285,11 @@ export async function handleSpacesCreateRoutes(
   }
 
   if (req.method !== "POST") {
+    // GET /api/spaces : liste de supervision gardée, déléguée au routeur
+    // du BAC (entrée dispatcher 6f) — ce handler ne traite que la création.
+    if (req.method === "GET") {
+      return false;
+    }
     json(res, 405, { error: "Method not allowed, use POST to create a space." });
     return true;
   }
