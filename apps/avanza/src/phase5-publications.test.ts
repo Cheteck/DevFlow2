@@ -155,6 +155,100 @@ describe("Publications événement — réponse HTML pour le navigateur, JSON po
     expect(result.contentHtml).not.toContain("ev-secret");
   });
 
+  it("page détail intégrée : événement visible + sessions + inscription pour connecté, login pour anonyme", async () => {
+    const fakeEvent = {
+      id: "ev-1",
+      title: "Congrès détail",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "published",
+      description: "Description du congrès",
+      capacity: 100,
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      detailService: {
+        async getEventVisible() {
+          return fakeEvent;
+        },
+        async listSessionsVisible() {
+          return [{ title: "Atelier ouverture", startsAt: "2027-01-04T09:00:00Z", status: "published" }];
+        },
+      },
+    });
+    const ctxFor = (isAuthenticated: boolean) =>
+      ({
+        tenantId: "default",
+        spaceId: null,
+        user: { id: "user-alice", roles: [], permissions: [], isAuthenticated },
+        theme: { mode: "dark" },
+        request: { path: "/avanza/events/ev-1", query: {}, headers: {} },
+      }) as unknown as BacExecutionContext;
+    const auth = await descriptor.render(ctxFor(true));
+    expect(auth.contentHtml).toContain("Congrès détail");
+    expect(auth.contentHtml).toContain("Atelier ouverture");
+    expect(auth.contentHtml).toContain("S'inscrire à cet événement");
+    expect(auth.pageTitle).toContain("Congrès détail");
+    const anon = await descriptor.render(ctxFor(false));
+    expect(anon.contentHtml).toContain("Se connecter pour participer");
+    expect(anon.contentHtml).not.toContain("avz-register-btn");
+  });
+
+  it("vue création : formulaire pour connecté, login sinon ; collaborations sans session dégradée proprement", async () => {
+    const descriptor = createAvenzaDescriptor({});
+    const ctxFor = (view: string, isAuthenticated: boolean) =>
+      ({
+        tenantId: "default",
+        spaceId: null,
+        user: { id: "user-alice", roles: [], permissions: [], isAuthenticated },
+        theme: { mode: "dark" },
+        request: { path: "/avanza", query: { view }, headers: {} },
+      }) as unknown as BacExecutionContext;
+    const createAuth = await descriptor.render(ctxFor("create", true));
+    expect(createAuth.contentHtml).toContain("Créer un événement");
+    expect(createAuth.contentHtml).toContain("avz-create-form");
+    const createAnon = await descriptor.render(ctxFor("create", false));
+    expect(createAnon.contentHtml).toContain("Se connecter");
+    expect(createAnon.contentHtml).not.toContain("avz-create-form");
+    const collabs = await descriptor.render(ctxFor("collaborations", true));
+    expect(collabs.contentHtml).toContain("Publications indisponibles");
+  });
+
+  it("cartes : connecté ⇒ Voir l'événement (lien détail), anonyme ⇒ Se connecter", async () => {
+    const events = [
+      {
+        id: "ev-9",
+        title: "Congrès cartes",
+        category: "community",
+        format: "in_person",
+        startsAt: "2027-01-04T08:00:00.000Z",
+        endsAt: "2027-01-04T18:00:00.000Z",
+        timezone: "Africa/Algiers",
+        status: "published",
+      },
+    ] as never[];
+    const descriptor = createAvenzaDescriptor({
+      eventSource: { async listEvents() { return events; } },
+    });
+    const ctxFor = (isAuthenticated: boolean) =>
+      ({
+        tenantId: "default",
+        spaceId: null,
+        user: { id: "user-alice", roles: [], permissions: [], isAuthenticated },
+        theme: { mode: "dark" },
+        request: { path: "/avanza", query: {}, headers: {} },
+      }) as unknown as BacExecutionContext;
+    const auth = await descriptor.render(ctxFor(true));
+    expect(auth.contentHtml).toContain("Voir l'événement");
+    expect(auth.contentHtml).not.toContain("Se connecter pour participer");
+    expect(auth.contentHtml).toContain("/avanza?view=create");
+    expect(auth.contentHtml).toContain("/avanza?view=collaborations");
+    const anon = await descriptor.render(ctxFor(false));
+    expect(anon.contentHtml).toContain("Se connecter pour participer");
+  });
+
   it("événement inconnu + navigation HTML ⇒ page d'erreur HTML 404 ; en JSON ⇒ problem 404", async () => {
     const { event } = await setup();
     const service = new AvanzaService(new InMemoryAvanzaRepository(), {

@@ -80,6 +80,62 @@ describe("agenda-page — rendu « Mon agenda »", () => {
     expect(html).toContain("Organisé par vous");
     expect(html).toContain("Sans fuseau valide");
   });
+
+  it("icônes décoratives masquées à l'arbre d'accessibilité, libellés inchangés", () => {
+    const html = renderAgendaView({
+      from: "2027-01-04T00:00:00.000Z",
+      to: "2027-01-11T00:00:00.000Z",
+      degradedSources: ["avanza"],
+      view: "week",
+      anchor: "2027-01-04",
+      entries: [
+        {
+          kind: "event",
+          id: "ev-1",
+          title: "Concert",
+          startsAt: "2027-01-04T20:00:00Z",
+          timezone: "Europe/Paris",
+          status: "published",
+          relation: "participant",
+          href: "/avanza",
+        },
+        {
+          kind: "booking",
+          id: "res-1",
+          title: "Consultation",
+          startsAt: "2027-01-05T09:00:00Z",
+          timezone: "UTC",
+          status: "confirmed",
+          href: "/booking",
+        },
+      ],
+    });
+    const emptyHtml = renderAgendaView({
+      from: "2027-01-04T00:00:00.000Z",
+      to: "2027-01-11T00:00:00.000Z",
+      degradedSources: [],
+      entries: [],
+    });
+    for (const rendered of [html, emptyHtml]) {
+      const iconSpans = rendered.match(/<span class="material-symbols-outlined[^>]*>/g) ?? [];
+      expect(iconSpans.length).toBeGreaterThan(0);
+      for (const span of iconSpans) {
+        expect(span).toContain('aria-hidden="true"');
+      }
+    }
+    // Lien retour icône-seule : nom accessible propre, ligature masquée.
+    expect(html).toContain('aria-label="Retour à l\'accueil"');
+    // Libellés visibles inchangés (le nom accessible vient du texte visible).
+    expect(html).toContain("Liste");
+    expect(html).toContain("Semaine");
+    expect(html).toContain("Mois");
+    expect(html).toContain("Semaine précédente");
+    expect(html).toContain("Exporter (.ics)");
+    expect(html).toContain("Gérer mes événements (Avenza)");
+    expect(html).toContain("Rechercher et réserver (Booking)");
+    expect(html).toContain("Données indisponibles");
+    expect(emptyHtml).toContain("Aucun engagement sur la période");
+  });
 });
 
 describe("agenda-page — grille semaine/mois (grille agenda)", () => {

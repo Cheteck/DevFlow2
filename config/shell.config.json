@@ -63,7 +63,7 @@
       "audience": "authenticated",
       "actions": [
         { "id": "avz-discover", "label": "Découvrir des événements", "icon": "event", "route": "/avanza", "type": "navigate", "permission": "avanza:event:read:tenant" },
-        { "id": "avz-create", "label": "Créer un événement", "icon": "add_circle", "route": "/avanza", "type": "navigate", "permission": "avanza:event:create:tenant" }
+        { "id": "avz-create", "label": "Créer un événement", "icon": "add_circle", "route": "/avanza?view=create", "type": "navigate", "permission": "avanza:event:create:tenant" }
       ]
     },
     {

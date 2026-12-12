@@ -51,9 +51,14 @@ export function createAvenzaWiredDescriptor(
     candidate && typeof candidate.listEventPublications === "function"
       ? (candidate as import("./presentation/avanza-view.js").AvanzaPublicationsService)
       : undefined;
+  const detailService =
+    candidate && typeof (candidate as { getEventVisible?: unknown }).getEventVisible === "function"
+      ? (candidate as unknown as import("./presentation/avanza-view.js").AvanzaDetailService)
+      : undefined;
   return createAvenzaDescriptor({
     eventSource: repository,
     ...(publicationsService ? { publicationsService } : {}),
+    ...(detailService ? { detailService } : {}),
   });
 }
 

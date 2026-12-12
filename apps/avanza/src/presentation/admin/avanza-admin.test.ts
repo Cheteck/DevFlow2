@@ -107,4 +107,41 @@ describe("Avenza supervision — vue console", () => {
     expect(scripts.join("\n")).toContain("/api/avanza/admin/events");
     expect(html).not.toMatch(/bac-kpi-value"[^>]*>0</);
   });
+
+  it("mxDate : fr-FR medium/short avec replis défensifs ; mxShortId tronque à 8 caractères", () => {
+    const html = renderAvenzaAdminConsole();
+    const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+      .map((m) => m[1] ?? "")
+      .join("\n");
+    expect(script).toContain(
+      'new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" })',
+    );
+    const helpers = script.slice(
+      script.indexOf("function mxDate"),
+      script.indexOf("function mxEmpty"),
+    );
+    const { mxDate, mxShortId } = new Function(
+      `${helpers}\nreturn { mxDate, mxShortId };`,
+    )() as {
+      mxDate: (iso?: unknown) => string;
+      mxShortId: (value?: unknown) => string;
+    };
+    const expected = new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date("2026-12-12T14:21:58.859Z"));
+    expect(mxDate("2026-12-12T14:21:58.859Z")).toBe(expected);
+    expect(mxDate("2026-12-12T14:21:58.859Z")).not.toContain("2026-12-12T");
+    // Replis défensifs : invalide ou fuseau absent → valeur d'origine.
+    expect(mxDate("nimporte-quoi")).toBe("nimporte-quoi");
+    expect(mxDate("2026-12-12T14:21:58")).toBe("2026-12-12T14:21:58");
+    expect(mxDate(undefined)).toBe("—");
+    // Troncature des identifiants (propriétaire et événement).
+    expect(mxShortId("123e4567-e89b-12d3-a456-426614174000")).toBe("123e4567…");
+    expect(mxShortId("court")).toBe("court");
+    expect(mxShortId(undefined)).toBe("—");
+    // Aucune action ne dépend de l'UUID affiché ; l'intégral reste en title.
+    expect(script).toContain("mxShortId(e.ownerId)");
+    expect(script).toContain("mxShortId(e.id)");
+  });
 });

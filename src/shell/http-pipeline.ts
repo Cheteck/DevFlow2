@@ -1663,6 +1663,17 @@ async function handleRequest(
       return;
     }
 
+    // Console admin Avenza : rendue dans Imperia (contribution
+    // AdminPageContribution) — l'URL déclarée /avanza/admin/events
+    // intercepte sinon le descripteur public Avenza (préfixe /avanza).
+    if (pathname === "/avanza/admin/events") {
+      res.writeHead(302, {
+        Location: "/imperia?tab=apps&page=avanza-admin-events",
+      });
+      res.end();
+      return;
+    }
+
     // 5. BAC Workspace Views Routing
     const matchedApp = apps.find(
       (app) => pathname === app.route || pathname.startsWith(app.route + "/"),

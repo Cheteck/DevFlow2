@@ -16,11 +16,11 @@ export function renderAvenzaAdminConsole(): string {
         </div>
         <div class="flex items-center gap-2">
           <a href="/avanza" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-solid text-on-primary text-xs font-semibold transition hover:opacity-90 cursor-pointer">
-            <span class="material-symbols-outlined text-sm">open_in_new</span>Page publique Avenza
+            <span aria-hidden="true" class="material-symbols-outlined text-sm">open_in_new</span>Page publique Avenza
           </a>
           <button type="button" data-action="refresh-avanza-admin"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container border border-outline-variant/20 hover:bg-surface-variant text-xs font-bold text-on-surface transition-colors cursor-pointer disabled:opacity-40">
-            <span class="material-symbols-outlined text-sm">refresh</span>Rafraîchir
+            <span aria-hidden="true" class="material-symbols-outlined text-sm">refresh</span>Rafraîchir
           </button>
         </div>
       </div>
@@ -50,7 +50,22 @@ export function renderAvenzaAdminConsole(): string {
         }
         function mxDate(iso) {
           if (!iso) return "—";
-          try { return new Date(iso).toLocaleString("fr-FR"); } catch (e) { return String(iso); }
+          var raw = String(iso);
+          // Repli défensif : sans fuseau explicite (Z/offset), l'instant
+          // dépendrait de l'hôte — conserver la valeur d'origine.
+          if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw.trim())) return raw;
+          var date = new Date(raw);
+          if (Number.isNaN(date.getTime())) return raw;
+          try {
+            return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+          } catch (e) {
+            return raw;
+          }
+        }
+        function mxShortId(value) {
+          if (!value) return "—";
+          var s = String(value);
+          return s.length > 8 ? s.slice(0, 8) + "…" : s;
         }
         function mxEmpty(msg) {
           return '<p class="p-4 text-center text-xs text-on-surface-variant italic border border-dashed border-outline-variant/20 rounded-xl">' + mxEsc(msg) + "</p>";
@@ -100,12 +115,12 @@ export function renderAvenzaAdminConsole(): string {
                   "</tr></thead><tbody>" +
                   events.map(function (e) {
                     return '<tr class="border-b border-outline-variant/10">' +
-                      '<td class="px-3 py-2.5 text-xs font-semibold text-on-surface">' + mxEsc(e.title || e.id || "—") +
-                        '<span class="block font-mono text-[10px] text-on-surface-variant">' + mxEsc(e.id || "") + (e.seriesId ? " · série" : "") + "</span></td>" +
+                      '<td class="px-3 py-2.5 text-xs font-semibold text-on-surface">' + mxEsc(e.title || mxShortId(e.id)) +
+                        '<span class="block font-mono text-[10px] text-on-surface-variant"' + (e.id ? ' title="' + mxEsc(e.id) + '"' : "") + ">" + (e.id ? mxEsc(mxShortId(e.id)) : "") + (e.seriesId ? " · série" : "") + "</span></td>" +
                       '<td class="px-3 py-2.5 text-xs text-on-surface-variant">' + mxEsc(e.status || "—") + "</td>" +
                       '<td class="px-3 py-2.5 text-[11px] text-on-surface-variant whitespace-nowrap">' + mxEsc(mxDate(e.startsAt)) + "</td>" +
                       '<td class="px-3 py-2.5 text-xs text-on-surface-variant">' + mxEsc(e.category || "—") + " · " + mxEsc(e.format || "") + "</td>" +
-                      '<td class="px-3 py-2.5 text-[11px] font-mono text-on-surface-variant">' + mxEsc(e.ownerId || "—") + "</td>" +
+                      '<td class="px-3 py-2.5 text-[11px] font-mono text-on-surface-variant"' + (e.ownerId ? ' title="' + mxEsc(e.ownerId) + '"' : "") + ">" + mxEsc(mxShortId(e.ownerId)) + "</td>" +
                       '<td class="px-3 py-2.5 text-xs text-on-surface-variant">' + mxEsc(e.capacity === null || e.capacity === undefined ? "Illimitée" : e.capacity) + "</td>" +
                     "</tr>";
                   }).join("") +
