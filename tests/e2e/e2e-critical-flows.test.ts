@@ -111,6 +111,7 @@ describe("End-to-End Multi-BAC Critical Workflows Integration Suite", () => {
     const offer = await offerService.createOffer({
       seller: { type: "merchant", id: "usr_merchant_001" },
       vendableId: "vnd_987",
+      title: "Offre test e2e SATIM",
       priceInCents: 500000,
       currency: "DZD",
       stockAllocation: 25,

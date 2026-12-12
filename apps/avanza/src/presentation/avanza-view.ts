@@ -233,7 +233,7 @@ function renderIntegratedPublications(
               '<article class="rounded-xl border border-white/10 bg-white/[0.03] p-4 shadow-sm">',
               `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${isAnnouncement ? "bg-sky-500/15 text-sky-300" : "bg-emerald-500/15 text-emerald-300"}">${escapeHtml(isAnnouncement ? "Annonce officielle" : type)}</span>`,
               `<p class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/85">${escapeHtml(publicationTextField(post, "content"))}</p>`,
-              `<p class="mt-2 text-xs text-white/45">${escapeHtml([actor, createdAt].filter(Boolean).join(" — "))}</p>`,
+              `<p class="mt-2 text-xs text-white/70">${escapeHtml([actor, createdAt].filter(Boolean).join(" — "))}</p>`,
               "</article>",
             ].join("");
           })
@@ -563,7 +563,7 @@ export function createAvenzaDescriptor(
           '<h2 id="decouvrir" class="text-lg font-semibold tracking-tight">Événements à venir</h2>',
           "</div>",
           cards,
-          '<p class="text-xs leading-relaxed text-white/45">Les publications sociales d\'un événement sont lues chez Solara (publications ciblées événement) ; les conversations d\'organisation passent par Beam.</p>',
+          '<p class="text-xs leading-relaxed text-white/70">Les publications sociales d\'un événement sont lues chez Solara (publications ciblées événement) ; les conversations d\'organisation passent par Beam.</p>',
           "</section>",
         ].join(""),
         pageTitle: "Avenza - Événements IJIDeals",

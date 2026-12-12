@@ -5,6 +5,11 @@
     "subject": "role:admin"
   },
   {
+    "permission": "portfolio:vendable:read:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
     "permission": "portfolio:vendable:search:platform",
     "tenantId": "default",
     "subject": "role:admin"
@@ -793,5 +798,45 @@
     "permission": "booking:resource:read:tenant",
     "tenantId": "default",
     "subject": "role:member"
+  },
+  {
+    "permission": "citadelle:user:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "citadelle:user:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "portfolio:vendable:write:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "portfolio:vendable:write:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "portfolio:proposal:moderate:platform",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "portfolio:proposal:moderate:platform",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "spaces:space:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "spaces:space:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
   }
 ]
