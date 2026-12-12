@@ -96,3 +96,89 @@ Preuves :
 **Restant conditionnel/HOLD** : P5.3 billetterie (HOLD implémentation), P5.5 annonces (HOLD).
 
 **Verdict ChatGPT revue P5.4 (2026-12-12) : GO commit.** Les trois conditions sont levées : reader Solidarity validé sur le service public (aucune lecture directe des tables, résolution réelle id/code prouvée en PostgreSQL), références mortes signalées `resolved:false` sans purge (port absent ⇒ `degraded:true` explicite), écriture fail-closed avec unicité de paire en base et rejeu idempotent. Réserve P1 conservée : `getIncidentsAsync` avale les erreurs en liste vide — la distinction incident supprimé / source indisponible en lecture reste limitée, à traiter dans une évolution du contrat Solidarity, sans bloquer cette tranche (le fail-closed en écriture n’est pas compromis). P5.3 et P5.5 restent HOLD, aucun élargissement de périmètre.
+
+Commit P5.4 : racine `430df31`.
+
+## 8. Cadrage détaillé P5.3 — billetterie (contrats du cycle de paiement + plan de preuves, 2026-12-12)
+
+*Statut : cadrage soumis à arbitrage ChatGPT. **Aucune implémentation** tant que le GO d’implémentation n’est pas explicite. Ce §8 rend opposables les contrats et les preuves exigés par le HOLD P5.3 (§3.2 D-P5-2/D-P5-8), à partir de l’état réel du code au commit `430df31`.*
+
+### 8.1 État réel vérifié (point de départ)
+
+- **Booking** : réservation `requiresPayment` ⇒ statut `held` + `holdExpiresAt` (défaut 15 min, `holdDurationMinutes` surchargeable) ; porte de capacité atomique en base (`holdSlot` : UPDATE conditionnel `bookedCount + qty <= capacity` + RETURNING, un seul statement) ; machine à états autorisant `held → confirmed` ; **mais aucune méthode de confirmation dédiée** (seul `transitionStatus` générique, non exposé en HTTP — vérifié : aucun endpoint confirm/transition au contrôleur), **aucune expiration** (ni sweep ni paresseuse : un hold expiré garde sa capacité comptée indéfiniment), aucun champ de corrélation paiement sur `Reservation`.
+- **Commerce** : offre autoritaire (`priceInCents`, `currency`), référence externe typée P5.0 (une ACTIVE par référence, unicité en base), commande avec snapshot de lignes (`unitPriceInCents`, `currency`, totaux), `idempotencyKey` commande (UNIQUE partiel en base), statuts `PendingPayment → Paid`.
+- **Shifty** : `PaymentIntent` (statuts `requires_payment_method → requires_confirmation → processing/authorized → succeeded/partially_refunded/refunded`, `amountReceivedInCents`), webhook provider avec stockage d’événement et vérification HMAC — **mais vérification seulement si secret configuré ET signature présentée** (comportement historique permissif), et store d’idempotence webhook **en mémoire** (mono-instance) dans l’infrastructure actuelle.
+- **Avenza** : délégation P4c (slot `price=0` non autoritaire), lectures déléguées distinguant déjà `held` ≠ `confirmed` (P4c.2a), commitment P4c porteur de la référence d’offre courante (P5.0), reporting P5.1 comptant les held via le reader Booking.
+
+### 8.2 Autorités et flux cible (inchangés depuis D-P5-2, précisés)
+
+1. Acheteur réserve un slot délégué `requiresPayment` ⇒ Booking `held` (capacité comptée, expiration J+15 min défaut).
+2. Commande Commerce créée depuis l’offre ACTIVE liée (référence externe P5.0) ⇒ snapshot immuable (montant en centimes + devise) ; la commande porte la corrélation vers la réservation held.
+3. Paiement Shifty/SATIM ⇒ webhook provider **vérifié** (voir §8.3 C4).
+4. Orchestrateur Shell (chemin serveur authentifié, jamais le webhook brut) : vérifie événement vérifié + commande `Paid` + intention `succeeded` + **montant reçu == snapshot commande (centimes et devise)** ⇒ invoque `confirmHeldReservation` (port interne Booking, non exposé en HTTP) avec la corrélation `{orderId, paymentIntentId, providerEventId, amountInCents, currency}`.
+5. Booking confirme **atomiquement** si et seulement si le hold est encore valide (§8.3 C1/C2) et enregistre la corrélation de façon unique (§8.3 C3). Tout échec après paiement ⇒ **paiement orphelin tracé** (§8.5), jamais de confirmation sur capacité libérée/réattribuée, aucun remboursement automatique v1.
+
+### 8.3 Contrats exigés (conditions du GO d’implémentation)
+
+- **C1 — Confirmation dédiée et atomique (Booking)** : `confirmHeldReservation(reservationId, correlation, expected)` en un statement conditionnel `UPDATE … SET status='confirmed' WHERE id=? AND status='held' AND holdExpiresAt > now` (PostgreSQL) ; zéro ligne ⇒ relecture typée distinguant : déjà confirmée par **la même** corrélation (rejeu idempotent, succès retourné), confirmée par une autre corrélation (rejet typé), expirée (rejet « paiement tardif »), annulée/introuvable (rejet typé). Le compteur de capacité n’est **pas** retouché par une confirmation (le hold le comptait déjà).
+- **C2 — Expiration paresseuse sérialisée avec la confirmation** : `expireHeldIfDue(reservationId)` en UPDATE conditionnel `held → expired WHERE holdExpiresAt <= now` ; **seul le gagnant** de la transition (confirmation ou expiration) produit ses effets : l’expiration gagnante libère la capacité exactement une fois (`releaseSlot`), la confirmation gagnante ne libère rien. Points de décision v1 : confirmation (C1), et création de réservation sur slot plein (expiration paresseuse des holds dus du slot puis **une** nouvelle tentative de `holdSlot`) ; sweep périodique reporté et documenté (un hold expiré non touché garde sa capacité comptée — conservateur, jamais de survente).
+- **C3 — Corrélation durable unique** : enregistrement de confirmation en base (table dédiée Booking ou champs réservation — arbitrage §8.6 Q1) avec **unicité sur `(provider, paymentIntentId)`** et sur `orderId` : la contrainte en base est le garde d’idempotence durable (le store mémoire Shifty ne suffit pas, §8.1). Rejeu webhook ⇒ même corrélation ⇒ même résultat, aucune double transition.
+- **C4 — Webhook vérifié ou rien** : sur le chemin billetterie uniquement, secret provider **obligatoire** (absence de secret configuré ⇒ refus fail-closed de l’orchestration, pas de confirmation) ; signature HMAC valide exigée ; événement stocké `verified:true` avant orchestration. Le comportement historique permissif de Shifty reste inchangé hors chemin billetterie (pas de régression globale).
+- **C5 — Rapprochement montant/devise** : `amountReceivedInCents` de l’intention et devise doivent égaler le snapshot de la commande (centimes entiers, devise ISO normalisée) ; tout écart (partiel, devise différente, intention non `succeeded`) ⇒ aucune confirmation, paiement orphelin tracé avec le motif. Booking ne recalcule jamais le prix : il reçoit et conserve les montants constatés par l’orchestrateur (preuve de rapprochement, pas autorité tarifaire).
+- **C6 — Aucune surface non authentifiée** : `confirmHeldReservation` n’est exposée par aucun contrôleur HTTP Booking ; seul le port interne Shell l’appelle, avec une identité système vérifiée (principal service), jamais depuis le payload acheteur ni le webhook brut.
+- **C7 — Annulation payée** : l’annulation d’une réservation confirmée payée suit le chemin existant (capacité libérée une fois) ; l’obligation de remboursement est tracée côté Commerce/Shifty (cas d’usage refunds existants) — **aucun remboursement automatique** en v1, l’état « remboursement dû » est visible dans la corrélation.
+
+### 8.4 Plan de preuves (toutes exigées avant GO d’implémentation du câblage complet)
+
+Unitaires (faux repository, modèle des tranches précédentes) :
+- U1 rejeu même corrélation ⇒ même réservation confirmée, une seule transition, événement `reservation.confirmed` émis une fois ;
+- U2 corrélation différente sur réservation déjà confirmée ⇒ rejet typé, état inchangé ;
+- U3 hold expiré ⇒ rejet paiement tardif, aucune confirmation ;
+- U4 montant/devise divergents ⇒ aucune transition (contrôle orchestrateur) ;
+- U5 expiration paresseuse sur hold dû ⇒ `expired`, capacité libérée une fois, rappels annulés (couture existante) ;
+- U6 confirmation sur hold non expiré ⇒ `confirmed`, compteur inchangé, `holdExpiresAt` conservé à titre de trace.
+
+PostgreSQL réel concurrent (script/preuves rejouables, marqueurs jetables nettoyés) :
+- P1 **20 confirmations parallèles** même hold + même corrélation ⇒ exactement une transition gagnante, toutes les réponses « confirmée (rejeu) », `bookedCount` ≤ capacity (invariant requêté en base) ;
+- P2 **confirmation vs expiration en course** à la frontière `holdExpiresAt` (horloge manipulée via la donnée) ⇒ exactement un gagnant ; si l’expiration gagne : confirmation rejetée en paiement tardif, capacité libérée une fois, une nouvelle réservation peut prendre la place ; si la confirmation gagne : expiration sans effet ;
+- P3 **deux corrélations différentes en parallèle** ⇒ un gagnant, un rejet typé, jamais de survente ;
+- P4 **slot capacité 1** : hold expiré, créations concurrentes ⇒ au plus un nouveau hold après libération paresseuse, `bookedCount` jamais > 1 ;
+- P5 **rejeu webhook** : même événement provider livré deux fois ⇒ orchestration effective unique (corrélation unique en base), seconde livraison = rejeu sans effet ;
+- P6 **paiement tardif après réattribution** : hold expiré + place reprise par un tiers ⇒ confirmation de l’ancien payeur rejetée, place du tiers intacte, orphelin tracé (§8.5) ;
+- P7 **surface HTTP** : appel direct non authentifié à une hypothétique confirmation ⇒ absent (404) — la confirmation n’existe que via le port interne.
+
+Régression : suites Booking + Avenza + Commerce vertes ; lectures déléguées P4c.2a inchangées (`held` toujours distingué de `confirmed` tant que C1 n’a pas gagné).
+
+### 8.5 Paiement orphelin (politique v1, inchangée depuis D-P5-2)
+
+Toute confirmation refusée après paiement effectif (tardif, montant divergent, annulée entre-temps) produit un enregistrement durable `{orderId, paymentIntentId, reservationId, motif, amountInCents, currency, at}` visible par l’organisateur/provider ; la réservation concernée n’est **jamais** confirmée rétroactivement sur ce hold (l’acheteur doit reprendre un nouveau hold + une nouvelle commande) ; aucune confirmation sur capacité réattribuée ; remboursement manuel (obligation tracée, refunds Shifty existants), jamais automatique en v1.
+
+### 8.6 Questions ouvertes soumises à l’arbitrage
+
+- **Q1** Stockage de la corrélation : table dédiée Booking `booking_payment_confirmations` (recommandée : unicité propre, historique des échecs/orphelins) vs champs sur `Reservation` (plus simple, mais mélange échecs et succès) ?
+- **Q2** Expiration paresseuse à la création sur slot plein : tentative unique après libération des holds dus du slot (recommandé) vs rejet immédiat `fully_booked` (plus simple, mais place perdue jusqu’au sweep) ?
+- **Q3** Durée de hold par défaut : garder 15 min global (existant) vs profil par ressource `event.session` (ex. 20 min) — arbitrage sur le coût de friction paiement réel ?
+- **Q4** Le secret webhook obligatoire (C4) doit-il être fail-closed au **boot** du chemin billetterie (refus de démarrer l’orchestration) plutôt qu’à chaque événement (recommandé : refus au premier événement, journalisé) ?
+
+### 8.7 Découpage d’implémentation proposé (si GO)
+
+- **P5.3.0** contrats Booking : C1+C2+C3 (+ migration si Q1=table), tests unitaires U1–U6. Aucun câblage paiement.
+- **P5.3.1** preuves PostgreSQL concurrentes P1–P7 (rejouables, nettoyées) ; tout échec bloque la suite.
+- **P5.3.2** orchestration Shell : C4+C5+C6 (webhook vérifié → commande Paid → snapshot → port interne), orphelins §8.5, smoke navigateur (hold réel → paiement simulé par l’infrastructure existante uniquement si le fournisseur de test le permet sans simulation métier inventée — sinon preuve limitée documentée comme en P5.2).
+- **P5.3.3** surface Avenza : offre liée déjà livrée (P5.0) ; affichage de l’état de paiement dans le reporting P5.1 uniquement via la source Booking (aucune donnée Shifty copiée).
+
+**HOLD maintenu** : aucune de ces tranches ne démarre sans GO ChatGPT explicite sur le présent §8 (Q1–Q4 arbitrées).
+
+**Arbitrage ChatGPT sur le §8 (2026-12-12) : GO conditionnel — P5.3.0 uniquement.**
+
+- **Q1** : table dédiée `booking_payment_confirmations` (séparer la réservation de la preuve de paiement ; unicités DB sur `(provider, paymentIntentId)` et `orderId`).
+- **Q2** : expiration paresseuse — libérer les holds dus puis **une seule** tentative, dans une opération transactionnelle sérialisée sur le slot ; aucun retry applicatif non borné.
+- **Q3** : 15 minutes globales en v1 (pas de configuration par profil sans besoin métier démontré).
+- **Q4** : fail-closed au premier événement billetterie (secret obligatoire + signature valide), sans changer le comportement historique Shifty hors billetterie (tranche P5.3.2).
+- Conditions non négociables : confirmation conditionnelle atomique (rejeu même corrélation idempotent, autre corrélation jamais confirmante) ; confirmation et expiration concurrentes mais **une seule transition gagne**, effets transactionnels ou durablement récupérables ; unicités en base ; **aucun événement/effet publié avant le commit** ; le contrat distingue paiement tardif / conflit de corrélation / déjà annulée.
+- **P5.3.0 GO** : Booking seul — contrats C1+C2+C3, migration, tests U1–U6. Aucune modification Shifty/Commerce/Shell/Avenza.
+- **P5.3.1 HOLD** jusqu’aux preuves PostgreSQL concurrentes P1–P7 (bloquantes, notamment course confirmation/expiration et capacité après réattribution) ; **P5.3.2 HOLD** jusqu’à validation P5.3.1 ; **P5.3.3 HOLD** jusqu’au cycle complet validé. Réserve : le store d’idempotence mémoire Shifty ne peut pas servir de garde d’orchestration — la table Booking est l’autorité durable de confirmation.
+
+**P5.3.0 implémentée (2026-12-12, Booking seul)** : `confirmHeldReservation` dédiée (transactionnelle : verrou de ligne sur la réservation, transition conditionnelle held→confirmed seulement si non due, corrélation insérée dans la même transaction ; hold dû ⇒ expiration gagnante sous le même verrou avec libération transactionnelle et rejet « paiement tardif » typé ; déjà-confirmée même corrélation ⇒ rejeu sans événement, autre corrélation ⇒ conflit typé, annulée ⇒ transition invalide typée), table dédiée `booking.payment_confirmations` (migration `booking.payments.v1.001` appliquée : unicités `(provider, paymentIntentId)` et `orderId` en base, violation d’unicité concurrente ⇒ relecture et rejeu/conflit), expiration paresseuse `expireHeldIfDue` + libération des holds dus à la création sur slot plein avec **une** tentative atomique ensuite (Q2), événements émis après commit, mode mémoire équivalent sous verrou de slot pour les environnements sans repository PG. Aucune surface HTTP, aucune modification Shifty/Commerce/Shell/Avenza. Correctif associé : `holdDurationMinutes ?? 15` (0 ⇒ expiration immédiate au lieu du repli faux de `||`). Preuves unitaires U (**10**, mode mémoire) : rejeu idempotent (une transition, un événement), conflit autre corrélation, tardif + libération + place reprise, validation corrélation, compteur inchangé + `holdExpiresAt` conservé, annulée typée, expiration une fois + rejeu sans effet, non-dû sans effet, création sur slot plein après expiration paresseuse, course séquentielle expiration→confirmation tardive. Suites : Booking **81/81**, Avenza 162/162 (consommateurs du port balayés ; faux repositories de tests complétés avec les nouvelles méthodes). Typecheck : aucune erreur sur le code neuf (9 erreurs préexistantes hors diff, vérifiées par grep). **P5.3.1 (preuves PostgreSQL concurrentes P1–P7) reste HOLD** — cette tranche ne les anticipe pas.
+
+**Verdict ChatGPT revue P5.3.0 (2026-12-12) : GO commit.** C1 (verrou, relecture, transition + corrélation même transaction), C2 (même verrouillage, libération dans la transaction gagnante, expiration paresseuse avant une tentative), C3 (table dédiée, deux unicités en base) validés ; rejeu idempotent sans événement, conflit rejeté, tardif distingué d’annulée, événement après commit, 15 min global, aucun endpoint exposé, aucun élargissement. Réserve P1 conservée : les tests mémoire ne démontrent pas les garanties concurrentes PostgreSQL — les courses confirmation/expiration/réservation concurrente restent à prouver en P5.3.1 (HOLD maintenu ; ce GO ne valide ni la concurrence réelle ni l’orchestration de paiement).

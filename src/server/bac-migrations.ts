@@ -91,6 +91,7 @@ import { migration as portfolioWideFeatureValueMigration } from "../../apps/port
 import { migration as bookingSchemaMigration } from "../../apps/booking/src/infrastructure/migrations/20260926091000_move_to_booking_schema.js";
 import { migration as bookingHardeningMigration } from "../../apps/booking/src/infrastructure/migrations/20260926140000_harden_booking.js";
 import { migration as bookingResourcesMigration } from "../../apps/booking/src/infrastructure/migrations/20261211140000_create_bookable_resources.js";
+import { migration as bookingPaymentsMigration } from "../../apps/booking/src/infrastructure/migrations/20261212170000_create_payment_confirmations.js";
 import { migration as commerceSchemaMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926092000_move_to_commerce_schema.js";
 import { migration as commerceHardeningMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926110000_harden_commerce.js";
 import { migration as commerceOrderStatusMigration } from "../../apps/commerce/src/infrastructure/migrations/20261013000000_order_pending_payment.js";
@@ -130,6 +131,7 @@ export const BAC_CANONICAL_IDS = {
   bookingSchema: "booking.scheduling.v1.002_move_to_schema",
   bookingHardening: "booking.scheduling.v1.003_harden_booking",
   bookingResources: "booking.resources.v1.002_create_bookable_resources",
+  bookingPayments: "booking.payments.v1.001_create_payment_confirmations",
   citadelle: "citadelle.auth.v1.001_create_auth_tables",
   citadelleMfaSecrets: "citadelle.mfa.v1.002_create_mfa_secrets",
   commerce: "commerce.shop.v1.001_create_commerce_tables",
@@ -201,6 +203,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       bookingSchemaMigration,
       bookingHardeningMigration,
       bookingResourcesMigration,
+      bookingPaymentsMigration,
     ]),
     new CitadellePostgresMigrationProvider(),
     new CommercePostgresMigrationProvider(),
