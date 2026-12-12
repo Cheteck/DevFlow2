@@ -6,7 +6,7 @@
  * câblée (voir composition-root.ts), statique sinon.
  */
 import type { BacDescriptor, BacExecutionContext, BacRenderResult } from "@mosaix/contracts";
-import type { AvanzaEvent } from "../domain/avanza.model.js";
+import type { AvanzaEvent, ViewerRegistrationSummary } from "../domain/avanza.model.js";
 
 export interface AvanzaEventSource {
   listEvents(): Promise<AvanzaEvent[]>;
@@ -52,6 +52,10 @@ export interface AvanzaDetailService {
     actorType: string;
     actorId: string;
   }): Promise<AvanzaEvent[]>;
+  getViewerRegistration?(
+    eventId: string,
+    actor: { actorType: string; actorId: string },
+  ): Promise<ViewerRegistrationSummary | null>;
 }
 
 function detailActor(
@@ -83,6 +87,7 @@ function renderEventDetail(
   sessions: readonly unknown[],
   authenticated: boolean,
   viewer: { actorType: string; actorId: string } | null,
+  viewerRegistration?: ViewerRegistrationSummary | null,
 ): string {
   const sessionsHtml =
     sessions.length === 0
@@ -101,6 +106,24 @@ function renderEventDetail(
     event.status === "draft" &&
     (sameActorRef(event.owner, viewer) ||
       (event.organizers ?? []).some((o) => sameActorRef(o, viewer)));
+  // Inscription active du viewer (Lot 6b) : le service ne retourne que
+  // pending/confirmed/waitlisted ; garde défensive équivalente ici
+  // (statut absent/none/cancelled/rejected ⇒ pas d'état « inscrit »).
+  const viewerRegRecord = viewerRegistration as
+    | { id?: unknown; participationId?: unknown; status?: unknown; registration?: unknown }
+    | null
+    | undefined;
+  const viewerStatus = viewerRegRecord
+    ? String(viewerRegRecord.status ?? viewerRegRecord.registration ?? "")
+    : "";
+  const viewerParticipationId = viewerRegRecord
+    ? String(viewerRegRecord.id ?? viewerRegRecord.participationId ?? "")
+    : "";
+  const isViewerRegistered =
+    viewerStatus !== "" &&
+    viewerStatus !== "none" &&
+    viewerStatus !== "cancelled" &&
+    viewerStatus !== "rejected";
   const registerAction = canManageDraft
     ? [
         // Gestionnaires inline (pas de <script> : le contenu Shell est injecté en innerHTML, les scripts n'y sont pas exécutés).
@@ -108,6 +131,12 @@ function renderEventDetail(
         `<button type="button" id="avz-cancel-draft-btn" onclick="(async()=>{const m=document.getElementById('avz-draft-msg');try{const r=await fetch('/api/avanza/events/${encodeURIComponent(event.id)}/cancel',{method:'POST'});const j=await r.json().catch(()=>null);if(r.ok){if(m)m.textContent='Brouillon annulé.';location.href='/avanza';}else if(m)m.textContent=j?.error??(j?JSON.stringify(j):r.status);}catch(e){if(m)m.textContent='Erreur réseau.'}})()" class="inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-sm font-medium text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">Annuler le brouillon</button>`,
         '<span id="avz-draft-msg" role="status" class="ml-3 text-sm text-white/70"></span>',
       ].join("")
+    : authenticated && isViewerRegistered
+      ? [
+          `<span role="status" class="inline-flex items-center rounded-full bg-emerald-600/20 px-3 py-1.5 text-sm font-medium text-emerald-100">Inscrit — ${escapeHtml(viewerStatus)}</span>`,
+          `<button type="button" id="avz-unregister-btn" onclick="(async()=>{const m=document.getElementById('avz-unregister-msg');try{const r=await fetch('/api/avanza/events/${encodeURIComponent(event.id)}/registrations/${encodeURIComponent(viewerParticipationId)}/cancel',{method:'POST'});const j=await r.json().catch(()=>null);if(r.ok){location.reload();}else if(m)m.textContent=j?.error??(j?JSON.stringify(j):r.status);}catch(e){if(m)m.textContent='Erreur réseau.'}})()" class="inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-sm font-medium text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">Se désinscrire</button>`,
+          '<span id="avz-unregister-msg" role="status" class="ml-3 text-sm text-white/70"></span>',
+        ].join("")
     : authenticated
       ? [
           `<button type="button" id="avz-register-btn" onclick="(async()=>{const m=document.getElementById('avz-register-msg');try{const r=await fetch('/api/avanza/events/${encodeURIComponent(event.id)}/registrations',{method:'POST'});const j=await r.json().catch(()=>null);if(m)m.textContent=r.ok?'Inscription enregistrée.':('Refus : '+(j?.error??r.status));}catch(e){if(m)m.textContent='Erreur réseau.'}})()" class="inline-flex items-center rounded-full bg-emerald-600/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">S'inscrire à cet événement</button>`,
@@ -411,8 +440,26 @@ export function createAvenzaDescriptor(
           const sessions = deps.detailService.listSessionsVisible
             ? await deps.detailService.listSessionsVisible(eventId, actor)
             : [];
+          // Inscription du viewer (Lot 6b) : uniquement si connecté et
+          // événement inscriptible (published/ongoing — un brouillon
+          // n'accepte pas d'inscription, jamais de bruit) ; échec de
+          // lecture ⇒ null (repli sur le flux d'inscription actuel).
+          const viewerRegistration =
+            actor &&
+            deps.detailService.getViewerRegistration &&
+            (event.status === "published" || event.status === "ongoing")
+              ? await deps.detailService
+                  .getViewerRegistration(eventId, actor)
+                  .catch(() => null)
+              : null;
           return {
-            contentHtml: renderEventDetail(event, sessions, context.user.isAuthenticated, actor),
+            contentHtml: renderEventDetail(
+              event,
+              sessions,
+              context.user.isAuthenticated,
+              actor,
+              viewerRegistration,
+            ),
             pageTitle: `${event.title} — Avenza`,
           };
         } catch (err) {

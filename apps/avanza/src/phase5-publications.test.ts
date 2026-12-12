@@ -435,4 +435,127 @@ describe("Publications événement — réponse HTML pour le navigateur, JSON po
     expect(result.contentHtml).not.toContain("Publier l'événement");
     expect(result.contentHtml).not.toContain(">Brouillon</span>");
   });
+
+  it("détail publié + viewer inscrit (confirmed) : « Inscrit » + Se désinscrire (route cancel existante), aucun bouton d'inscription", async () => {
+    const fakeEvent = {
+      id: "ev-reg-1",
+      title: "Congrès inscrit viewer",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "published",
+      capacity: 100,
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      detailService: {
+        async getEventVisible() {
+          return fakeEvent;
+        },
+        async listSessionsVisible() {
+          return [];
+        },
+        async getViewerRegistration() {
+          return { id: "part-123", status: "confirmed" as const, intention: "going" as const };
+        },
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-reg-1", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("Inscrit — confirmed");
+    expect(result.contentHtml).toContain('role="status"');
+    expect(result.contentHtml).toContain("Se désinscrire");
+    expect(result.contentHtml).toContain(
+      "/api/avanza/events/ev-reg-1/registrations/part-123/cancel",
+    );
+    expect(result.contentHtml).not.toContain("S'inscrire à cet événement");
+    expect(result.contentHtml).not.toContain("avz-register-btn");
+  });
+
+  it("détail publié + aucune inscription viewer (null) : flux S'inscrire inchangé, aucun « Inscrit »", async () => {
+    const fakeEvent = {
+      id: "ev-reg-2",
+      title: "Congrès non inscrit viewer",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "published",
+      capacity: 100,
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      detailService: {
+        async getEventVisible() {
+          return fakeEvent;
+        },
+        async listSessionsVisible() {
+          return [];
+        },
+        async getViewerRegistration() {
+          return null;
+        },
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-reg-2", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("S'inscrire à cet événement");
+    expect(result.contentHtml).not.toContain("Inscrit —");
+    expect(result.contentHtml).not.toContain("Se désinscrire");
+  });
+
+  it("régression Lot 3 : brouillon de l'organisateur + inscription viewer factice ⇒ Publier/Annuler gagnent toujours", async () => {
+    const aliceRef = { actorType: "individual", actorId: "user-alice" };
+    const draft = {
+      id: "ev-reg-draft",
+      title: "Congrès brouillon inscrit factice",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "draft",
+      owner: aliceRef,
+      organizers: [aliceRef],
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      detailService: {
+        async getEventVisible() {
+          return draft;
+        },
+        async listSessionsVisible() {
+          return [];
+        },
+        async getViewerRegistration() {
+          return { id: "part-999", status: "confirmed" as const, intention: "going" as const };
+        },
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-reg-draft", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("Publier l'événement");
+    expect(result.contentHtml).toContain("Annuler le brouillon");
+    expect(result.contentHtml).not.toContain("Inscrit —");
+    expect(result.contentHtml).not.toContain("Se désinscrire");
+    expect(result.contentHtml).not.toContain("S'inscrire à cet événement");
+  });
 });

@@ -360,6 +360,20 @@ export interface ViewerAgendaEntry {
 }
 
 /**
+ * Résumé d'inscription du viewer sur un événement (Lot 6b) : projection
+ * minimale de sa `Participation` active (`pending`/`confirmed`/`waitlisted`
+ * uniquement — une intention seule n'est pas une inscription, une
+ * inscription annulée/rejetée est éteinte). `id` est l'identifiant de la
+ * participation, paramètre `:participantId` de la route d'annulation
+ * existante (`POST /registrations/:participantId/cancel`).
+ */
+export interface ViewerRegistrationSummary {
+  id: string;
+  status: RegistrationStatus;
+  intention: Intention;
+}
+
+/**
  * Phase 4 (D-P4-1..13, étude AVENZA-PHASE4) : `EventSeries` est un agrégat
  * générateur séparé — règle structurée + défauts partagés copiés aux
  * occurrences à leur création. Il ne porte ni participation ni capacité

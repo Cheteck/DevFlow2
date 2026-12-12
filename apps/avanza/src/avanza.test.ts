@@ -225,6 +225,28 @@ describe("Avenza — participation, capacité, liste d'attente", () => {
     expect(confirmed.registration).toBe("confirmed");
   });
 
+  it("getViewerRegistration (Lot 6b) : inscrit → résumé, tiers/anonyme → null, après annulation → null", async () => {
+    const { service } = makeService();
+    const event = await publishedEvent(service, alice);
+    const registered = await service.register(event.id, { actor: bob });
+    expect(await service.getViewerRegistration(event.id, bob)).toEqual({
+      id: registered.id,
+      status: "confirmed",
+      intention: "going",
+    });
+    expect(await service.getViewerRegistration(event.id, carol)).toBeNull();
+    expect(await service.getViewerRegistration(event.id, null)).toBeNull();
+    expect(await service.getViewerRegistration(event.id)).toBeNull();
+    // Intention seule ≠ inscription : toujours null tant qu'aucune inscription.
+    await service.setIntention(event.id, { actor: carol }, "interested");
+    expect(await service.getViewerRegistration(event.id, carol)).toBeNull();
+    await service.cancelParticipation(event.id, registered.id, { actor: bob });
+    expect(await service.getViewerRegistration(event.id, bob)).toBeNull();
+    await expect(
+      service.getViewerRegistration(event.id, { actorType: "inconnu", actorId: "x" }),
+    ).rejects.toThrow(/non enregistré/);
+  });
+
   it("concurrence : 5 inscriptions simultanées, capacité 2 → exactement 2 confirmed", async () => {
     const { service } = makeService();
     const event = await publishedEvent(service, alice, { capacity: 2 });

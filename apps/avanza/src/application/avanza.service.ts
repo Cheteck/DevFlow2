@@ -43,6 +43,7 @@ import type {
   SpaceCollaboration,
   ViewerAgendaEntry,
   ViewerAgendaQuery,
+  ViewerRegistrationSummary,
 } from "../domain/avanza.model.js";
 import type { SpaceMembershipReader } from "@mosaix/contracts";
 import type {
@@ -1321,6 +1322,42 @@ export class AvanzaService {
     return events.sort(
       (a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id),
     );
+  }
+
+  /**
+   * Inscription du viewer sur un événement (Lot 6b, lecture détail) :
+   * sa participation active uniquement (`pending`/`confirmed`/`waitlisted` —
+   * même exclusion annulée/rejetée que `viewerRelation` ; une intention
+   * seule, `interested`/`going`, n'est pas une inscription). Fail-closed :
+   * acteur absent ou sans participation active ⇒ `null` (jamais un statut
+   * inventé) ; acteur présent mais non enregistré ⇒ refus (même garde que
+   * `listFollowedEvents`/`listOwnDraftEvents`). Lecture de sa propre
+   * participation (`getParticipationByActor`, même stockage que
+   * `register`/`listParticipants`), aucune autre donnée exposée.
+   */
+  async getViewerRegistration(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<ViewerRegistrationSummary | null> {
+    if (!actor) return null;
+    assertRegisteredActor(actor);
+    const participation = await this.repository.getParticipationByActor(
+      eventId,
+      actorKey(actor),
+    );
+    if (!participation) return null;
+    if (
+      participation.registration !== "pending" &&
+      participation.registration !== "confirmed" &&
+      participation.registration !== "waitlisted"
+    ) {
+      return null;
+    }
+    return {
+      id: participation.id,
+      status: participation.registration,
+      intention: participation.intention,
+    };
   }
 
   /**
