@@ -17,12 +17,16 @@ import {
 
 export { mountAvanzaControllerRoutes };
 export {
+  AnnouncementAuditError,
   AvanzaValidationError,
   BookingUnavailableError,
   ForbiddenEventActionError,
   GeonUnavailableError,
   IncidentLinkNotFoundError,
+  SolaraUnavailableError,
 } from "./application/avanza-application-errors.js";
+export type { SolaraAnnouncementPort } from "./application/ports/solara-announcement.port.js";
+export type { AvanzaPublicationReaderPort } from "./application/ports/avanza-publication-reader.port.js";
 export type { GeonPlacePort } from "./application/ports/geon-place.port.js";
 export type { SolidarityIncidentPort } from "./application/ports/solidarity-incident.port.js";
 export type { BookingSessionPort } from "./application/ports/booking-session.port.js";
@@ -54,9 +58,18 @@ export function createAvenzaWiredController(
   bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
   geonPlacePort?: import("./application/ports/geon-place.port.js").GeonPlacePort,
   solidarityIncidentPort?: import("./application/ports/solidarity-incident.port.js").SolidarityIncidentPort,
+  solaraAnnouncementPort?: import("./application/ports/solara-announcement.port.js").SolaraAnnouncementPort,
+  publicationReader?: import("./application/ports/avanza-publication-reader.port.js").AvanzaPublicationReaderPort,
 ): AvanzaController {
   return new AvanzaController(
-    createAvenzaWiredService(db, bookingSessionPort, geonPlacePort, solidarityIncidentPort),
+    createAvenzaWiredService(
+      db,
+      bookingSessionPort,
+      geonPlacePort,
+      solidarityIncidentPort,
+      solaraAnnouncementPort,
+      publicationReader,
+    ),
   );
 }
 
@@ -70,11 +83,15 @@ export function createAvenzaWiredService(
   bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
   geonPlacePort?: import("./application/ports/geon-place.port.js").GeonPlacePort,
   solidarityIncidentPort?: import("./application/ports/solidarity-incident.port.js").SolidarityIncidentPort,
+  solaraAnnouncementPort?: import("./application/ports/solara-announcement.port.js").SolaraAnnouncementPort,
+  publicationReader?: import("./application/ports/avanza-publication-reader.port.js").AvanzaPublicationReaderPort,
 ): AvanzaService {
   return new AvanzaService(new OrmAvanzaRepository(db), {
     ...(bookingSessionPort ? { bookingSessionPort } : {}),
     ...(geonPlacePort ? { geonPlacePort } : {}),
     ...(solidarityIncidentPort ? { solidarityIncidentPort } : {}),
+    ...(solaraAnnouncementPort ? { solaraAnnouncementPort } : {}),
+    ...(publicationReader ? { publicationReader } : {}),
   });
 }
 
@@ -84,9 +101,18 @@ export function mountAvanzaWiredRoutes(
   bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
   geonPlacePort?: import("./application/ports/geon-place.port.js").GeonPlacePort,
   solidarityIncidentPort?: import("./application/ports/solidarity-incident.port.js").SolidarityIncidentPort,
+  solaraAnnouncementPort?: import("./application/ports/solara-announcement.port.js").SolaraAnnouncementPort,
+  publicationReader?: import("./application/ports/avanza-publication-reader.port.js").AvanzaPublicationReaderPort,
 ): void {
   mountAvanzaControllerRoutes(
     router,
-    createAvenzaWiredController(db, bookingSessionPort, geonPlacePort, solidarityIncidentPort),
+    createAvenzaWiredController(
+      db,
+      bookingSessionPort,
+      geonPlacePort,
+      solidarityIncidentPort,
+      solaraAnnouncementPort,
+      publicationReader,
+    ),
   );
 }

@@ -18,6 +18,10 @@ import {
 import { createBookingSessionPort } from "./booking-session-wiring.js";
 import { createGeonPlacePort } from "./geon-place-wiring.js";
 import { createSolidarityIncidentPort } from "./solidarity-incident-wiring.js";
+import {
+  createSolaraAnnouncementPort,
+  createSolaraPublicationReader,
+} from "./solara-announcement-wiring.js";
 import { generateEventIcs } from "./ics-export.js";
 
 export interface AvanzaApiServices {
@@ -39,6 +43,8 @@ export function buildAvanzaServices(db: DatabasePort): AvanzaApiServices {
       bookingSessionPort,
       createGeonPlacePort(db),
       createSolidarityIncidentPort(db),
+      createSolaraAnnouncementPort(db),
+      createSolaraPublicationReader(db),
     );
     const readService = createAvenzaWiredService(db);
     services = {

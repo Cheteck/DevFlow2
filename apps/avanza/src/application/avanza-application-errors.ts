@@ -10,6 +10,8 @@ export {
   BookingUnavailableError,
   GeonUnavailableError,
   IncidentLinkNotFoundError,
+  SolaraUnavailableError,
+  AnnouncementAuditError,
   CollaborationNotFoundError,
   DelegationRequiredError,
   EventNotFoundError,

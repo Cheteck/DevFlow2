@@ -147,6 +147,32 @@ export class IncidentLinkNotFoundError extends Error {
   }
 }
 
+/** Port d'écriture Solara absent ou Solara indisponible (P5.5) — 503 explicite, jamais de publication simulée. */
+export class SolaraUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SolaraUnavailableError";
+  }
+}
+
+/**
+ * P1 P5.5 : le post Solara existe mais l'audit Avenza a échoué — fenêtre de
+ * panne sans atomicité distribuée (documentée §9) ; le postId permet la
+ * réconciliation manuelle (le post reste retrouvable chez Solara par
+ * métadonnées official/eventId).
+ */
+export class AnnouncementAuditError extends Error {
+  constructor(
+    public readonly postId: string,
+    cause: unknown,
+  ) {
+    super(
+      `Annonce publiée chez Solara (post ${postId}) mais audit Avenza échoué : ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+    this.name = "AnnouncementAuditError";
+  }
+}
+
 export class DelegationRequiredError extends Error {
   constructor(message: string) {
     super(message);

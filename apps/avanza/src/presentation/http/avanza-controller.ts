@@ -47,6 +47,7 @@ import {
   SeriesNotFoundError,
   BookingUnavailableError,
   GeonUnavailableError,
+  SolaraUnavailableError,
   SessionAlreadyExistsError,
   SessionNotFoundError,
   SessionRegistrationNotFoundError,
@@ -127,6 +128,7 @@ export class AvanzaController extends Controller {
     if (err instanceof SessionAlreadyExistsError) return this.json({ error: err.message }, 409);
     if (err instanceof BookingUnavailableError) return this.json({ error: err.message }, 503);
     if (err instanceof GeonUnavailableError) return this.json({ error: err.message }, 503);
+    if (err instanceof SolaraUnavailableError) return this.json({ error: err.message }, 503);
     if (err instanceof AvanzaValidationError) return this.badRequest(err.message);
     if (err instanceof ForbiddenEventActionError || err instanceof DelegationRequiredError) {
       return this.json({ error: err.message }, 403);
@@ -677,6 +679,24 @@ export class AvanzaController extends Controller {
     });
   }
 
+  /**
+   * Annonce officielle chez Solara (P5.5) : organisateur vérifié au service
+   * (délégation comprise), permission event:manage au bord. Le post est
+   * créé chez Solara avant l'audit Avenza (fenêtre documentée §9).
+   */
+  async publishOfficialAnnouncement(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const result = await this.service.publishOfficialAnnouncement(
+        id,
+        bodyOf<{ content?: string }>(req) as { content: string },
+        { actor: actorOf(req) },
+      );
+      return this.json({ success: true, postId: result.postId }, 201);
+    });
+  }
+
   async listEventPublications(req: HttpRequest): Promise<HttpResponse> {
     return this.unguarded(async () => {
       const id = req.params?.["id"];
@@ -859,6 +879,7 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
       controller.unlinkIncidentLink(req),
     );
     router.get(`${base}/:id/publications`, (req) => controller.listEventPublications(req));
+    router.post(`${base}/:id/announcements`, (req) => controller.publishOfficialAnnouncement(req));
     router.post(`${base}/:id/collaborations`, (req) => controller.inviteSpace(req));
     router.post(`${base}/:id/collaborations/request`, (req) => controller.requestCollaboration(req));
     router.get(`${base}/:id/collaborations`, (req) => controller.listCollaborations(req));

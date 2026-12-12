@@ -54,6 +54,7 @@ import type {
   GeonPlaceSummary,
 } from "./ports/geon-place.port.js";
 import type { SolidarityIncidentPort } from "./ports/solidarity-incident.port.js";
+import type { SolaraAnnouncementPort } from "./ports/solara-announcement.port.js";
 import {
   NOOP_AVANZA_PUBLICATION_READER,
   type AvanzaPublicationReaderPort,
@@ -88,6 +89,8 @@ import {
   SessionRegistrationNotFoundError,
   BookingUnavailableError,
   IncidentLinkNotFoundError,
+  SolaraUnavailableError,
+  AnnouncementAuditError,
 } from "../domain/avanza.errors.js";
 import {
   assertValidIanaTimezone,
@@ -127,6 +130,8 @@ export interface AvanzaServiceOptions {
   geonPlacePort?: GeonPlacePort;
   /** Phase 5 P5.4 : validation d'existence des incidents Solidarity référencés (absent = liens refusés fail-closed). */
   solidarityIncidentPort?: SolidarityIncidentPort;
+  /** Phase 5 P5.5 : écriture gouvernée des annonces officielles chez Solara (absent = annonces refusées fail-closed 503). */
+  solaraAnnouncementPort?: SolaraAnnouncementPort;
 }
 
 /**
@@ -145,6 +150,7 @@ export class AvanzaService {
   private readonly bookingSessionPort?: BookingSessionPort;
   private readonly geonPlacePort?: GeonPlacePort;
   private readonly solidarityIncidentPort?: SolidarityIncidentPort;
+  private readonly solaraAnnouncementPort?: SolaraAnnouncementPort;
   private readonly delegationReadTimeoutMs: number;
   /** Horloge monotone d'inscription : garantit un `createdAt` strictement
    *  croissant par instance pour un FIFO déterministe (les collisions à la
@@ -166,6 +172,7 @@ export class AvanzaService {
     this.bookingSessionPort = options.bookingSessionPort;
     this.geonPlacePort = options.geonPlacePort;
     this.solidarityIncidentPort = options.solidarityIncidentPort;
+    this.solaraAnnouncementPort = options.solaraAnnouncementPort;
     this.delegationReadTimeoutMs = options.delegationReadTimeoutMs ?? 5000;
   }
 
@@ -3052,6 +3059,56 @@ export class AvanzaService {
   ): Promise<readonly unknown[]> {
     await this.getEventVisible(eventId, actor);
     return this.publicationReader.listPublicationsForEvent(eventId);
+  }
+
+  /**
+   * Publication d'une annonce officielle chez Solara (P5.5, D-P5-5) :
+   * organisateur uniquement (délégation vérifiée si acteur représenté),
+   * événement published|ongoing, contenu 1..5000 caractères. Le post est
+   * créé chez Solara AVANT l'audit Avenza ; si l'audit échoue ensuite, le
+   * postId est remonté dans AnnouncementAuditError (fenêtre post-sans-audit
+   * documentée §9 — réconciliation par métadonnées Solara, aucune atomicité
+   * distribuée prétendue). Port absent ⇒ refus 503 fail-closed.
+   */
+  async publishOfficialAnnouncement(
+    eventId: string,
+    input: { content: string },
+    context: ActorContext,
+  ): Promise<{ postId: string }> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const content = input.content?.trim() ?? "";
+    if (!content) {
+      throw new AvanzaValidationError("content requis (annonce vide refusée).");
+    }
+    if (content.length > 5000) {
+      throw new AvanzaValidationError("content dépasse 5000 caractères.");
+    }
+    const event = await this.requireEvent(eventId);
+    await this.assertOrganizer(event, actor);
+    if (event.status !== "published" && event.status !== "ongoing") {
+      throw new AvanzaValidationError(
+        "Annonce officielle réservée aux événements publiés ou en cours.",
+      );
+    }
+    if (!this.solaraAnnouncementPort) {
+      throw new SolaraUnavailableError(
+        "Port d'annonces Solara indisponible sur cet hôte (fail-closed).",
+      );
+    }
+    const { postId } = await this.solaraAnnouncementPort.publishEventAnnouncement({
+      eventId,
+      eventDate: event.startsAt,
+      actor,
+      content,
+    });
+    try {
+      await this.audit(actor, "announcement.published", eventId, { postId });
+    } catch (err) {
+      throw new AnnouncementAuditError(postId, err);
+    }
+    return { postId };
   }
 
   /**
