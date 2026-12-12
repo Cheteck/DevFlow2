@@ -12,6 +12,87 @@ export interface AvanzaEventSource {
   listEvents(): Promise<AvanzaEvent[]>;
 }
 
+/**
+ * Service de publications pour la page intégrée au layout Shell
+ * (`/avanza/events/:id/publications`) : forme structurelle minimale du
+ * `AvanzaService.listEventPublications` (garde de visibilité incluse).
+ * Absent ⇒ section dégradée explicite, jamais de liste inventée.
+ */
+export interface AvanzaPublicationsService {
+  listEventPublications(
+    eventId: string,
+    actor?: { actorType: string; actorId: string } | null,
+  ): Promise<readonly unknown[]>;
+}
+
+function publicationTextField(post: unknown, key: string): string {
+  if (post === null || typeof post !== "object") return "";
+  const value = (post as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : "";
+}
+
+function renderIntegratedPublications(
+  eventId: string,
+  publications: readonly unknown[],
+): string {
+  const cards =
+    publications.length === 0
+      ? '<p class="rounded-xl border border-dashed border-white/15 p-6 text-center text-sm text-white/60">Aucune publication pour cet événement pour le moment.</p>'
+      : publications
+          .map((post) => {
+            const type = publicationTextField(post, "publicationType") || "publication";
+            const isAnnouncement = type === "event_announcement";
+            const actor = [
+              publicationTextField(post, "actorType"),
+              publicationTextField(post, "actorId"),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const createdAt = publicationTextField(post, "createdAt");
+            return [
+              '<article class="rounded-xl border border-white/10 bg-white/[0.03] p-4 shadow-sm">',
+              `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${isAnnouncement ? "bg-sky-500/15 text-sky-300" : "bg-emerald-500/15 text-emerald-300"}">${escapeHtml(isAnnouncement ? "Annonce officielle" : type)}</span>`,
+              `<p class="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/85">${escapeHtml(publicationTextField(post, "content"))}</p>`,
+              `<p class="mt-2 text-xs text-white/45">${escapeHtml([actor, createdAt].filter(Boolean).join(" — "))}</p>`,
+              "</article>",
+            ].join("");
+          })
+          .join("");
+  return [
+    '<section class="bac-avanza space-y-6">',
+    '<header class="rounded-2xl border border-white/10 bg-white/[0.03] p-6">',
+    "<h1 class=\"text-2xl font-bold tracking-tight\">Publications de l'événement</h1>",
+    `<p class="mt-2 text-sm text-white/60">Annonces et publications sociales lues chez Solara (aucune copie locale) — événement <span class="font-mono text-xs">${escapeHtml(eventId)}</span>.</p>`,
+    '<p class="mt-4"><a class="inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-sm font-medium text-white/80 transition hover:border-white/30 hover:text-white" href="/avanza">← Retour à Avenza</a></p>',
+    "</header>",
+    `<div class="space-y-4">${cards}</div>`,
+    "</section>",
+  ].join("");
+}
+
+function renderPublicationsUnavailable(): string {
+  return [
+    '<section class="bac-avanza space-y-6">',
+    '<div class="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center">',
+    "<h1 class=\"text-xl font-semibold\">Publications indisponibles</h1>",
+    '<p class="mt-2 text-sm text-white/60">Le lecteur de publications n\'est pas câblé sur cet hôte. <a class="text-sky-400 hover:underline" href="/avanza">← Retour à Avenza</a></p>',
+    "</div>",
+    "</section>",
+  ].join("");
+}
+
+function renderPublicationsError(message: string): string {
+  return [
+    '<section class="bac-avanza space-y-6">',
+    '<div class="rounded-2xl border border-rose-500/30 bg-white/[0.03] p-6 text-center">',
+    "<h1 class=\"text-xl font-semibold\">Publications indisponibles</h1>",
+    `<p class="mt-2 text-sm text-white/60">${escapeHtml(message)}</p>`,
+    '<p class="mt-4"><a class="text-sky-400 hover:underline" href="/avanza">← Retour à Avenza</a></p>',
+    "</div>",
+    "</section>",
+  ].join("");
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -59,7 +140,7 @@ function renderEventCard(event: AvanzaEvent): string {
       ? `<p class="mt-2 line-clamp-3 text-sm leading-relaxed text-white/80">${escapeHtml(event.description)}</p>`
       : "",
     '<p class="mt-auto flex flex-wrap gap-x-3 gap-y-1 pt-3 text-sm">',
-    `<a class="font-medium text-sky-400 hover:text-sky-300 hover:underline" href="/api/avanza/events/${encodeURIComponent(event.id)}/publications">Publications de l'événement</a>`,
+    `<a class="font-medium text-sky-400 hover:text-sky-300 hover:underline" href="/avanza/events/${encodeURIComponent(event.id)}/publications">Publications de l'événement</a>`,
     '<a class="font-medium text-white/70 hover:text-white hover:underline" href="/login?next=%2Favanza">Se connecter pour participer</a></p>',
     "</article>",
   ].join("");
@@ -79,7 +160,10 @@ export function renderAvenzaStaticHtml(): string {
 }
 
 export function createAvenzaDescriptor(
-  deps: { eventSource?: AvanzaEventSource } = {},
+  deps: {
+    eventSource?: AvanzaEventSource;
+    publicationsService?: AvanzaPublicationsService;
+  } = {},
 ): BacDescriptor {
   return {
     id: "@ijideals/avanza",
@@ -95,6 +179,43 @@ export function createAvenzaDescriptor(
     },
 
     async render(context: BacExecutionContext): Promise<BacRenderResult> {
+      // Page publications intégrée au layout Shell (conforme au layout
+      // principal) : le path complet arrive via context.request.path.
+      const publicationsMatch = /^\/avanza\/events\/([^/]+)\/publications\/?$/.exec(
+        context.request?.path ?? "",
+      );
+      if (publicationsMatch) {
+        const eventId = decodeURIComponent(publicationsMatch[1]!);
+        if (!deps.publicationsService) {
+          return {
+            contentHtml: renderPublicationsUnavailable(),
+            pageTitle: "Publications — Avenza",
+          };
+        }
+        try {
+          const actor = context.user.isAuthenticated
+            ? { actorType: "individual", actorId: context.user.id }
+            : null;
+          const publications = await deps.publicationsService.listEventPublications(
+            eventId,
+            actor,
+          );
+          return {
+            contentHtml: renderIntegratedPublications(eventId, publications),
+            pageTitle: "Publications — Avenza",
+          };
+        } catch (err) {
+          const name = err instanceof Error ? err.name : "";
+          const message =
+            name === "EventNotVisibleError" || name === "EventNotFoundError"
+              ? "Événement introuvable ou non visible."
+              : "Le lecteur de publications est temporairement indisponible.";
+          return {
+            contentHtml: renderPublicationsError(message),
+            pageTitle: "Publications — Avenza",
+          };
+        }
+      }
       let cards = "";
       if (deps.eventSource) {
         const events = (await deps.eventSource.listEvents())

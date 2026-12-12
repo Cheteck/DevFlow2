@@ -8,6 +8,8 @@ import {
 } from "./presentation/http/avanza-controller.js";
 import type { AvanzaPublicationReaderPort } from "./application/ports/avanza-publication-reader.port.js";
 import type { ActorReference, CreateEventInput } from "./domain/avanza.model.js";
+import { createAvenzaDescriptor } from "./presentation/avanza-view.js";
+import type { BacExecutionContext } from "@mosaix/contracts";
 
 const alice: ActorReference = { actorType: "individual", actorId: "user-alice" };
 
@@ -94,6 +96,63 @@ describe("Publications événement — réponse HTML pour le navigateur, JSON po
     expect(body.success).toBe(true);
     expect(body.publications).toHaveLength(2);
     expect(body.publications[0]?.id).toBe("post-1");
+  });
+
+  it("page intégrée au layout (descripteur) : path /avanza/events/:id/publications rendu en fragment Shell", async () => {
+    const descriptor = createAvenzaDescriptor({
+      publicationsService: {
+        listEventPublications: (eventId) => reader.listPublicationsForEvent(eventId),
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-1/publications", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("Publications de l'événement");
+    expect(result.contentHtml).toContain("Annonce officielle");
+    expect(result.contentHtml).toContain("Ouverture &lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(result.contentHtml).not.toContain("<!DOCTYPE html>");
+    expect(result.pageTitle).toBe("Publications — Avenza");
+  });
+
+  it("descripteur sans service de publications : dégradation explicite, jamais de liste inventée", async () => {
+    const descriptor = createAvenzaDescriptor({});
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: false },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-1/publications", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("Publications indisponibles");
+    expect(result.contentHtml).not.toContain("Ouverture");
+  });
+
+  it("descripteur + événement invisible : erreur générique sans fuite d'existence", async () => {
+    const descriptor = createAvenzaDescriptor({
+      publicationsService: {
+        async listEventPublications() {
+          const err = new Error("Événement introuvable : ev-secret");
+          err.name = "EventNotVisibleError";
+          throw err;
+        },
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-secret/publications", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("Événement introuvable ou non visible.");
+    expect(result.contentHtml).not.toContain("ev-secret");
   });
 
   it("événement inconnu + navigation HTML ⇒ page d'erreur HTML 404 ; en JSON ⇒ problem 404", async () => {

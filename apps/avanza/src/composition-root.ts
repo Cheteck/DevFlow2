@@ -39,14 +39,30 @@ export { createAvenzaDescriptor };
  * Wired descriptor (production) : la vue liste les événements réels du
  * repository ORM PostgreSQL. Même patron que createBookingWiredDescriptor.
  */
-export function createAvenzaWiredDescriptor(db: DatabasePort) {
+export function createAvenzaWiredDescriptor(
+  db: DatabasePort,
+  wiringContext?: { avanzaPublicationsService?: unknown },
+) {
   const repository = new OrmAvanzaRepository(db);
-  return createAvenzaDescriptor({ eventSource: repository });
+  const candidate = wiringContext?.avanzaPublicationsService as
+    | { listEventPublications?: unknown }
+    | undefined;
+  const publicationsService =
+    candidate && typeof candidate.listEventPublications === "function"
+      ? (candidate as import("./presentation/avanza-view.js").AvanzaPublicationsService)
+      : undefined;
+  return createAvenzaDescriptor({
+    eventSource: repository,
+    ...(publicationsService ? { publicationsService } : {}),
+  });
 }
 
 /** Standard alias — delegates to {@link createAvenzaWiredDescriptor}. */
-export function createWiredDescriptor(db: DatabasePort, _ctx?: unknown) {
-  return createAvenzaWiredDescriptor(db);
+export function createWiredDescriptor(db: DatabasePort, ctx?: unknown) {
+  return createAvenzaWiredDescriptor(
+    db,
+    ctx as { avanzaPublicationsService?: unknown } | undefined,
+  );
 }
 
 /**

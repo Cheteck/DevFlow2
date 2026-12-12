@@ -64,6 +64,7 @@ import { createSpacesBookingsReader } from "./spaces-bookings-wiring.js";
 import { createSolaraSuggestionsReader } from "./solara-suggestions-wiring.js";
 import { buildTrustServices } from "./trust-api-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
+import { createSolaraPublicationReader } from "./solara-announcement-wiring.js";
 
 const defaultLogger = new ConsoleLogger("info", { component: "bac-wiring" });
 
@@ -259,6 +260,40 @@ export async function buildBacDescriptorWiringContext(
   const suggestionsReader = wanted.has("solara")
     ? await createSolaraSuggestionsReader(db, logger)
     : undefined;
+  // Page publications Avenza dans le layout Shell (P5.5+) : service Avenza
+  // câblé avec le lecteur Solara réel — échec = section dégradée côté
+  // descripteur, jamais de blocage du boot.
+  let avanzaPublicationsService: unknown;
+  if (wanted.has("avanza")) {
+    try {
+      const avanzaMod = (await import(
+        "../../apps/avanza/src/composition-root.js"
+      )) as {
+        createAvenzaWiredService?: (
+          db: DatabasePort,
+          b?: unknown,
+          g?: unknown,
+          s?: unknown,
+          a?: unknown,
+          reader?: unknown,
+        ) => unknown;
+      };
+      avanzaPublicationsService = avanzaMod.createAvenzaWiredService?.(
+        db,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        createSolaraPublicationReader(db),
+      );
+    } catch (error) {
+      logger.error(
+        "[avanza] publications service assembly failed; publications page renders degraded:",
+        { error: errorMessage(error) },
+      );
+      avanzaPublicationsService = undefined;
+    }
+  }
   return {
     // Lot 7 E1 étape 1 : le descriptor SSR consomme le chemin de
     // gate partagé de solara.profile.read via le port Lot 1.
@@ -267,6 +302,7 @@ export async function buildBacDescriptorWiringContext(
     ...(publicationsReader ? { publicationsReader } : {}),
     ...(bookingsReader ? { bookingsReader } : {}),
     ...(suggestionsReader ? { suggestionsReader } : {}),
+    ...(avanzaPublicationsService ? { avanzaPublicationsService } : {}),
   };
 }
 
