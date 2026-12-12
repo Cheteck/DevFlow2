@@ -99,6 +99,11 @@
       "id": "avanza.series.cancel",
       "version": "1.0.0",
       "permissions": ["avanza:event:manage:tenant"]
+    },
+    {
+      "id": "avanza.series.read",
+      "version": "1.0.0",
+      "permissions": ["avanza:event:read:tenant"]
     }
   ],
   "permissions": [

@@ -128,6 +128,11 @@ export const MANIFEST = {
       version: "1.0.0",
       permissions: ["avanza:event:manage:tenant"],
     },
+    {
+      id: "avanza.series.read",
+      version: "1.0.0",
+      permissions: ["avanza:event:read:tenant"],
+    },
   ],
   permissions: [
     "avanza:event:create:tenant",
@@ -234,6 +239,11 @@ export class AvanzaServiceProvider {
     app.provideCapability("avanza.series.cancel", async (input) => {
       const inp = input as { seriesId: string; actor: ActorReference };
       return avanzaService.cancelSeries(inp.seriesId, { actor: inp.actor });
+    });
+
+    app.provideCapability("avanza.series.read", async (input) => {
+      const inp = (input ?? {}) as { seriesId: string; actor?: ActorReference | null };
+      return avanzaService.getSeriesVisible(inp.seriesId, inp.actor ?? null);
     });
 
     app.provideCapability("avanza.event.list", async (input) => {

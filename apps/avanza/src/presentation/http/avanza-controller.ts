@@ -215,6 +215,23 @@ export class AvanzaController extends Controller {
     });
   }
 
+  /**
+   * Lecture de série (P4.3) : filtrée occurrence par occurrence par le
+   * service (même patron non gardé que la découverte publique) ; 404
+   * générique si rien n'est visible pour cet acteur et sans autorité.
+   */
+  async getSeries(req: HttpRequest): Promise<HttpResponse> {
+    return this.unguarded(async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const result = await this.service.getSeriesVisible(
+        id,
+        req.principal ? actorOf(req) : null,
+      );
+      return this.json({ success: true, series: result.series, occurrences: result.occurrences });
+    });
+  }
+
   /** Annulation de série (P4.2) : autorité de série, permission event:manage. */
   async cancelSeries(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
@@ -598,6 +615,7 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.get(`${prefix}/avanza/agenda`, (req) => controller.listViewerAgenda(req));
     router.post(`${prefix}/avanza/series`, (req) => controller.createSeries(req));
     router.post(`${prefix}/avanza/series/:id/cancel`, (req) => controller.cancelSeries(req));
+    router.get(`${prefix}/avanza/series/:id`, (req) => controller.getSeries(req));
     router.get(`${base}/:id/publications`, (req) => controller.listEventPublications(req));
     router.post(`${base}/:id/collaborations`, (req) => controller.inviteSpace(req));
     router.post(`${base}/:id/collaborations/request`, (req) => controller.requestCollaboration(req));

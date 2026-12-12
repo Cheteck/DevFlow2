@@ -26,6 +26,7 @@ import type {
   Presence,
   AccessPolicy,
   CancelSeriesResult,
+  GetSeriesResult,
   SpaceCollaboration,
   ViewerAgendaEntry,
   ViewerAgendaQuery,
@@ -1521,6 +1522,41 @@ export class AvanzaService {
       });
       return { series: cancelledSeries, cancelledOccurrences: cancelled, alreadyCancelled: false };
     });
+  }
+
+  /**
+   * Lecture d'une série filtrée occurrence par occurrence (P4.3) : une
+   * série n'est jamais un passe-droit — chaque occurrence est réévaluée par
+   * `getEventVisible` (politiques + statut) pour l'acteur donné. L'autorité
+   * de série (propriétaire/organisateurs des défauts) voit tout ; les
+   * autres ne voient que leurs occurrences consultables. Aucune occurrence
+   * visible et aucune autorité ⇒ `SeriesNotFoundError` générique (ni
+   * l'existence ni le contenu de la série ne sont divulgués).
+   */
+  async getSeriesVisible(
+    seriesId: string,
+    actor?: ActorReference | null,
+  ): Promise<GetSeriesResult> {
+    const series = await this.repository.getSeries(seriesId);
+    if (!series) throw new SeriesNotFoundError(seriesId);
+    const all = await this.repository.listOccurrencesBySeries(seriesId);
+    const isSeriesAuthority =
+      !!actor &&
+      (actorEquals(series.defaults.owner, actor) ||
+        series.defaults.organizers.some((o) => actorEquals(o, actor)));
+    if (isSeriesAuthority) return { series, occurrences: all };
+
+    const visible: AvanzaEvent[] = [];
+    for (const occurrence of all) {
+      try {
+        visible.push(await this.getEventVisible(occurrence.id, actor ?? null));
+      } catch (err) {
+        if (err instanceof EventNotVisibleError || err instanceof EventNotFoundError) continue;
+        throw err;
+      }
+    }
+    if (visible.length === 0) throw new SeriesNotFoundError(seriesId);
+    return { series, occurrences: visible };
   }
 
   /**

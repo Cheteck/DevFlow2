@@ -439,6 +439,12 @@ export interface CreateSeriesResult {
   replayed: boolean;
 }
 
+/** Lecture de série filtrée par occurrence (P4.3) : `occurrences` ne contient que celles que l'acteur peut consulter. */
+export interface GetSeriesResult {
+  series: EventSeries;
+  occurrences: AvanzaEvent[];
+}
+
 /** Résultat de l'annulation de série (P4.2, D-P4-9). */
 export interface CancelSeriesResult {
   series: EventSeries;
