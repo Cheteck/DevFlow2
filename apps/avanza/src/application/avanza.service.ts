@@ -25,6 +25,7 @@ import type {
   Participation,
   Presence,
   AccessPolicy,
+  CancelSeriesResult,
   SpaceCollaboration,
   ViewerAgendaEntry,
   ViewerAgendaQuery,
@@ -59,6 +60,7 @@ import {
   ParticipationNotFoundError,
   SeriesAlreadyExistsError,
   SeriesIdempotencyConflictError,
+  SeriesNotFoundError,
 } from "../domain/avanza.errors.js";
 import {
   assertValidIanaTimezone,
@@ -1416,6 +1418,108 @@ export class AvanzaService {
         }
       }
       return { series, occurrences, replayed: false };
+    });
+  }
+
+  /**
+   * Annulation de série (Phase 4 P4.2, D-P4-9) : autorité de SÉRIE distincte
+   * de l'autorité des occurrences — seul le propriétaire de série ou un
+   * organisateur des défauts de série peut annuler (un transfert de
+   * propriété sur une occurrence ne transfère jamais le contrôle de la
+   * série, et réciproquement). Effet borné et transactionnel : seules les
+   * occurrences futures (`startsAt >= now`) en draft/published/postponed/
+   * ongoing passent `cancelled` ; le passé (y compris une occurrence
+   * commencée avant `now`, même ongoing), les exceptions déjà annulées et
+   * les participations sont préservés. Faits émis après commit uniquement
+   * (par occurrence d'abord — le cycle de vie de l'occurrence fait
+   * autorité — puis le fait synthétique de série). Rejeu sur série déjà
+   * annulée : retour idempotent sans écriture ni fait.
+   */
+  async cancelSeries(
+    seriesId: string,
+    context: ActorContext,
+  ): Promise<CancelSeriesResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(seriesId, async () => {
+      const series = await this.repository.getSeries(seriesId);
+      if (!series) throw new SeriesNotFoundError(seriesId);
+      const isSeriesAuthority =
+        actorEquals(series.defaults.owner, actor) ||
+        series.defaults.organizers.some((o) => actorEquals(o, actor));
+      if (!isSeriesAuthority) {
+        throw new ForbiddenEventActionError(
+          "Annulation de série réservée au propriétaire ou aux organisateurs de la série.",
+        );
+      }
+      if (series.status === "cancelled") {
+        return { series, cancelledOccurrences: [], alreadyCancelled: true };
+      }
+
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const candidates = await this.repository.listOccurrencesBySeries(seriesId);
+      const cancelled: AvanzaEvent[] = [];
+      for (const candidate of candidates) {
+        // Relecture sous verrou par occurrence : une transition concurrente
+        // (postpone/cancel individuel) dans ce processus est relue à jour.
+        // Limite multi-instances existante de l'architecture (verrous
+        // processus) : la transaction borne l'effet, jamais d'état partiel.
+        const fresh = await this.withEventLock(candidate.id, async () => {
+          const current = await this.repository.getEvent(candidate.id);
+          if (!current || current.seriesId !== seriesId) return null;
+          if (
+            current.status !== "draft" &&
+            current.status !== "published" &&
+            current.status !== "postponed" &&
+            current.status !== "ongoing"
+          ) {
+            return null;
+          }
+          if (new Date(current.startsAt).getTime() < nowMs) return null;
+          return {
+            ...current,
+            status: "cancelled" as const,
+            cancelledAt: nowIso,
+            updatedAt: nowIso,
+          };
+        });
+        if (fresh) cancelled.push(fresh);
+      }
+
+      const cancelledSeries: EventSeries = {
+        ...series,
+        status: "cancelled",
+        cancelledAt: nowIso,
+        updatedAt: nowIso,
+      };
+      const audits: AuditRecord[] = [
+        {
+          id: crypto.randomUUID(),
+          actor,
+          action: "series.cancelled",
+          at: nowIso,
+          details: { seriesId, cancelledCount: cancelled.length },
+        },
+        ...cancelled.map((occurrence) => ({
+          id: crypto.randomUUID(),
+          eventId: occurrence.id,
+          actor,
+          action: "event.cancelled",
+          at: nowIso,
+          details: { seriesId },
+        })),
+      ];
+      await this.repository.applySeriesCancellation(cancelledSeries, cancelled, audits);
+
+      for (const occurrence of cancelled) {
+        await this.recordEvent("avanza.event.cancelled", occurrence.id, actor, { seriesId });
+      }
+      await this.recordEvent("avanza.series.cancelled", seriesId, actor, {
+        cancelledCount: cancelled.length,
+      });
+      return { series: cancelledSeries, cancelledOccurrences: cancelled, alreadyCancelled: false };
     });
   }
 

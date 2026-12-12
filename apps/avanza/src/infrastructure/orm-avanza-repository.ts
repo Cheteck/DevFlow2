@@ -20,7 +20,11 @@ import type {
   SpaceCollaboration,
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
-import { SeriesAlreadyExistsError } from "../domain/avanza.errors.js";
+import {
+  EventNotFoundError,
+  SeriesAlreadyExistsError,
+  SeriesNotFoundError,
+} from "../domain/avanza.errors.js";
 
 class AvanzaEventRow extends Model {
   static override tableName = "avanza_events";
@@ -422,6 +426,51 @@ export class OrmAvanzaRepository
       if (isUniqueViolation(err)) throw new SeriesAlreadyExistsError(series.id);
       throw err;
     }
+  }
+
+  /**
+   * Annulation de série atomique (P4.2) : vérifications d'existence puis
+   * écritures série + occurrences + audits dans une seule transaction —
+   * tout ou rien. Série absente ⇒ `SeriesNotFoundError` avant écriture.
+   */
+  async applySeriesCancellation(
+    series: EventSeries,
+    cancelledOccurrences: AvanzaEvent[],
+    audits: AuditRecord[],
+  ): Promise<void> {
+    await this.transactionWith(async (repoFor) => {
+      const seriesRepo = repoFor(AvanzaSeriesRow, "avanza_series", "id");
+      const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+      const auditRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+      const existingSeries = await seriesRepo.executeQuery(
+        seriesRepo.query().select("id").where("id", "=", series.id).limit(1),
+      );
+      if (existingSeries.length === 0) throw new SeriesNotFoundError(series.id);
+      for (const occurrence of cancelledOccurrences) {
+        const rows = await eventsRepo.executeQuery(
+          eventsRepo
+            .query()
+            .select("id")
+            .where("id", "=", occurrence.id)
+            .where("seriesId", "=", series.id)
+            .limit(1),
+        );
+        if (rows.length === 0) throw new EventNotFoundError(occurrence.id);
+      }
+      await seriesRepo.upsert(this.seriesRow(series), {
+        conflictColumns: ["id"],
+        updateColumns: ["status", "data"],
+      });
+      for (const occurrence of cancelledOccurrences) {
+        await eventsRepo.upsert(this.eventRow(occurrence), {
+          conflictColumns: ["id"],
+          updateColumns: ["status", "category", "startsAt", "seriesId", "data"],
+        });
+      }
+      for (const audit of audits) {
+        await auditRepo.create(this.auditRow(audit));
+      }
+    });
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

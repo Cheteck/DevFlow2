@@ -439,6 +439,15 @@ export interface CreateSeriesResult {
   replayed: boolean;
 }
 
+/** Résultat de l'annulation de série (P4.2, D-P4-9). */
+export interface CancelSeriesResult {
+  series: EventSeries;
+  /** Occurrences futures effectivement annulées par cette commande (snapshots post-transition). */
+  cancelledOccurrences: AvanzaEvent[];
+  /** true si la série était déjà annulée (rejeu : aucune écriture ni fait émis). */
+  alreadyCancelled: boolean;
+}
+
 /** Créneau d'occurrence produit par l'expansion de la règle (avant persistance). */
 export interface SeriesOccurrenceSlot {
   index: number;

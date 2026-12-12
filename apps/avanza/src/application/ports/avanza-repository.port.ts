@@ -50,6 +50,17 @@ export interface AvanzaRepository {
     occurrences: AvanzaEvent[],
     audits: AuditRecord[],
   ): Promise<void>;
+  /**
+   * Annulation de série atomique (P4.2) : série annulée + occurrences
+   * futures annulées + audits en une transaction — tout ou rien, jamais
+   * d'annulation partielle silencieuse. Lève `SeriesNotFoundError` si la
+   * série est absente (rien n'est écrit).
+   */
+  applySeriesCancellation(
+    series: EventSeries,
+    cancelledOccurrences: AvanzaEvent[],
+    audits: AuditRecord[],
+  ): Promise<void>;
   saveSeries(series: EventSeries): Promise<void>;
   getSeries(id: string): Promise<EventSeries | null>;
   /** Occurrences d'une série, triées par départ puis identifiant. */

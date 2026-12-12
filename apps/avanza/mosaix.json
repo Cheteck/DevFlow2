@@ -94,6 +94,11 @@
       "id": "avanza.series.create",
       "version": "1.0.0",
       "permissions": ["avanza:event:create:tenant"]
+    },
+    {
+      "id": "avanza.series.cancel",
+      "version": "1.0.0",
+      "permissions": ["avanza:event:manage:tenant"]
     }
   ],
   "permissions": [

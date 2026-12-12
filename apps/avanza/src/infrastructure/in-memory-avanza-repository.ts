@@ -9,7 +9,11 @@ import type {
   SpaceCollaboration,
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
-import { SeriesAlreadyExistsError } from "../domain/avanza.errors.js";
+import {
+  EventNotFoundError,
+  SeriesAlreadyExistsError,
+  SeriesNotFoundError,
+} from "../domain/avanza.errors.js";
 
 /**
  * Repository mémoire (tests, développement sans base, fallback explicite).
@@ -125,6 +129,26 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
     }
     this.series.set(series.id, structuredClone(series));
     for (const occurrence of occurrences) {
+      this.events.set(occurrence.id, structuredClone(occurrence));
+    }
+    for (const audit of audits) this.audit.push(structuredClone(audit));
+  }
+
+  async applySeriesCancellation(
+    series: EventSeries,
+    cancelledOccurrences: AvanzaEvent[],
+    audits: AuditRecord[],
+  ): Promise<void> {
+    // Validation complète avant toute écriture (atomicité mémoire).
+    if (!this.series.has(series.id)) throw new SeriesNotFoundError(series.id);
+    for (const occurrence of cancelledOccurrences) {
+      const current = this.events.get(occurrence.id);
+      if (!current || current.seriesId !== series.id) {
+        throw new EventNotFoundError(occurrence.id);
+      }
+    }
+    this.series.set(series.id, structuredClone(series));
+    for (const occurrence of cancelledOccurrences) {
       this.events.set(occurrence.id, structuredClone(occurrence));
     }
     for (const audit of audits) this.audit.push(structuredClone(audit));

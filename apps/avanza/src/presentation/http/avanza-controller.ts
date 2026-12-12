@@ -40,6 +40,7 @@ import {
   InvitationNotFoundError,
   ParticipationNotFoundError,
   SeriesIdempotencyConflictError,
+  SeriesNotFoundError,
 } from "../../application/avanza-application-errors.js";
 
 export const AVANZA_EVENT_CREATE = "avanza:event:create:tenant";
@@ -103,6 +104,7 @@ export class AvanzaController extends Controller {
       err instanceof ParticipationNotFoundError ||
       err instanceof CollaborationNotFoundError ||
       err instanceof InvitationNotFoundError ||
+      err instanceof SeriesNotFoundError ||
       err instanceof EventNotVisibleError
     ) {
       // EventNotVisible → 404 : ne pas révéler l'existence d'un événement privé.
@@ -210,6 +212,21 @@ export class AvanzaController extends Controller {
         { success: true, series: result.series, occurrences: result.occurrences, replayed: result.replayed },
         result.replayed ? 200 : 201,
       );
+    });
+  }
+
+  /** Annulation de série (P4.2) : autorité de série, permission event:manage. */
+  async cancelSeries(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const result = await this.service.cancelSeries(id, { actor: actorOf(req) });
+      return this.json({
+        success: true,
+        series: result.series,
+        cancelledOccurrences: result.cancelledOccurrences,
+        alreadyCancelled: result.alreadyCancelled,
+      });
     });
   }
 
@@ -580,6 +597,7 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.get(`${prefix}/avanza/follows`, (req) => controller.listFollowedEvents(req));
     router.get(`${prefix}/avanza/agenda`, (req) => controller.listViewerAgenda(req));
     router.post(`${prefix}/avanza/series`, (req) => controller.createSeries(req));
+    router.post(`${prefix}/avanza/series/:id/cancel`, (req) => controller.cancelSeries(req));
     router.get(`${base}/:id/publications`, (req) => controller.listEventPublications(req));
     router.post(`${base}/:id/collaborations`, (req) => controller.inviteSpace(req));
     router.post(`${base}/:id/collaborations/request`, (req) => controller.requestCollaboration(req));
