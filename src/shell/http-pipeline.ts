@@ -451,8 +451,15 @@ export function initializeShell(): Promise<ShellConfiguration> {
       const { createCitadelleMfaLoginPort } = await import(
         "../../apps/citadelle/src/composition-root.js"
       );
+      const { OtpDatabaseAdapter } = await import(
+        "../../packages/adapters/otp-database/src/index.js"
+      );
       mfaLogin = createCitadelleMfaLoginPort(app.dbAdapter, {
         secrets: new EnvSecretsAdapter(),
+        // Anti-rejeu TOTP durable cross-instance (tables otp/otp_totp_steps
+        // migrées par le provider Citadelle) au lieu du repository mémoire
+        // par défaut du port MFA — supprime le warn mono-instance au boot.
+        otpRepository: new OtpDatabaseAdapter(app.dbAdapter),
       });
     } catch (err) {
       logger.warn(
