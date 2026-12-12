@@ -95,6 +95,26 @@ describe("home page — composer honnête (B-06)", () => {
   });
 });
 
+describe("home page — actions rapides réelles (B-15)", () => {
+  const html = renderWith([]);
+
+  it("le sheet de création mobile pointe vers des surfaces réelles, jamais les anciens paramètres morts", () => {
+    expect(html).toContain('href="/spaces?view=new"');
+    expect(html).toContain('href="/portfolio?view=all"');
+    expect(html).toContain('href="/beam?view=channels"');
+    expect(html).toContain('href="/booking"');
+    expect(html).toContain('href="/imperia?tab=policies"');
+    // Les anciens hrefs morts (?action=/?admin= ignorés par les BAC) ne reviennent pas.
+    expect(html).not.toContain("action=create");
+    expect(html).not.toContain("admin=new");
+    expect(html).not.toContain("action=book");
+    expect(html).not.toContain("imperia?action=new");
+    // Libellés honnêtes : aucune création Portfolio ni vote Imperia promis.
+    expect(html).not.toContain("Ajouter une Création");
+    expect(html).not.toContain("Proposer un Vote");
+  });
+});
+
 describe("home page — tendances honnêtes", () => {
   const html = renderWith([]);
 

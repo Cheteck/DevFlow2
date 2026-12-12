@@ -245,9 +245,9 @@ const ctaConfigFactories: Record<string, CtaConfigFactory> = {
       "const c = document.getElementById('composer-text'); if(c){ c.focus(); window.scrollTo({top: 0, behavior: 'smooth'}); }",
   }),
   imperia: (customLabel) => ({
-    label: customLabel || "Créer Proposition",
+    label: customLabel || "Créer une politique",
     icon: "how_to_vote",
-    action: "window.location.href='/imperia?action=new';",
+    action: "window.location.href='/imperia?tab=policies';",
   }),
   commerce: (customLabel) => ({
     label: customLabel || "Voir Panier",
@@ -257,7 +257,7 @@ const ctaConfigFactories: Record<string, CtaConfigFactory> = {
   spaces: (customLabel) => ({
     label: customLabel || "Nouveau Space",
     icon: "create_new_folder",
-    action: "window.location.href='/spaces?action=create';",
+    action: "window.location.href='/spaces?view=new';",
   }),
   solidarity: (customLabel) => ({
     label: customLabel || "Participer à l'Aide",
@@ -270,9 +270,9 @@ const ctaConfigFactories: Record<string, CtaConfigFactory> = {
     action: "window.location.href='/beam?view=channels';",
   }),
   portfolio: (customLabel) => ({
-    label: customLabel || "Publier Œuvre",
+    label: customLabel || "Gérer le catalogue",
     icon: "upload_file",
-    action: "window.location.href='/portfolio?admin=new';",
+    action: "window.location.href='/portfolio?view=all';",
   }),
   booking: (customLabel) => ({
     label: customLabel || "Prendre RDV",
@@ -455,7 +455,7 @@ export function renderSecondaryNavFromViewModel(
       <!-- Context CTA -->
       ${secondaryNav.cta ? `
       <div class="mt-auto pt-3 border-t border-outline-variant/15 flex flex-col gap-2">
-        <button onclick="${secondaryNav.cta.route ? `window.location.href='${escapeHtml(secondaryNav.cta.route)}'` : `console.log('CTA custom: ${secondaryNav.cta.id}')`}" class="w-full bg-primary-solid hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
+        <button onclick="${secondaryNav.cta.route ? `window.location.href='${escapeHtml(secondaryNav.cta.route)}'` : `void(0)`}" class="w-full bg-primary-solid hover:bg-primary/90 text-on-primary font-bold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/35 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer text-xs border border-primary/30">
           <span class="material-symbols-outlined text-sm">${escapeHtml(secondaryNav.cta.icon || "bolt")}</span>
           <span>${escapeHtml(secondaryNav.cta.label)}</span>
         </button>
@@ -1219,7 +1219,7 @@ function isGuestProfile(user?: UserProfile): boolean {
 
 export function renderMobileCreateSheet(user?: UserProfile): string {
   // Guests get a login prompt, never member-only creation shortcuts
-  // (/spaces?action=create, /portfolio?admin=new, /beam, /booking, /imperia).
+  // (/spaces?view=new, /portfolio?view=all, /beam, /booking, /imperia?tab=policies).
   if (isGuestProfile(user)) {
     return `
     <div id="mobile-create-sheet" class="fixed inset-0 z-[110] hidden bg-black/60 backdrop-blur-sm items-end sm:items-center justify-center transition-opacity duration-300 animate-fade-in" onclick="toggleMobileCreateSheet()">
@@ -1268,7 +1268,7 @@ export function renderMobileCreateSheet(user?: UserProfile): string {
             </button>
 
             <!-- Action 2: New Space -->
-            <a href="/spaces?action=create" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
+            <a href="/spaces?view=new" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
               <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
                 📁
               </div>
@@ -1279,13 +1279,13 @@ export function renderMobileCreateSheet(user?: UserProfile): string {
             </a>
 
             <!-- Action 3: New Creation Portfolio -->
-            <a href="/portfolio?admin=new" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
+            <a href="/portfolio?view=all" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
               <div class="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
                 🎨
               </div>
               <div class="min-w-0 flex-1">
-                <p class="font-bold text-xs text-on-surface">Ajouter une Création</p>
-                <p class="text-[10px] text-on-surface-variant/80 truncate">Publier dans la galerie</p>
+                <p class="font-bold text-xs text-on-surface">Gérer le catalogue</p>
+                <p class="text-[10px] text-on-surface-variant/80 truncate">Galerie & créations</p>
               </div>
             </a>
 
@@ -1301,7 +1301,7 @@ export function renderMobileCreateSheet(user?: UserProfile): string {
             </a>
 
             <!-- Action 5: Book Slot -->
-            <a href="/booking?action=book" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
+            <a href="/booking" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
               <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
                 📅
               </div>
@@ -1312,13 +1312,13 @@ export function renderMobileCreateSheet(user?: UserProfile): string {
             </a>
 
             <!-- Action 6: Imperia Proposal -->
-            <a href="/imperia?action=new" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
+            <a href="/imperia?tab=policies" onclick="toggleMobileCreateSheet()" class="flex items-center gap-3 p-3 rounded-2xl bg-surface-container hover:bg-surface-variant/40 border border-outline-variant/15 transition text-left group">
               <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center text-lg shrink-0 group-hover:scale-105 transition-transform">
                 🏛️
               </div>
               <div class="min-w-0 flex-1">
-                <p class="font-bold text-xs text-on-surface">Proposer un Vote</p>
-                <p class="text-[10px] text-on-surface-variant/80 truncate">Soumettre une consultation</p>
+                <p class="font-bold text-xs text-on-surface">Créer une politique</p>
+                <p class="text-[10px] text-on-surface-variant/80 truncate">Politiques de gouvernance</p>
               </div>
             </a>
           </div>

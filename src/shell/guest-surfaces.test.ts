@@ -52,8 +52,8 @@ const PROTECTED_HREFS = [
   'href="/beam',
   'href="/imperia',
   'href="/booking',
-  'href="/portfolio?admin',
-  'href="/spaces?action=create',
+  'href="/portfolio?view=all',
+  'href="/spaces?view=new',
 ];
 
 describe("mobile create sheet", () => {
@@ -63,8 +63,20 @@ describe("mobile create sheet", () => {
     expect(guest).toContain('href="/login?next=/"');
 
     const member = renderMobileCreateSheet(MEMBER);
+    // B-15 : chaque carte pointe vers une surface réelle vérifiée —
+    // formulaire Spaces (?view=new), catalogue Portfolio (?view=all,
+    // aucun formulaire de création UI), salons Beam (?view=channels),
+    // catalogue Booking (/booking, panneau Réserver), formulaire
+    // « Créer une politique » Imperia (?tab=policies, aucun vote).
+    expect(member).toContain('href="/spaces?view=new"');
+    expect(member).toContain('href="/portfolio?view=all"');
     expect(member).toContain('href="/beam?view=channels"');
-    expect(member).toContain('href="/imperia?action=new"');
+    expect(member).toContain('href="/booking"');
+    expect(member).toContain('href="/imperia?tab=policies"');
+    expect(member).not.toContain("action=create");
+    expect(member).not.toContain("admin=new");
+    expect(member).not.toContain("action=book");
+    expect(member).not.toContain("imperia?action=new");
   });
 
   it("defaults to the full sheet without a profile (backward compat)", () => {

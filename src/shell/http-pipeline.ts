@@ -1875,6 +1875,26 @@ async function handleRequest(
       return;
     }
 
+    // 5bis. URL inconnue (B-10) : aucun handler ci-dessus (statique existant,
+    // dispatcher API et ses routes système, pages auth/recherche/agenda,
+    // redirects legacy, routes BAC explicites) n'a répondu. Le BAC par
+    // défaut et la home ne servent que la racine « / » (cf. contrat de
+    // `resolveDefaultBac` : « mount for the root '/' route ») — tout autre
+    // chemin non matché reçoit un 404 explicite au lieu d'un rendu 200
+    // du défaut/home sous une URL inchangée. « / » suit inchangé ci-dessous
+    // (anonyme ⇒ 302 /commerce ; authentifié ⇒ BAC par défaut ou home).
+    if (pathname !== "/") {
+      res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`
+        <div style="font-family:sans-serif; text-align:center; padding:50px;">
+          <h2 style="color:#ef4444;">Page introuvable</h2>
+          <p>La page <strong>${escapeHtml(pathname)}</strong> n'existe pas.</p>
+          <a href="/" style="color:#6366f1;">&larr; Retour à l'accueil</a>
+        </div>
+      `);
+      return;
+    }
+
     // 6. Dynamic Default BAC Resolution & Workspace Root Routing
     // Anonymous visitors get the public marketplace vitrine instead of the
     // personalized hub (tranche decision: `/` → `/commerce`).

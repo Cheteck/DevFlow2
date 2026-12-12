@@ -204,6 +204,16 @@
       "actions": [
         { "id": "sub-plans", "label": "Plans & Forfaits", "icon": "credit_card", "route": "/subscription", "type": "navigate" }
       ]
+    },
+    {
+      "id": "shifty",
+      "name": "Shifty",
+      "route": "/shifty",
+      "visibleInNavigation": false,
+      "audience": "authenticated",
+      "actions": [
+        { "id": "shifty-api", "label": "Surface API & Endpoints", "icon": "payments", "route": "/shifty", "type": "navigate" }
+      ]
     }
   ],
   "experience": {
