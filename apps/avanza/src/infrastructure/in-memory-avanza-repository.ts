@@ -12,10 +12,14 @@ import type {
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
 import {
+  AvanzaValidationError,
   EventNotFoundError,
+  ForbiddenEventActionError,
   SeriesAlreadyExistsError,
   SeriesNotFoundError,
   SessionAlreadyExistsError,
+  SessionNotFoundError,
+  SessionRegistrationNotFoundError,
 } from "../domain/avanza.errors.js";
 
 /**
@@ -231,6 +235,207 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
       .filter((r) => r.eventId === eventId && actorKey(r.actor) === key)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       .map((r) => structuredClone(r));
+  }
+
+  /** Promotion FIFO mémoire (miroir du chemin ORM transactionnel). */
+  private promoteFirstEligibleInMemory(
+    session: EventSession,
+    actor: SessionRegistration["actor"],
+    now: string,
+  ): SessionRegistration | null {
+    if (session.capacity === null) return null;
+    const occurrence = this.events.get(session.eventId);
+    if (!occurrence || (occurrence.status !== "published" && occurrence.status !== "ongoing")) {
+      return null;
+    }
+    const regs = [...this.sessionRegistrations.values()].filter((r) => r.sessionId === session.id);
+    if (regs.filter((r) => r.registration === "confirmed").length >= session.capacity) return null;
+    const waitlisted = regs
+      .filter((r) => r.registration === "waitlisted")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    for (const candidate of waitlisted) {
+      const participation = [...this.participations.values()].find(
+        (p) => p.eventId === session.eventId && actorKey(p.actor) === actorKey(candidate.actor),
+      );
+      if (!participation || participation.registration !== "confirmed") continue;
+      const promoted: SessionRegistration = {
+        ...structuredClone(candidate),
+        registration: "confirmed",
+        updatedAt: now,
+      };
+      this.sessionRegistrations.set(promoted.id, structuredClone(promoted));
+      this.audit.push({
+        id: `audit-${promoted.id}-${now}`,
+        eventId: session.eventId,
+        actor,
+        action: "session.promoted",
+        at: now,
+        details: { sessionId: session.id, registrationId: promoted.id },
+      });
+      return promoted;
+    }
+    return null;
+  }
+
+  async registerForSessionTx(args: {
+    sessionId: string;
+    actor: SessionRegistration["actor"];
+    registrationId: string;
+    now: string;
+  }): Promise<{ registration: SessionRegistration; outcome: "created" | "reactivated" | "replayed" }> {
+    const key = actorKey(args.actor);
+    const session = this.sessions.get(args.sessionId);
+    if (!session) throw new SessionNotFoundError(args.sessionId);
+    const occurrence = this.events.get(session.eventId);
+    if (!occurrence) throw new EventNotFoundError(session.eventId);
+    if (session.status !== "published") throw new AvanzaValidationError("Session non publiée.");
+    if (occurrence.status !== "published" && occurrence.status !== "ongoing") {
+      throw new AvanzaValidationError("Occurrence non publiée.");
+    }
+    const participation = [...this.participations.values()].find(
+      (p) => p.eventId === session.eventId && actorKey(p.actor) === key,
+    );
+    if (!participation || participation.registration !== "confirmed") {
+      throw new ForbiddenEventActionError(
+        "Inscription confirmée à l'occurrence requise pour s'inscrire à une session.",
+      );
+    }
+    const existing = [...this.sessionRegistrations.values()].find(
+      (r) => r.sessionId === args.sessionId && actorKey(r.actor) === key,
+    );
+    if (existing && existing.registration !== "cancelled") {
+      return { registration: structuredClone(existing), outcome: "replayed" };
+    }
+    const confirmedCount = [...this.sessionRegistrations.values()].filter(
+      (r) => r.sessionId === args.sessionId && r.registration === "confirmed",
+    ).length;
+    const status: SessionRegistration["registration"] =
+      session.capacity === null || confirmedCount < session.capacity ? "confirmed" : "waitlisted";
+    if (existing) {
+      const reactivated: SessionRegistration = {
+        ...structuredClone(existing),
+        registration: status,
+        createdAt: args.now,
+        updatedAt: args.now,
+        cancelledAt: undefined,
+      };
+      this.sessionRegistrations.set(reactivated.id, structuredClone(reactivated));
+      this.audit.push({
+        id: `audit-${reactivated.id}-${args.now}`,
+        eventId: session.eventId,
+        actor: args.actor,
+        action: "session.registered",
+        at: args.now,
+        details: { sessionId: args.sessionId, registrationId: reactivated.id, registration: status, reactivated: true },
+      });
+      return { registration: reactivated, outcome: "reactivated" };
+    }
+    const registration: SessionRegistration = {
+      id: args.registrationId,
+      sessionId: args.sessionId,
+      eventId: session.eventId,
+      actor: structuredClone(args.actor),
+      registration: status,
+      createdAt: args.now,
+      updatedAt: args.now,
+    };
+    this.sessionRegistrations.set(registration.id, structuredClone(registration));
+    this.audit.push({
+      id: `audit-${registration.id}-${args.now}`,
+      eventId: session.eventId,
+      actor: args.actor,
+      action: "session.registered",
+      at: args.now,
+      details: { sessionId: args.sessionId, registrationId: registration.id, registration: status },
+    });
+    return { registration, outcome: "created" };
+  }
+
+  async cancelSessionRegistrationTx(args: {
+    sessionId: string;
+    registrationId: string;
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): Promise<{
+    registration: SessionRegistration;
+    alreadyCancelled: boolean;
+    promoted: SessionRegistration | null;
+  }> {
+    const registration = this.sessionRegistrations.get(args.registrationId);
+    if (!registration || registration.sessionId !== args.sessionId) {
+      throw new SessionRegistrationNotFoundError(args.registrationId);
+    }
+    if (registration.registration === "cancelled") {
+      return { registration: structuredClone(registration), alreadyCancelled: true, promoted: null };
+    }
+    const wasConfirmed = registration.registration === "confirmed";
+    const cancelled: SessionRegistration = {
+      ...structuredClone(registration),
+      registration: "cancelled",
+      cancelledAt: args.now,
+      updatedAt: args.now,
+    };
+    this.sessionRegistrations.set(cancelled.id, structuredClone(cancelled));
+    this.audit.push({
+      id: `audit-${cancelled.id}-${args.now}`,
+      eventId: cancelled.eventId,
+      actor: args.actor,
+      action: "session.registration_cancelled",
+      at: args.now,
+      details: { sessionId: args.sessionId, registrationId: cancelled.id },
+    });
+    let promoted: SessionRegistration | null = null;
+    if (wasConfirmed) {
+      const session = this.sessions.get(args.sessionId);
+      if (session) promoted = this.promoteFirstEligibleInMemory(session, args.actor, args.now);
+    }
+    return { registration: cancelled, alreadyCancelled: false, promoted };
+  }
+
+  async withdrawSessionRegistrationsTx(args: {
+    eventId: string;
+    actorKey: string;
+    actor: SessionRegistration["actor"];
+    now: string;
+  }): Promise<{ withdrawn: SessionRegistration[]; promoted: SessionRegistration[] }> {
+    const actives = [...this.sessionRegistrations.values()]
+      .filter(
+        (r) =>
+          r.eventId === args.eventId &&
+          actorKey(r.actor) === args.actorKey &&
+          r.registration !== "cancelled",
+      )
+      .sort((a, b) => a.sessionId.localeCompare(b.sessionId) || a.createdAt.localeCompare(b.createdAt));
+    const withdrawn: SessionRegistration[] = [];
+    const promoted: SessionRegistration[] = [];
+    for (const fresh of actives) {
+      const current = this.sessionRegistrations.get(fresh.id);
+      if (!current || current.registration === "cancelled") continue;
+      const cancelled: SessionRegistration = {
+        ...structuredClone(current),
+        registration: "cancelled",
+        cancelledAt: args.now,
+        updatedAt: args.now,
+      };
+      this.sessionRegistrations.set(cancelled.id, structuredClone(cancelled));
+      this.audit.push({
+        id: `audit-${cancelled.id}-${args.now}`,
+        eventId: args.eventId,
+        actor: args.actor,
+        action: "session.registration_cancelled",
+        at: args.now,
+        details: { sessionId: cancelled.sessionId, registrationId: cancelled.id, cascade: "participation_cancelled" },
+      });
+      withdrawn.push(cancelled);
+      if (current.registration === "confirmed") {
+        const session = this.sessions.get(cancelled.sessionId);
+        if (session) {
+          const promotedOne = this.promoteFirstEligibleInMemory(session, args.actor, args.now);
+          if (promotedOne) promoted.push(promotedOne);
+        }
+      }
+    }
+    return { withdrawn, promoted };
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

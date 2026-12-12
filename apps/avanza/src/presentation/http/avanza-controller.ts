@@ -44,6 +44,7 @@ import {
   SeriesNotFoundError,
   SessionAlreadyExistsError,
   SessionNotFoundError,
+  SessionRegistrationNotFoundError,
 } from "../../application/avanza-application-errors.js";
 
 export const AVANZA_EVENT_CREATE = "avanza:event:create:tenant";
@@ -109,6 +110,7 @@ export class AvanzaController extends Controller {
       err instanceof InvitationNotFoundError ||
       err instanceof SeriesNotFoundError ||
       err instanceof SessionNotFoundError ||
+      err instanceof SessionRegistrationNotFoundError ||
       err instanceof EventNotVisibleError
     ) {
       // EventNotVisible → 404 : ne pas révéler l'existence d'un événement privé.
@@ -309,6 +311,41 @@ export class AvanzaController extends Controller {
         actor: actorOf(req),
       });
       return this.json({ success: true, session });
+    });
+  }
+
+  /** Inscription à une session (P4b.2) : participation:register ; rejeu ⇒ 200. */
+  async registerForSession(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      const sessionId = req.params?.["sessionId"];
+      if (!id || !sessionId) return this.badRequest("Paramètres id/sessionId manquants");
+      const result = await this.service.registerForSession(id, sessionId, { actor: actorOf(req) });
+      return this.json(
+        { success: true, registration: result.registration, replayed: result.replayed },
+        result.replayed ? 200 : 201,
+      );
+    });
+  }
+
+  /** Annulation d'inscription de session (P4b.2) : soi-même ou organisateur (vérifié au service). */
+  async cancelSessionRegistration(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      const sessionId = req.params?.["sessionId"];
+      const registrationId = req.params?.["registrationId"];
+      if (!id || !sessionId || !registrationId) {
+        return this.badRequest("Paramètres id/sessionId/registrationId manquants");
+      }
+      const result = await this.service.cancelSessionRegistration(id, sessionId, registrationId, {
+        actor: actorOf(req),
+      });
+      return this.json({
+        success: true,
+        registration: result.registration,
+        alreadyCancelled: result.alreadyCancelled,
+        promotedRegistration: result.promoted,
+      });
     });
   }
 
@@ -679,6 +716,10 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.post(`${base}/:id/sessions/:sessionId/publish`, (req) => controller.publishSession(req));
     router.post(`${base}/:id/sessions/:sessionId/cancel`, (req) => controller.cancelSession(req));
     router.post(`${base}/:id/sessions/:sessionId/reschedule`, (req) => controller.rescheduleSession(req));
+    router.post(`${base}/:id/sessions/:sessionId/registrations`, (req) => controller.registerForSession(req));
+    router.post(`${base}/:id/sessions/:sessionId/registrations/:registrationId/cancel`, (req) =>
+      controller.cancelSessionRegistration(req),
+    );
     router.post(`${base}/:id/follow`, (req) => controller.followEvent(req));
     router.post(`${base}/:id/unfollow`, (req) => controller.unfollowEvent(req));
     router.get(`${prefix}/avanza/follows`, (req) => controller.listFollowedEvents(req));

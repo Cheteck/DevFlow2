@@ -149,6 +149,16 @@ export const MANIFEST = {
       version: "1.0.0",
       permissions: ["avanza:event:manage:tenant"],
     },
+    {
+      id: "avanza.session.register",
+      version: "1.0.0",
+      permissions: ["avanza:participation:register:tenant"],
+    },
+    {
+      id: "avanza.session.unregister",
+      version: "1.0.0",
+      permissions: ["avanza:participation:register:tenant"],
+    },
   ],
   permissions: [
     "avanza:event:create:tenant",
@@ -281,6 +291,23 @@ export class AvanzaServiceProvider {
     app.provideCapability("avanza.session.cancel", async (input) => {
       const inp = input as { sessionId: string; actor: ActorReference };
       return avanzaService.cancelSession(inp.sessionId, { actor: inp.actor });
+    });
+
+    app.provideCapability("avanza.session.register", async (input) => {
+      const inp = input as { eventId: string; sessionId: string; actor: ActorReference };
+      return avanzaService.registerForSession(inp.eventId, inp.sessionId, { actor: inp.actor });
+    });
+
+    app.provideCapability("avanza.session.unregister", async (input) => {
+      const inp = input as {
+        eventId: string;
+        sessionId: string;
+        registrationId: string;
+        actor: ActorReference;
+      };
+      return avanzaService.cancelSessionRegistration(inp.eventId, inp.sessionId, inp.registrationId, {
+        actor: inp.actor,
+      });
     });
 
     app.provideCapability("avanza.event.list", async (input) => {

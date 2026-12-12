@@ -528,6 +528,19 @@ export interface CancelSessionResult {
   alreadyCancelled: boolean;
 }
 
+export interface RegisterSessionResult {
+  registration: SessionRegistration;
+  /** true si l'acteur avait déjà une inscription active (aucune écriture ni fait émis). */
+  replayed: boolean;
+}
+
+export interface CancelSessionRegistrationResult {
+  registration: SessionRegistration;
+  alreadyCancelled: boolean;
+  /** Inscription promue de la liste d'attente par cette annulation, le cas échéant. */
+  promoted: SessionRegistration | null;
+}
+
 export interface AuditRecord {
   id: string;
   eventId?: string;

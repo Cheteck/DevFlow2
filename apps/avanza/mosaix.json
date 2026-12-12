@@ -119,6 +119,16 @@
       "id": "avanza.session.cancel",
       "version": "1.0.0",
       "permissions": ["avanza:event:manage:tenant"]
+    },
+    {
+      "id": "avanza.session.register",
+      "version": "1.0.0",
+      "permissions": ["avanza:participation:register:tenant"]
+    },
+    {
+      "id": "avanza.session.unregister",
+      "version": "1.0.0",
+      "permissions": ["avanza:participation:register:tenant"]
     }
   ],
   "permissions": [

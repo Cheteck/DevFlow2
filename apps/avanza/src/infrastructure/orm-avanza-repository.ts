@@ -7,10 +7,16 @@
  * Tables : avanza_events, avanza_participations, avanza_audit_log
  * (migration : infrastructure/migrations.ts).
  */
+import * as crypto from "node:crypto";
 import { Model, Repository } from "@mosaix/orm";
-import type { DatabasePort } from "@mosaix/ports-database";
-import type { AvanzaRepository } from "../application/ports/avanza-repository.port.js";
+import type { DatabaseConnection, DatabasePort } from "@mosaix/ports-database";
 import type {
+  AvanzaRepository,
+  CancelSessionRegistrationTxResult,
+  WithdrawSessionRegistrationsTxResult,
+} from "../application/ports/avanza-repository.port.js";
+import type {
+  ActorReference,
   AuditRecord,
   AvanzaEvent,
   EventFollow,
@@ -23,10 +29,14 @@ import type {
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
 import {
+  AvanzaValidationError,
   EventNotFoundError,
+  ForbiddenEventActionError,
   SeriesAlreadyExistsError,
   SeriesNotFoundError,
   SessionAlreadyExistsError,
+  SessionNotFoundError,
+  SessionRegistrationNotFoundError,
 } from "../domain/avanza.errors.js";
 
 class AvanzaEventRow extends Model {
@@ -136,6 +146,10 @@ export class OrmAvanzaRepository
   private readonly seriesRepo: Repository<AvanzaSeriesRow>;
   private readonly sessionRepo: Repository<AvanzaSessionRow>;
   private readonly sessionRegistrationRepo: Repository<AvanzaSessionRegistrationRow>;
+  /** Stratégie de concurrence par adaptateur (ADR-0006) : advisory locks
+   *  consultatifs seulement sous PostgreSQL ; SQLite/dev = mono-processus
+   *  documenté (verrou service), jamais de fausse garantie multi-instance. */
+  private readonly dialect: "postgres" | "sqlite";
 
   constructor(db: DatabasePort) {
     super(db, AvanzaEventRow, "avanza_events", "id");
@@ -172,6 +186,19 @@ export class OrmAvanzaRepository
       "avanza_session_registrations",
       "id",
     );
+    this.dialect = db.capabilities.dialect;
+  }
+
+  /** Verrou consultatif transactionnel par session (PostgreSQL uniquement). */
+  private async lockSessionTx(tx: DatabaseConnection, sessionId: string): Promise<void> {
+    if (this.dialect !== "postgres") return;
+    await tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", [`avanza:session:${sessionId}`]);
+  }
+
+  private isUniqueViolation(err: unknown): boolean {
+    const code = (err as { code?: string })?.code;
+    const message = err instanceof Error ? err.message : String(err);
+    return code === "23505" || message.includes("duplicate key");
   }
 
   private sessionRow(session: EventSession): Record<string, unknown> {
@@ -641,6 +668,371 @@ export class OrmAvanzaRepository
     return rows
       .map((r) => parseData<SessionRegistration>(r.data))
       .filter((r): r is SessionRegistration => r !== null);
+  }
+
+  /**
+   * Promotion FIFO d'une session dans la transaction courante (P4b.2) :
+   * premier waitlisted dont la participation à l'occurrence est toujours
+   * confirmée (relecture autoritative), seulement si l'occurrence est
+   * publiée/en cours et qu'une place est réellement libre. Audite la promotion.
+   */
+  private async promoteFirstEligibleTx(args: {
+    regsRepo: Repository<AvanzaSessionRegistrationRow>;
+    partsRepo: Repository<AvanzaParticipationRow>;
+    auditsRepo: Repository<AvanzaAuditRow>;
+    session: EventSession;
+    occurrencePublished: boolean;
+    actor: ActorReference;
+    now: string;
+  }): Promise<SessionRegistration | null> {
+    const { session, now } = args;
+    if (session.capacity === null || !args.occurrencePublished) return null;
+    const confirmedRows = await args.regsRepo.executeQuery(
+      args.regsRepo
+        .query()
+        .select("id")
+        .where("sessionId", "=", session.id)
+        .where("registration", "=", "confirmed")
+        .limit(100000),
+    );
+    if (confirmedRows.length >= session.capacity) return null;
+    const waitlistedRows = await args.regsRepo.executeQuery(
+      args.regsRepo
+        .query()
+        .select("data")
+        .where("sessionId", "=", session.id)
+        .where("registration", "=", "waitlisted")
+        .orderByExpression("data->>'createdAt' ASC")
+        .orderBy("id", "ASC")
+        .limit(500),
+    );
+    for (const row of waitlistedRows) {
+      const candidate = parseData<SessionRegistration>(row.data);
+      if (!candidate) continue;
+      const partRows = await args.partsRepo.executeQuery(
+        args.partsRepo
+          .query()
+          .select("data")
+          .where("eventId", "=", session.eventId)
+          .where("actorKey", "=", actorKey(candidate.actor))
+          .limit(1),
+      );
+      const participation = parseData<Participation>(partRows[0]?.data);
+      if (!participation || participation.registration !== "confirmed") continue;
+      const promoted: SessionRegistration = {
+        ...candidate,
+        registration: "confirmed",
+        updatedAt: now,
+      };
+      await args.regsRepo.upsert(this.sessionRegistrationRow(promoted), {
+        conflictColumns: ["id"],
+        updateColumns: ["sessionId", "eventId", "actorKey", "registration", "data"],
+      });
+      await args.auditsRepo.create(
+        this.auditRow({
+          id: crypto.randomUUID(),
+          eventId: session.eventId,
+          actor: args.actor,
+          action: "session.promoted",
+          at: now,
+          details: { sessionId: session.id, registrationId: promoted.id },
+        }),
+      );
+      return promoted;
+    }
+    return null;
+  }
+
+  async registerForSessionTx(args: {
+    sessionId: string;
+    actor: ActorReference;
+    registrationId: string;
+    now: string;
+  }): Promise<{ registration: SessionRegistration; outcome: "created" | "reactivated" | "replayed" }> {
+    const key = actorKey(args.actor);
+    const run = () =>
+      this.transactionWith(async (repoFor, tx) => {
+        await this.lockSessionTx(tx, args.sessionId);
+        const sessionsRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+        const regsRepo = repoFor(AvanzaSessionRegistrationRow, "avanza_session_registrations", "id");
+        const partsRepo = repoFor(AvanzaParticipationRow, "avanza_participations", "id");
+        const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+        const auditsRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+
+        const sessionRows = await sessionsRepo.executeQuery(
+          sessionsRepo.query().select("data").where("id", "=", args.sessionId).limit(1),
+        );
+        const session = parseData<EventSession>(sessionRows[0]?.data);
+        if (!session) throw new SessionNotFoundError(args.sessionId);
+        const eventRows = await eventsRepo.executeQuery(
+          eventsRepo.query().select("data").where("id", "=", session.eventId).limit(1),
+        );
+        const occurrence = parseData<AvanzaEvent>(eventRows[0]?.data);
+        if (!occurrence) throw new EventNotFoundError(session.eventId);
+        if (session.status !== "published") {
+          throw new AvanzaValidationError("Session non publiée.");
+        }
+        if (occurrence.status !== "published" && occurrence.status !== "ongoing") {
+          throw new AvanzaValidationError("Occurrence non publiée.");
+        }
+        const partRows = await partsRepo.executeQuery(
+          partsRepo
+            .query()
+            .select("data")
+            .where("eventId", "=", session.eventId)
+            .where("actorKey", "=", key)
+            .limit(1),
+        );
+        const participation = parseData<Participation>(partRows[0]?.data);
+        if (!participation || participation.registration !== "confirmed") {
+          throw new ForbiddenEventActionError(
+            "Inscription confirmée à l'occurrence requise pour s'inscrire à une session.",
+          );
+        }
+        const existingRows = await regsRepo.executeQuery(
+          regsRepo
+            .query()
+            .select("data")
+            .where("sessionId", "=", args.sessionId)
+            .where("actorKey", "=", key)
+            .limit(1),
+        );
+        const existing = parseData<SessionRegistration>(existingRows[0]?.data);
+        if (existing && existing.registration !== "cancelled") {
+          return { registration: existing, outcome: "replayed" as const };
+        }
+        const confirmedRows = await regsRepo.executeQuery(
+          regsRepo
+            .query()
+            .select("id")
+            .where("sessionId", "=", args.sessionId)
+            .where("registration", "=", "confirmed")
+            .limit(100000),
+        );
+        const status: SessionRegistration["registration"] =
+          session.capacity === null || confirmedRows.length < session.capacity
+            ? "confirmed"
+            : "waitlisted";
+        if (existing) {
+          const reactivated: SessionRegistration = {
+            ...existing,
+            registration: status,
+            createdAt: args.now,
+            updatedAt: args.now,
+            cancelledAt: undefined,
+          };
+          await regsRepo.upsert(this.sessionRegistrationRow(reactivated), {
+            conflictColumns: ["id"],
+            updateColumns: ["sessionId", "eventId", "actorKey", "registration", "data"],
+          });
+          await auditsRepo.create(
+            this.auditRow({
+              id: crypto.randomUUID(),
+              eventId: session.eventId,
+              actor: args.actor,
+              action: "session.registered",
+              at: args.now,
+              details: { sessionId: args.sessionId, registrationId: reactivated.id, registration: status, reactivated: true },
+            }),
+          );
+          return { registration: reactivated, outcome: "reactivated" as const };
+        }
+        const registration: SessionRegistration = {
+          id: args.registrationId,
+          sessionId: args.sessionId,
+          eventId: session.eventId,
+          actor: args.actor,
+          registration: status,
+          createdAt: args.now,
+          updatedAt: args.now,
+        };
+        await regsRepo.create(this.sessionRegistrationRow(registration));
+        await auditsRepo.create(
+          this.auditRow({
+            id: crypto.randomUUID(),
+            eventId: session.eventId,
+            actor: args.actor,
+            action: "session.registered",
+            at: args.now,
+            details: { sessionId: args.sessionId, registrationId: registration.id, registration: status },
+          }),
+        );
+        return { registration, outcome: "created" as const };
+      });
+    try {
+      return await run();
+    } catch (err) {
+      // Perdant d'une course hors verrou (autre écrivain) : relecture explicite,
+      // jamais de succès aveugle — même acteur ⇒ rejeu de l'existant.
+      if (this.isUniqueViolation(err)) {
+        const existing = await this.getSessionRegistrationByActor(args.sessionId, key);
+        if (existing && existing.registration !== "cancelled") {
+          return { registration: existing, outcome: "replayed" as const };
+        }
+      }
+      throw err;
+    }
+  }
+
+  async cancelSessionRegistrationTx(args: {
+    sessionId: string;
+    registrationId: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<CancelSessionRegistrationTxResult> {
+    return this.transactionWith(async (repoFor, tx) => {
+      await this.lockSessionTx(tx, args.sessionId);
+      const sessionsRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+      const regsRepo = repoFor(AvanzaSessionRegistrationRow, "avanza_session_registrations", "id");
+      const partsRepo = repoFor(AvanzaParticipationRow, "avanza_participations", "id");
+      const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+      const auditsRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+
+      const regRows = await regsRepo.executeQuery(
+        regsRepo.query().select("data").where("id", "=", args.registrationId).limit(1),
+      );
+      const registration = parseData<SessionRegistration>(regRows[0]?.data);
+      if (!registration || registration.sessionId !== args.sessionId) {
+        throw new SessionRegistrationNotFoundError(args.registrationId);
+      }
+      if (registration.registration === "cancelled") {
+        return { registration, alreadyCancelled: true, promoted: null };
+      }
+      const wasConfirmed = registration.registration === "confirmed";
+      const cancelled: SessionRegistration = {
+        ...registration,
+        registration: "cancelled",
+        cancelledAt: args.now,
+        updatedAt: args.now,
+      };
+      await regsRepo.upsert(this.sessionRegistrationRow(cancelled), {
+        conflictColumns: ["id"],
+        updateColumns: ["sessionId", "eventId", "actorKey", "registration", "data"],
+      });
+      await auditsRepo.create(
+        this.auditRow({
+          id: crypto.randomUUID(),
+          eventId: registration.eventId,
+          actor: args.actor,
+          action: "session.registration_cancelled",
+          at: args.now,
+          details: { sessionId: args.sessionId, registrationId: registration.id },
+        }),
+      );
+      let promoted: SessionRegistration | null = null;
+      if (wasConfirmed) {
+        const sessionRows = await sessionsRepo.executeQuery(
+          sessionsRepo.query().select("data").where("id", "=", args.sessionId).limit(1),
+        );
+        const session = parseData<EventSession>(sessionRows[0]?.data);
+        const eventRows = await eventsRepo.executeQuery(
+          eventsRepo.query().select("data").where("id", "=", registration.eventId).limit(1),
+        );
+        const occurrence = parseData<AvanzaEvent>(eventRows[0]?.data);
+        if (session && occurrence) {
+          promoted = await this.promoteFirstEligibleTx({
+            regsRepo,
+            partsRepo,
+            auditsRepo,
+            session,
+            occurrencePublished:
+              occurrence.status === "published" || occurrence.status === "ongoing",
+            actor: args.actor,
+            now: args.now,
+          });
+        }
+      }
+      return { registration: cancelled, alreadyCancelled: false, promoted };
+    });
+  }
+
+  async withdrawSessionRegistrationsTx(args: {
+    eventId: string;
+    actorKey: string;
+    actor: ActorReference;
+    now: string;
+  }): Promise<WithdrawSessionRegistrationsTxResult> {
+    return this.transactionWith(async (repoFor, tx) => {
+      const sessionsRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+      const regsRepo = repoFor(AvanzaSessionRegistrationRow, "avanza_session_registrations", "id");
+      const partsRepo = repoFor(AvanzaParticipationRow, "avanza_participations", "id");
+      const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+      const auditsRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+
+      const rows = await regsRepo.executeQuery(
+        regsRepo
+          .query()
+          .select("data")
+          .where("eventId", "=", args.eventId)
+          .where("actorKey", "=", args.actorKey),
+      );
+      const actives = rows
+        .map((r) => parseData<SessionRegistration>(r.data))
+        .filter((r): r is SessionRegistration => r !== null && r.registration !== "cancelled");
+      const sessionIds = [...new Set(actives.map((r) => r.sessionId))].sort();
+      const withdrawn: SessionRegistration[] = [];
+      const promoted: SessionRegistration[] = [];
+      for (const sessionId of sessionIds) {
+        // Ordre global de verrouillage : sessions triées (anti-deadlock).
+        await this.lockSessionTx(tx, sessionId);
+        const freshRows = await regsRepo.executeQuery(
+          regsRepo
+            .query()
+            .select("data")
+            .where("sessionId", "=", sessionId)
+            .where("actorKey", "=", args.actorKey)
+            .limit(1),
+        );
+        const fresh = parseData<SessionRegistration>(freshRows[0]?.data);
+        if (!fresh || fresh.registration === "cancelled") continue;
+        const wasConfirmed = fresh.registration === "confirmed";
+        const cancelled: SessionRegistration = {
+          ...fresh,
+          registration: "cancelled",
+          cancelledAt: args.now,
+          updatedAt: args.now,
+        };
+        await regsRepo.upsert(this.sessionRegistrationRow(cancelled), {
+          conflictColumns: ["id"],
+          updateColumns: ["sessionId", "eventId", "actorKey", "registration", "data"],
+        });
+        await auditsRepo.create(
+          this.auditRow({
+            id: crypto.randomUUID(),
+            eventId: args.eventId,
+            actor: args.actor,
+            action: "session.registration_cancelled",
+            at: args.now,
+            details: { sessionId, registrationId: fresh.id, cascade: "participation_cancelled" },
+          }),
+        );
+        withdrawn.push(cancelled);
+        if (wasConfirmed) {
+          const sessionRows = await sessionsRepo.executeQuery(
+            sessionsRepo.query().select("data").where("id", "=", sessionId).limit(1),
+          );
+          const session = parseData<EventSession>(sessionRows[0]?.data);
+          const eventRows = await eventsRepo.executeQuery(
+            eventsRepo.query().select("data").where("id", "=", args.eventId).limit(1),
+          );
+          const occurrence = parseData<AvanzaEvent>(eventRows[0]?.data);
+          if (session && occurrence) {
+            const promotedOne = await this.promoteFirstEligibleTx({
+              regsRepo,
+              partsRepo,
+              auditsRepo,
+              session,
+              occurrencePublished:
+                occurrence.status === "published" || occurrence.status === "ongoing",
+              actor: args.actor,
+              now: args.now,
+            });
+            if (promotedOne) promoted.push(promotedOne);
+          }
+        }
+      }
+      return { withdrawn, promoted };
+    });
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

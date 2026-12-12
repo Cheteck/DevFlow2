@@ -27,9 +27,11 @@ import type {
   AccessPolicy,
   CancelSeriesResult,
   CancelSessionResult,
+  CancelSessionRegistrationResult,
   CreateSessionInput,
   EventSession,
   GetSeriesResult,
+  RegisterSessionResult,
   SpaceCollaboration,
   ViewerAgendaEntry,
   ViewerAgendaQuery,
@@ -66,6 +68,7 @@ import {
   SeriesIdempotencyConflictError,
   SeriesNotFoundError,
   SessionNotFoundError,
+  SessionRegistrationNotFoundError,
 } from "../domain/avanza.errors.js";
 import {
   assertValidIanaTimezone,
@@ -834,6 +837,10 @@ export class AvanzaService {
       await this.repository.saveParticipation(participation);
       await this.recordEvent("avanza.participation.cancelled", participation.id, actor, { eventId });
       await this.audit(actor, "participation.cancelled", eventId, { participationId });
+      // Cascade P4b.2 (D-B6) : retrait des inscriptions de session actives de
+      // cet acteur (+ promotions) — avant la promotion d'occurrence, aucun
+      // promu session ne peut être calculé sur une participation déjà retirée.
+      await this.withdrawActorSessionRegistrations(eventId, participation.actor, actor);
       if (wasConfirmed) await this.promoteFirstWaitlisted(event, actor);
       return participation;
     });
@@ -1750,6 +1757,130 @@ export class AvanzaService {
       });
       return moved;
     });
+  }
+
+  /**
+   * Inscription à une session (P4b.2) : prérequis vérifié DANS la transaction
+   * repository (advisory lock PostgreSQL par session ; SQLite = mono-processus
+   * documenté) — participation à l'occurrence confirmée exigée, session et
+   * occurrence publiées relues autoritativement. Attribution confirmed/
+   * waitlisted par comptage atomique ; rejeu actif idempotent. Fait émis
+   * après commit uniquement.
+   */
+  async registerForSession(
+    eventId: string,
+    sessionId: string,
+    context: ActorContext,
+  ): Promise<RegisterSessionResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.repository.getSession(sessionId);
+    if (!probe || probe.eventId !== eventId) throw new SessionNotFoundError(sessionId);
+    return this.withEventLock(sessionId, async () => {
+      const now = new Date().toISOString();
+      const result = await this.repository.registerForSessionTx({
+        sessionId,
+        actor,
+        registrationId: crypto.randomUUID(),
+        now,
+      });
+      if (result.outcome !== "replayed") {
+        await this.recordEvent("avanza.session.registered", result.registration.id, actor, {
+          sessionId,
+          eventId,
+          registration: result.registration.registration,
+        });
+      }
+      return { registration: result.registration, replayed: result.outcome === "replayed" };
+    });
+  }
+
+  /**
+   * Annulation d'une inscription de session (P4b.2) : soi-même ou organisateur
+   * de l'occurrence ; le `registrationId` doit appartenir à la session de
+   * l'URL (404 générique sinon). Promotion du premier waitlisted éligible
+   * dans la même transaction ; faits après commit, rejeu sans effet.
+   */
+  async cancelSessionRegistration(
+    eventId: string,
+    sessionId: string,
+    registrationId: string,
+    context: ActorContext,
+  ): Promise<CancelSessionRegistrationResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.repository.getSessionRegistration(registrationId);
+    if (!probe || probe.sessionId !== sessionId || probe.eventId !== eventId) {
+      throw new SessionRegistrationNotFoundError(registrationId);
+    }
+    if (!actorEquals(probe.actor, actor)) {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+    }
+    return this.withEventLock(sessionId, async () => {
+      const now = new Date().toISOString();
+      const result = await this.repository.cancelSessionRegistrationTx({
+        sessionId,
+        registrationId,
+        actor,
+        now,
+      });
+      if (!result.alreadyCancelled) {
+        await this.recordEvent("avanza.session.registration_cancelled", result.registration.id, actor, {
+          sessionId,
+          eventId,
+        });
+        if (result.promoted) {
+          await this.recordEvent("avanza.session.promoted", result.promoted.id, actor, {
+            sessionId,
+            eventId,
+            actorKey: actorKey(result.promoted.actor),
+          });
+        }
+      }
+      return {
+        registration: result.registration,
+        alreadyCancelled: result.alreadyCancelled,
+        promoted: result.promoted,
+      };
+    });
+  }
+
+  /**
+   * Cascade D-B6 : retrait des inscriptions de session actives de l'acteur
+   * concerné sur cette occurrence (+ promotions), en une transaction
+   * repository ; faits émis après commit. Appelée par cancelParticipation
+   * sous le verrou de l'occurrence (ordre d'acquisition : occurrence →
+   * sessions triées, jamais inverse).
+   */
+  private async withdrawActorSessionRegistrations(
+    eventId: string,
+    participationActor: ActorReference,
+    actor: ActorReference,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    const result = await this.repository.withdrawSessionRegistrationsTx({
+      eventId,
+      actorKey: actorKey(participationActor),
+      actor,
+      now,
+    });
+    for (const withdrawn of result.withdrawn) {
+      await this.recordEvent("avanza.session.registration_cancelled", withdrawn.id, actor, {
+        sessionId: withdrawn.sessionId,
+        eventId,
+        cascade: "participation_cancelled",
+      });
+    }
+    for (const promoted of result.promoted) {
+      await this.recordEvent("avanza.session.promoted", promoted.id, actor, {
+        sessionId: promoted.sessionId,
+        eventId,
+        actorKey: actorKey(promoted.actor),
+      });
+    }
   }
 
   /**
