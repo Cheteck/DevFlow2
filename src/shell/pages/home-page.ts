@@ -282,17 +282,29 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
               <textarea id="composer-text" rows="3" aria-labelledby="shell-composer-title" placeholder="Exprimez-vous ou partagez une ressource..." class="w-full bg-surface-container-low/60 border border-outline-variant/30 rounded-xl p-3 text-xs text-on-surface focus:outline-none focus:border-primary transition resize-none placeholder:text-on-surface-variant/50"></textarea>
             </div>
 
+            <!-- Pièce jointe du composer (même patron que le composer Solara :
+                 upload immédiat, aperçu, mediaUrls joint à la publication). -->
+            <div id="composer-attachment" hidden class="items-center gap-3 rounded-xl border border-outline-variant/20 bg-surface-container-low/60 px-3 py-2">
+              <img id="composer-attachment-img" alt="Pièce jointe" class="w-12 h-12 rounded-lg object-cover border border-outline-variant/15 shrink-0" onerror="this.style.display='none'" />
+              <span id="composer-attachment-name" class="text-[11px] text-on-surface-variant truncate"></span>
+              <span id="composer-attachment-error" role="status" class="text-[11px] text-error"></span>
+              <button type="button" id="composer-attachment-remove" aria-label="Retirer la pièce jointe" class="ml-auto p-1.5 rounded-lg hover:bg-surface-container-high transition shrink-0 cursor-pointer">
+                <span class="material-symbols-outlined text-sm" aria-hidden="true">close</span>
+              </button>
+            </div>
+            <input type="file" id="composer-file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,application/pdf" class="hidden" aria-label="Joindre un média à la publication" />
+
             <div class="flex items-center justify-between pt-1">
               <div class="flex items-center gap-2 text-on-surface-variant text-xs">
-                <button class="p-2 rounded-lg hover:bg-surface-variant/40 transition flex items-center gap-1.5 cursor-pointer" title="Joindre une photo">
+                <button type="button" id="composer-media-btn" class="p-2 rounded-lg hover:bg-surface-variant/40 transition flex items-center gap-1.5 cursor-pointer" title="Joindre un média" aria-label="Joindre un média">
                   <span class="material-symbols-outlined text-base">image</span>
                   <span class="text-[11px] hidden sm:inline">Média</span>
                 </button>
-                <button class="p-2 rounded-lg hover:bg-surface-variant/40 transition flex items-center gap-1.5 cursor-pointer" title="Créer un sondage">
+                <button type="button" disabled aria-disabled="true" title="Bientôt disponible" class="p-2 rounded-lg transition flex items-center gap-1.5 cursor-not-allowed opacity-50">
                   <span class="material-symbols-outlined text-base text-primary-hover">how_to_vote</span>
                   <span class="text-[11px] hidden sm:inline">Sondage</span>
                 </button>
-                <button class="p-2 rounded-lg hover:bg-surface-variant/40 transition flex items-center gap-1.5 cursor-pointer" title="Rédiger un article">
+                <button type="button" id="composer-message-btn" onclick="const c = document.getElementById('composer-text'); if (c) { c.focus(); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }" class="p-2 rounded-lg hover:bg-surface-variant/40 transition flex items-center gap-1.5 cursor-pointer" title="Rédiger un message">
                   <span class="material-symbols-outlined text-base text-emerald-400">chat_bubble</span>
                   <span class="text-[11px] hidden sm:inline">Message</span>
                 </button>
@@ -320,16 +332,24 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
             </div>
           </div>
 
-          <!-- FEED STREAM -->
-          <div class="space-y-4" id="feed-stream-container">
-            ${feedPosts
-              .map(
-                (post) => `
-              <div class="glass-card rounded-2xl p-5 space-y-4 border border-outline-variant/15 hover:border-outline-variant/30 transition shadow-md bg-surface-container-high/20" id="${post.id}">
+          <!-- FEED STREAM : lecture seule. Aucun contrôle factice (like/commentaire/
+               partage n'existent pas sur cette page) : chaque carte lie au fil Solara. -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant">Fil récent</h3>
+              <a href="/solara" id="home-feed-view-all"${feedPosts.length ? "" : " hidden"} class="text-[11px] font-bold text-primary hover:underline">Voir tout le fil</a>
+            </div>
+            <div class="space-y-4" id="feed-stream-container" data-author-name="${escapeHtml(currentUser.name)}">
+            ${feedPosts.length
+              ? feedPosts
+                  .slice(0, 5)
+                  .map(
+                    (post) => `
+              <article class="glass-card rounded-2xl p-5 space-y-4 border border-outline-variant/15 hover:border-outline-variant/30 transition shadow-md bg-surface-container-high/20" id="${escapeHtml(post.id)}" data-home-feed-post>
                 <div class="flex items-start justify-between">
                   <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-surface-variant/50 border border-outline-variant/30 flex items-center justify-center text-lg">
-                      ${post.authorAvatar}
+                      ${escapeHtml(post.authorAvatar)}
                     </div>
                     <div>
                       <div class="flex items-center gap-2">
@@ -339,36 +359,28 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
                       <span class="text-[10px] text-on-surface-variant">${escapeHtml(post.timestamp)} &bull; Source : <strong class="text-secondary font-medium">${escapeHtml(post.bacSource)}</strong></span>
                     </div>
                   </div>
-
-                  <button class="text-on-surface-variant hover:text-on-surface p-1 rounded-lg hover:bg-surface-variant/30 transition cursor-pointer">
-                    <span class="material-symbols-outlined text-sm">more_horiz</span>
-                  </button>
                 </div>
 
                 <div class="text-xs text-on-surface leading-relaxed whitespace-pre-line pl-1">
-                  ${escapeHtml(post.content)}
+                  ${escapeHtml(post.content.length > 280 ? post.content.slice(0, 280).trimEnd() + "…" : post.content)}
                 </div>
 
-                <div class="flex items-center justify-between pt-2 border-t border-outline-variant/10 text-xs text-on-surface-variant">
-                  <button onclick="likePost('${escapeHtml(post.id)}')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-surface-variant/30 hover:text-rose-400 transition cursor-pointer">
-                    <span class="material-symbols-outlined text-sm">favorite</span>
-                    <span class="text-[11px] font-semibold" id="likes-${post.id}">${post.likes}</span>
-                  </button>
-
-                  <button class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-surface-variant/30 hover:text-primary transition cursor-pointer">
-                    <span class="material-symbols-outlined text-sm">chat_bubble_outline</span>
-                    <span class="text-[11px] font-semibold">Commenter</span>
-                  </button>
-
-                  <button class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-surface-variant/30 hover:text-emerald-400 transition cursor-pointer">
-                    <span class="material-symbols-outlined text-sm">share</span>
-                    <span class="text-[11px] font-semibold">Partager</span>
-                  </button>
+                <div class="pt-2 border-t border-outline-variant/10">
+                  <a href="/solara" class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-on-surface-variant hover:text-primary transition">
+                    <span class="material-symbols-outlined text-sm">open_in_new</span>
+                    Voir sur Solara
+                  </a>
                 </div>
-              </div>
+              </article>
             `,
-              )
-              .join("")}
+                  )
+                  .join("")
+              : `
+            <div class="glass-card rounded-2xl p-5 border border-outline-variant/15 bg-surface-container-high/20 text-center space-y-1" id="home-feed-empty">
+              <p class="text-xs font-semibold text-on-surface">Aucun message pour le moment — publiez le premier</p>
+              <p class="text-[11px] text-on-surface-variant">Les publications récentes du fil Solara apparaîtront ici.</p>
+            </div>`}
+            </div>
           </div>
 
         </div>
@@ -421,27 +433,27 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
             </h3>
 
             <div class="space-y-2.5">
-              <div class="flex items-start justify-between group cursor-pointer hover:bg-surface-variant/20 p-2 -mx-2 rounded-lg transition-colors">
+              <a href="/search?q=ImperiaVote" class="flex items-start justify-between group hover:bg-surface-variant/20 p-2 -mx-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider flex items-center gap-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-primary-solid animate-pulse"></span> Gouvernance
                   </span>
                   <span class="font-semibold text-xs text-on-surface group-hover:text-primary transition-colors">#ImperiaVote</span>
-                  <span class="text-[10px] text-on-surface-variant">12.5k pulses</span>
+                  <span class="text-[10px] text-on-surface-variant">Recherche #ImperiaVote</span>
                 </div>
                 <span class="material-symbols-outlined text-on-surface-variant/50 text-sm group-hover:text-primary transition-colors">arrow_outward</span>
-              </div>
+              </a>
 
-              <div class="flex items-start justify-between group cursor-pointer hover:bg-surface-variant/20 p-2 -mx-2 rounded-lg transition-colors">
+              <a href="/search?q=Solara" class="flex items-start justify-between group hover:bg-surface-variant/20 p-2 -mx-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider flex items-center gap-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Réseau
                   </span>
                   <span class="font-semibold text-xs text-on-surface group-hover:text-primary transition-colors">Solara ECHoS</span>
-                  <span class="text-[10px] text-on-surface-variant">8.2k pulses</span>
+                  <span class="text-[10px] text-on-surface-variant">Recherche Solara</span>
                 </div>
                 <span class="material-symbols-outlined text-on-surface-variant/50 text-sm group-hover:text-primary transition-colors">arrow_outward</span>
-              </div>
+              </a>
             </div>
           </div>
 
@@ -467,35 +479,231 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
       localStorage.setItem('mosaix_secondary_sidebar_collapsed', isCollapsed ? 'true' : 'false');
     }
 
+    // --- Composer home : média (même patron que apps/solara composer.ts) ---
+    // Upload immédiat vers POST /api/solara/media/upload, aperçu inline,
+    // mediaUrls joint au POST /api/solara/posts ; un asset orphelin (retrait
+    // ou échec de publication) est supprimé (DELETE /api/solara/media/{id}),
+    // avec file durable rejouée au prochain chargement en cas d'échec.
+    var homeAttachedMedia = null;
+    var homeMediaUploading = false;
+    var HOME_PENDING_DELETES_KEY = 'solara-pending-media-deletes';
+    function homeReadPendingDeletes() {
+      try {
+        var raw = window.localStorage.getItem(HOME_PENDING_DELETES_KEY);
+        var parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) { return []; }
+    }
+    function homeWritePendingDeletes(list) {
+      try { window.localStorage.setItem(HOME_PENDING_DELETES_KEY, JSON.stringify(list.slice(-20))); } catch (e) { /* stockage indisponible */ }
+    }
+    function homeQueuePendingDelete(assetId) {
+      var list = homeReadPendingDeletes();
+      if (list.indexOf(assetId) === -1) { list.push(assetId); homeWritePendingDeletes(list); }
+    }
+    function homeDrainPendingDeletes() {
+      var remaining = [];
+      var chain = Promise.resolve();
+      homeReadPendingDeletes().forEach(function (assetId) {
+        chain = chain.then(function () {
+          return fetch('/api/solara/media/' + encodeURIComponent(assetId), { method: 'DELETE' })
+            .then(function (r) { if (!r.ok) remaining.push(assetId); })
+            .catch(function () { remaining.push(assetId); });
+        });
+      });
+      chain.then(function () { homeWritePendingDeletes(remaining); });
+    }
+    function homeDeleteAttachment(assetId, notify) {
+      fetch('/api/solara/media/' + encodeURIComponent(assetId), { method: 'DELETE' })
+        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); })
+        .catch(function () {
+          homeQueuePendingDelete(assetId);
+          if (notify) showToast('Suppression du média échouée : nouvel essai automatique prévu.', 'error');
+        });
+    }
+    function homeShowAttachmentBox() {
+      var box = document.getElementById('composer-attachment');
+      if (box) { box.hidden = false; box.classList.add('flex'); }
+    }
+    function homeClearAttachment(deleteAsset, notifyDelete) {
+      var asset = homeAttachedMedia;
+      homeAttachedMedia = null;
+      var box = document.getElementById('composer-attachment');
+      if (box) { box.classList.remove('flex'); box.hidden = true; }
+      var img = document.getElementById('composer-attachment-img');
+      if (img) { img.removeAttribute('src'); img.style.display = ''; }
+      var nameEl = document.getElementById('composer-attachment-name');
+      if (nameEl) nameEl.textContent = '';
+      var errEl = document.getElementById('composer-attachment-error');
+      if (errEl) errEl.textContent = '';
+      var fileInput = document.getElementById('composer-file');
+      if (fileInput) fileInput.value = '';
+      if (deleteAsset && asset) homeDeleteAttachment(asset.assetId, notifyDelete);
+    }
+    var homeMediaBtn = document.getElementById('composer-media-btn');
+    var homeFileInput = document.getElementById('composer-file');
+    if (homeMediaBtn && homeFileInput) {
+      homeMediaBtn.addEventListener('click', function () { homeFileInput.click(); });
+    }
+    var homeRemoveBtn = document.getElementById('composer-attachment-remove');
+    if (homeRemoveBtn) {
+      homeRemoveBtn.addEventListener('click', function () { homeClearAttachment(true, true); });
+    }
+    if (homeFileInput) {
+      homeFileInput.addEventListener('change', function () {
+        var file = homeFileInput.files && homeFileInput.files[0];
+        if (!file || homeMediaUploading) return;
+        homeMediaUploading = true;
+        var errEl = document.getElementById('composer-attachment-error');
+        if (errEl) errEl.textContent = '';
+        var form = new FormData();
+        form.append('file', file);
+        fetch('/api/solara/media/upload', { method: 'POST', body: form })
+          .then(function (r) {
+            if (!r.ok) { var e = new Error('http'); e.status = r.status; throw e; }
+            return r.json();
+          })
+          .then(function (data) {
+            var url = data.urls && (data.urls.gallery || data.urls.original);
+            if (!data.assetId || !url) throw new Error('bad asset');
+            homeAttachedMedia = { assetId: data.assetId, url: url };
+            var img = document.getElementById('composer-attachment-img');
+            if (img) { img.src = url; img.style.display = ''; }
+            var nameEl = document.getElementById('composer-attachment-name');
+            if (nameEl) nameEl.textContent = file.name;
+            homeShowAttachmentBox();
+          })
+          .catch(function () {
+            homeAttachedMedia = null;
+            var img = document.getElementById('composer-attachment-img');
+            if (img) img.style.display = 'none';
+            var nameEl = document.getElementById('composer-attachment-name');
+            if (nameEl) nameEl.textContent = '';
+            if (errEl) errEl.textContent = "Échec de l'envoi du média, réessayez.";
+            homeShowAttachmentBox();
+            showToast("Échec de l'envoi du média, réessayez.", 'error');
+          })
+          .then(function () {
+            homeMediaUploading = false;
+            homeFileInput.value = '';
+          });
+      });
+    }
+    homeDrainPendingDeletes();
+
+    // --- Fil récent (lecture seule, B-07) ---
+    // Le pipeline ne fournit aujourd'hui aucune publication (feedPosts: []),
+    // le fil est donc complété côté client via GET /api/solara/feed (même
+    // source que la page /solara). Cartes construites en textContent : aucun
+    // HTML injecté depuis les données. Aucun bouton factice : lien /solara.
+    function homeFormatFeedDate(value) {
+      try {
+        return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+      } catch (e) { return ''; }
+    }
+    function homeExcerpt(text) {
+      var t = String(text || '');
+      return t.length > 280 ? t.slice(0, 280).trimEnd() + '…' : t;
+    }
+    function homeBuildFeedCard(author, content, createdAt) {
+      var card = document.createElement('article');
+      card.className = 'glass-card rounded-2xl p-5 space-y-3 border border-outline-variant/15 shadow-md bg-surface-container-high/20';
+      card.setAttribute('data-home-feed-post', '');
+      var nameEl = document.createElement('p');
+      nameEl.className = 'text-xs font-bold text-on-surface';
+      nameEl.textContent = author;
+      var metaEl = document.createElement('p');
+      metaEl.className = 'text-[10px] text-on-surface-variant';
+      metaEl.textContent = homeFormatFeedDate(createdAt);
+      var bodyEl = document.createElement('p');
+      bodyEl.className = 'text-xs text-on-surface leading-relaxed whitespace-pre-line';
+      bodyEl.textContent = homeExcerpt(content);
+      var footerEl = document.createElement('div');
+      footerEl.className = 'pt-2 border-t border-outline-variant/10';
+      var linkEl = document.createElement('a');
+      linkEl.href = '/solara';
+      linkEl.className = 'inline-flex items-center gap-1.5 text-[11px] font-semibold text-on-surface-variant hover:text-primary transition';
+      linkEl.textContent = 'Voir sur Solara';
+      footerEl.appendChild(linkEl);
+      card.appendChild(nameEl);
+      card.appendChild(metaEl);
+      card.appendChild(bodyEl);
+      card.appendChild(footerEl);
+      return card;
+    }
+    function homeRemoveEmptyState() {
+      var empty = document.getElementById('home-feed-empty');
+      if (empty) empty.remove();
+      var viewAll = document.getElementById('home-feed-view-all');
+      if (viewAll) viewAll.hidden = false;
+    }
+    function prependHomeFeedCard(post, fallbackContent) {
+      var stream = document.getElementById('feed-stream-container');
+      if (!stream) return;
+      var author = stream.dataset.authorName || 'Vous';
+      var content = (post && post.content) || fallbackContent;
+      var created = (post && post.createdAt) || new Date().toISOString();
+      var card = homeBuildFeedCard(author, content, created);
+      homeRemoveEmptyState();
+      if (stream.firstChild) stream.insertBefore(card, stream.firstChild);
+      else stream.appendChild(card);
+    }
+    function loadHomeFeed() {
+      var stream = document.getElementById('feed-stream-container');
+      // Des publications SSR ont déjà été fournies : ne pas recharger.
+      if (!stream || stream.querySelector('[data-home-feed-post]')) return;
+      fetch('/api/solara/feed?mode=chronological&limit=5&sponsored=false')
+        .then(function (r) {
+          if (!r.ok) throw new Error('http ' + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          var posts = data && Array.isArray(data.posts) ? data.posts : [];
+          if (!posts.length) return; // État vide SSR conservé, rien à inventer.
+          posts.slice(0, 5).forEach(function (post) {
+            var author = post.authorName || post.author || 'Publication Solara';
+            var card = homeBuildFeedCard(author, post.content || '', post.createdAt);
+            var empty = document.getElementById('home-feed-empty');
+            if (empty) stream.insertBefore(card, empty);
+            else stream.appendChild(card);
+          });
+          homeRemoveEmptyState();
+        })
+        .catch(function () { /* État vide SSR conservé en cas d'échec réseau/autorisation. */ });
+    }
+    loadHomeFeed();
+
     async function publishPost() {
       const input = document.getElementById('composer-text');
       if (!input || !input.value.trim()) {
         showToast('Veuillez saisir un message pour publier.', 'warning');
         return;
       }
+      const content = input.value.trim();
       try {
+        const payload = { content: content, targetType: 'feed', targetId: 'global' };
+        if (homeAttachedMedia) payload.mediaUrls = [homeAttachedMedia.url];
         const res = await fetch('/api/solara/posts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: input.value.trim(), targetType: 'feed', targetId: 'global' })
+          body: JSON.stringify(payload)
         });
-        if (res.ok) {
-          input.value = '';
-          showToast('Publication partagée avec succès !', 'success');
-          setTimeout(() => window.location.reload(), 500);
-        } else {
+        if (!res.ok) {
+          // Échec après upload : nettoyer l'asset orphelin (patron Solara).
+          homeClearAttachment(true);
           showToast('Impossible de publier le message.', 'error');
+          return;
         }
+        const post = await res.json().catch(function () { return null; });
+        input.value = '';
+        // Asset désormais référencé par le post : ne pas supprimer.
+        homeClearAttachment(false);
+        // Insertion immédiate en tête du fil récent (sans rechargement).
+        prependHomeFeedCard(post && post.id ? post : null, content);
+        showToast('Publication partagée avec succès !', 'success');
       } catch (e) {
+        homeClearAttachment(true);
         showToast('Erreur réseau lors de la publication.', 'error');
-      }
-    }
-
-    function likePost(postId) {
-      const el = document.getElementById('likes-' + postId);
-      if (el) {
-        el.textContent = String(parseInt(el.textContent || '0', 10) + 1);
-        showToast('Vous avez aimé cette publication.', 'success');
       }
     }
   </script>
