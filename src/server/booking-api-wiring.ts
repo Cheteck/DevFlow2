@@ -10,7 +10,10 @@
 import type { DatabasePort } from "@mosaix/ports-database";
 import { Router } from "@mosaix/http";
 import { mountBookingWiredRoutes } from "../../apps/booking/src/composition-root.js";
-import { createSessionEligibilityPort } from "./booking-session-wiring.js";
+import {
+  createBookingSpaceMembershipReader,
+  createSessionEligibilityPort,
+} from "./booking-session-wiring.js";
 
 export interface BookingApiServices {
   router: Router;
@@ -26,6 +29,9 @@ export function buildBookingServices(db: DatabasePort): BookingApiServices {
     // (fail-closed pour les créneaux event.session, voir booking-session-wiring).
     mountBookingWiredRoutes(router, db, {
       sessionEligibility: createSessionEligibilityPort(db),
+      // Délégation provider-Space (P4c) : appartenance vérifiée via le
+      // kernel Spaces dédié, paresseusement (fail-closed sans reader).
+      spaceMembershipReader: createBookingSpaceMembershipReader(db),
     });
     services = { router };
     cache.set(db, services);

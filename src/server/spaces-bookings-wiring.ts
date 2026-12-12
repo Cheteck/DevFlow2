@@ -130,7 +130,7 @@ export class KernelSpacesMembershipReaderForBooking implements SpaceMembershipRe
   }
 }
 
-async function createSpacesCapabilityKernel(db: DatabasePort) {
+export async function createSpacesCapabilityKernel(db: DatabasePort) {
   const { InMemoryMetrics, InMemoryTracer, RuntimeKernel } = await import("@mosaix/core");
   const { createSpacesApp } = await import("../../apps/spaces/src/index.js");
   const kernel = new RuntimeKernel(

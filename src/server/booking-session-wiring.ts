@@ -23,6 +23,59 @@ import {
   createAvenzaWiredService,
   type BookingSessionPort,
 } from "../../apps/avanza/src/composition-root.js";
+import type {
+  SpaceMembershipCheckResult,
+  SpaceMembershipReader,
+} from "@mosaix/contracts";
+import {
+  KernelSpacesMembershipReaderForBooking,
+  createSpacesCapabilityKernel,
+} from "./spaces-bookings-wiring.js";
+
+/**
+ * Reader d'appartenance paresseux (délégation provider-Space P4c) : le
+ * kernel Spaces dédié n'est créé qu'au premier contrôle d'appartenance
+ * réel (les chemins auto-fournisseur ne le touchent jamais) ; échec de
+ * création ⇒ `unavailable` fail-closed, jamais d'accès accordé.
+ */
+export class LazySpacesMembershipReaderForBooking implements SpaceMembershipReader {
+  private pending?: Promise<SpaceMembershipReader>;
+
+  constructor(
+    private readonly makeReader: () => Promise<SpaceMembershipReader>,
+  ) {}
+
+  async checkMembership(input: {
+    spaceId: string;
+    subjectId: string;
+    tenantId?: string;
+  }): Promise<SpaceMembershipCheckResult> {
+    try {
+      this.pending ??= this.makeReader();
+      const reader = await this.pending;
+      return reader.checkMembership(input);
+    } catch {
+      this.pending = undefined;
+      return { state: "unavailable", reason: "membership service unavailable" };
+    }
+  }
+}
+
+const membershipReaderCache = new WeakMap<DatabasePort, SpaceMembershipReader>();
+
+export function createBookingSpaceMembershipReader(db: DatabasePort): SpaceMembershipReader {
+  let reader = membershipReaderCache.get(db);
+  if (!reader) {
+    reader = new LazySpacesMembershipReaderForBooking(async () => {
+      const kernel = await createSpacesCapabilityKernel(db);
+      return new KernelSpacesMembershipReaderForBooking(
+        kernel.executeCapability.bind(kernel) as never,
+      );
+    });
+    membershipReaderCache.set(db, reader);
+  }
+  return reader;
+}
 
 function mapBookingError(err: unknown): never {
   const name = err instanceof Error ? err.name : "";
@@ -50,7 +103,9 @@ const eligibilityCache = new WeakMap<DatabasePort, SessionEligibilityPort>();
 export function createBookingSessionPort(db: DatabasePort): BookingSessionPort {
   let port = portCache.get(db);
   if (!port) {
-    const booking = createBookingWiredService(db);
+    const booking = createBookingWiredService(db, {
+      spaceMembershipReader: createBookingSpaceMembershipReader(db),
+    });
     port = {
       async declareSessionResource(args) {
         try {
