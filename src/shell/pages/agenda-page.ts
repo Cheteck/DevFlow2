@@ -43,6 +43,8 @@ export type AgendaEntryView =
 
 export type AgendaSourceId = "avanza" | "booking";
 
+export type AgendaViewMode = "list" | "week" | "month";
+
 export interface AgendaViewOptions {
   readonly entries: readonly AgendaEntryView[];
   /** Fenêtre affichée (ISO), bornes incluses côté sources. */
@@ -50,6 +52,96 @@ export interface AgendaViewOptions {
   readonly to: string;
   /** Sources en échec sur cette requête (état explicite, jamais masqué). */
   readonly degradedSources: readonly AgendaSourceId[];
+  /** Mode d'affichage (défaut list). */
+  readonly view?: AgendaViewMode;
+  /** Ancrage grille ISO (lundi de la semaine / premier du mois affichés). */
+  readonly anchor?: string;
+}
+
+export function normalizeAgendaView(raw: string | null | undefined): AgendaViewMode {
+  return raw === "week" || raw === "month" ? raw : "list";
+}
+
+function parseAnchorDate(raw: string | null | undefined, now: Date): { y: number; m: number; d: number } {
+  const fallback = { y: now.getUTCFullYear(), m: now.getUTCMonth() + 1, d: now.getUTCDate() };
+  if (!raw) return fallback;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim());
+  if (!match) return fallback;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return fallback;
+  return { y, m, d };
+}
+
+function isoDateOf(y: number, m: number, d: number): string {
+  return `${y}-${pad2(m)}-${pad2(d)}`;
+}
+
+function weekdayMon0(y: number, m: number, d: number): number {
+  const jsDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return jsDay === 0 ? 6 : jsDay - 1;
+}
+
+function addDaysUtc(y: number, m: number, d: number, days: number): { y: number; m: number; d: number } {
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+}
+
+/**
+ * Résout l'ancrage d'une grille (semaine commençant lundi / mois civil) en
+ * fenêtre ISO [from, to) pour la composition serveur.
+ */
+export function resolveGridAnchor(
+  view: AgendaViewMode,
+  anchorParam: string | null | undefined,
+  now: Date = new Date(),
+): { anchor: string; from: string; to: string } {
+  const base = parseAnchorDate(anchorParam, now);
+  if (view === "month") {
+    const first = { y: base.y, m: base.m, d: 1 };
+    const next = base.m === 12 ? { y: base.y + 1, m: 1, d: 1 } : { y: base.y, m: base.m + 1, d: 1 };
+    return {
+      anchor: isoDateOf(first.y, first.m, first.d),
+      from: `${isoDateOf(first.y, first.m, first.d)}T00:00:00.000Z`,
+      to: `${isoDateOf(next.y, next.m, next.d)}T00:00:00.000Z`,
+    };
+  }
+  const monday = addDaysUtc(base.y, base.m, base.d, -weekdayMon0(base.y, base.m, base.d));
+  const nextMonday = addDaysUtc(monday.y, monday.m, monday.d, 7);
+  return {
+    anchor: isoDateOf(monday.y, monday.m, monday.d),
+    from: `${isoDateOf(monday.y, monday.m, monday.d)}T00:00:00.000Z`,
+    to: `${isoDateOf(nextMonday.y, nextMonday.m, nextMonday.d)}T00:00:00.000Z`,
+  };
+}
+
+/** Date locale (YYYY-MM-DD) d'un engagement dans SON fuseau (repli UTC). */
+function entryLocalDateKey(entry: AgendaEntryView): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: entry.timezone || "UTC",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date(entry.startsAt));
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  } catch {
+    return entry.startsAt.slice(0, 10);
+  }
+}
+
+function entryLocalTime(entry: AgendaEntryView): string {
+  try {
+    return new Intl.DateTimeFormat("fr-FR", {
+      timeZone: entry.timezone || "UTC",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(entry.startsAt));
+  } catch {
+    return entry.startsAt.slice(11, 16);
+  }
 }
 
 const EVENT_RELATION_LABELS: Record<AgendaEventRelation, string> = {
@@ -101,6 +193,104 @@ function dateInputValue(iso: string): string {
   return iso.slice(0, 10);
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+const WEEKDAY_LABELS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+
+function renderGridChip(entry: AgendaEntryView): string {
+  const icon = entry.kind === "event" ? "event" : "event_available";
+  return `<a href="${escapeHtml(entry.href)}" class="block px-2 py-1 rounded-lg bg-surface-container-highest/60 hover:bg-surface-container-highest border border-outline-variant/20 text-[11px] leading-tight truncate" title="${escapeHtml(entry.title)}"><span class="material-symbols-outlined align-[-3px] text-[13px]" aria-hidden="true">${icon}</span> ${escapeHtml(entryLocalTime(entry))} ${escapeHtml(entry.title)}</a>`;
+}
+
+function renderWeekGrid(entries: readonly AgendaEntryView[], anchor: string): string {
+  const base = parseAnchorDate(anchor, new Date());
+  const monday = addDaysUtc(base.y, base.m, base.d, -weekdayMon0(base.y, base.m, base.d));
+  const byDate = new Map<string, AgendaEntryView[]>();
+  for (const e of entries) {
+    const key = entryLocalDateKey(e);
+    byDate.set(key, [...(byDate.get(key) ?? []), e]);
+  }
+  const cells = Array.from({ length: 7 }, (_, i) => {
+    const day = addDaysUtc(monday.y, monday.m, monday.d, i);
+    const key = isoDateOf(day.y, day.m, day.d);
+    const dayEntries = byDate.get(key) ?? [];
+    return `
+    <div class="min-w-0 rounded-2xl bg-surface-container-low border border-outline-variant/20 p-2 space-y-1.5" data-agenda-day="${key}">
+      <p class="text-[11px] font-bold uppercase tracking-wide text-on-surface-variant">${WEEKDAY_LABELS[i]} ${day.d}/${day.m}</p>
+      ${dayEntries.length ? dayEntries.map(renderGridChip).join("") : `<p class="text-[11px] text-on-surface-variant/50 px-1">—</p>`}
+    </div>`;
+  }).join("");
+  return `<div class="grid grid-cols-1 sm:grid-cols-7 gap-2" data-agenda-view="week">${cells}</div>`;
+}
+
+function renderMonthGrid(entries: readonly AgendaEntryView[], anchor: string): string {
+  const base = parseAnchorDate(anchor, new Date());
+  const first = { y: base.y, m: base.m, d: 1 };
+  const startMonday = addDaysUtc(first.y, first.m, first.d, -weekdayMon0(first.y, first.m, first.d));
+  const byDate = new Map<string, AgendaEntryView[]>();
+  for (const e of entries) {
+    const key = entryLocalDateKey(e);
+    byDate.set(key, [...(byDate.get(key) ?? []), e]);
+  }
+  const header = WEEKDAY_LABELS.map(
+    (l) => `<div class="text-center text-[11px] font-bold uppercase tracking-wide text-on-surface-variant py-1">${l}</div>`,
+  ).join("");
+  const cells = Array.from({ length: 42 }, (_, i) => {
+    const day = addDaysUtc(startMonday.y, startMonday.m, startMonday.d, i);
+    const key = isoDateOf(day.y, day.m, day.d);
+    const inMonth = day.y === first.y && day.m === first.m;
+    const dayEntries = byDate.get(key) ?? [];
+    const shown = dayEntries.slice(0, 3);
+    const extra = dayEntries.length - shown.length;
+    return `
+    <div class="min-w-0 min-h-20 rounded-xl border border-outline-variant/15 p-1.5 space-y-1 ${inMonth ? "bg-surface-container-low" : "bg-surface-container-low/40 opacity-50"}" data-agenda-day="${key}">
+      <p class="text-[11px] font-bold text-on-surface-variant px-0.5">${day.d}</p>
+      ${shown.map(renderGridChip).join("")}
+      ${extra > 0 ? `<p class="text-[10px] text-on-surface-variant px-1">+${extra} autre${extra > 1 ? "s" : ""}</p>` : ""}
+    </div>`;
+  }).join("");
+  return `
+    <div data-agenda-view="month">
+      <div class="grid grid-cols-7 gap-1">${header}</div>
+      <div class="grid grid-cols-7 gap-1">${cells}</div>
+    </div>`;
+}
+
+function gridNavLinks(view: AgendaViewMode, anchor: string, from: string, to: string): string {
+  const link = (href: string, label: string, icon: string) =>
+    `<a href="${escapeHtml(href)}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container border border-outline-variant/20 text-xs font-semibold text-on-surface-variant hover:text-on-surface transition"><span class="material-symbols-outlined text-sm" aria-hidden="true">${icon}</span> ${escapeHtml(label)}</a>`;
+  const enc = encodeURIComponent;
+  const toggle = [
+    link("/agenda", "Liste", "list"),
+    link(`/agenda?view=week&anchor=${enc(anchor)}`, "Semaine", "calendar_view_week"),
+    link(`/agenda?view=month&anchor=${enc(anchor)}`, "Mois", "calendar_month"),
+  ].join("");
+  let paging = "";
+  if (view === "week" || view === "month") {
+    const base = parseAnchorDate(anchor, new Date());
+    const step = view === "week" ? 7 : 0;
+    const shift = (months: number) => {
+      if (view === "week") {
+        const d = addDaysUtc(base.y, base.m, base.d, months * 7);
+        return isoDateOf(d.y, d.m, d.d);
+      }
+      const total = base.y * 12 + (base.m - 1) + months;
+      return isoDateOf(Math.floor(total / 12), (total % 12) + 1, 1);
+    };
+    paging =
+      link(`/agenda?view=${view}&anchor=${enc(shift(-1))}`, view === "week" ? "Semaine précédente" : "Mois précédent", "chevron_left") +
+      link(`/agenda?view=${view}&anchor=${enc(shift(1))}`, view === "week" ? "Semaine suivante" : "Mois suivant", "chevron_right");
+  }
+  const ics = link(
+    `/agenda.ics?from=${enc(from)}&to=${enc(to)}`,
+    "Exporter (.ics)",
+    "download",
+  );
+  return `<nav class="flex flex-wrap gap-2" aria-label="Affichage de l'agenda">${toggle}${paging}${ics}</nav>`;
+}
+
 function renderEntry(entry: AgendaEntryView): string {
   const isEvent = entry.kind === "event";
   const badge = isEvent ? "Événement" : "Réservation";
@@ -150,6 +340,8 @@ function renderDegradedNotice(sources: readonly AgendaSourceId[]): string {
 /** Rendu du contenu de la page (le chrome vient de `renderBacPage`). */
 export function renderAgendaView(options: AgendaViewOptions): string {
   const { entries, from, to, degradedSources } = options;
+  const view: AgendaViewMode = options.view ?? "list";
+  const anchor = options.anchor ?? dateInputValue(from);
   const list =
     entries.length > 0
       ? `<div class="flex flex-col gap-2" data-agenda-entries="${entries.length}">${entries.map(renderEntry).join("")}</div>`
@@ -186,9 +378,11 @@ export function renderAgendaView(options: AgendaViewOptions): string {
         <button type="submit" class="px-4 py-2 rounded-xl bg-primary-solid hover:bg-primary/90 text-on-primary text-xs font-bold transition cursor-pointer">Actualiser</button>
       </form>
 
+      ${gridNavLinks(view, anchor, from, to)}
+
       <section class="space-y-3" aria-live="polite">
         <p class="text-xs text-on-surface-variant">${entries.length} engagement${entries.length > 1 ? "s" : ""} sur la période</p>
-        ${list}
+        ${view === "week" ? renderWeekGrid(entries, anchor) : view === "month" ? renderMonthGrid(entries, anchor) : list}
       </section>
 
       <nav class="flex flex-wrap gap-2" aria-label="Retour aux sources">

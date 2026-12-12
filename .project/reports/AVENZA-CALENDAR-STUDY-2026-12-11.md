@@ -82,6 +82,15 @@ Suites : Avenza 44/44, Booking 53/53, agrégateur+vues agenda 42/42 (dont launch
 
 Hors tranche, inchangés : stockage agrégé, récurrence (Phase 4 Avenza), grille semaine/mois, export ICS, écriture calendrier.
 
+## 9. Grille semaine/mois + export ICS corrigé (2026-12-12)
+
+Séquencement §3 exécuté après les Phases 4/4b/4c :
+
+- **Grille agenda** : vues `?view=week|month&anchor=` sur la même composition lecture seule — semaine lundi→dimanche (7 cellules, entrées groupées par date **locale du fuseau de chaque entrée**), mois civil (42 cellules lundi-début, jours hors mois atténués, débordement résumé), navigation précédent/suivant ancres alignées, fenêtre résolue depuis l’ancre côté pipeline (`resolveGridAnchor`). La liste par défaut est inchangée.
+- **ICS corrigé** (`IcsCalendarGenerator` réécrit) : `METHOD:PUBLISH`, `SEQUENCE`, dates en heure murale `TZID` + `VTIMEZONE` calculée par sondage Intl (observances STANDARD/DAYLIGHT dédupliquées, transitions affinées par dichotomie), pliage RFC 5545 ≤ 75 octets sans casser les caractères multi-octets, échappement texte complet (`\` `;` `,` sauts), CRLF final, génération multi-événements à fuseaux dédupliqués ; repli UTC si fuseau inconnu. Plus aucun `METHOD:REQUEST` figé ni date forcée sans fuseau.
+- **Exports** : `GET /api/booking/reservations/:id/ics` (propriétaire seul, 404 générique sinon) ; `GET /api/avanza/events/:id/ics` (visibilité `getEventVisible`, 404 générique) ; `GET /agenda.ics` (composition fusionnée, 401 anonyme, en-tête `X-Mosaix-Degraded-Sources` si une source est dégradée) — aucun import Booking dans Avenza (générateur consommé via le composition root Booking au wiring Shell).
+- Preuves : unitaires générateur Booking (forme RFC, échappement, pliage round-trip, TZID Paris hiver/été + observances, dédup multi-événements, repli UTC) + export réservation scopé ; grille (ancres semaine/mois, groupement par fuseau local Auckland vs Alger, 42 cellules, navigation) ; navigateur réel (grille semaine et mois rendues avec l’engagement du compte, `GET /agenda.ics` 200 `text/calendar` avec VTIMEZONE et 1 VEVENT sur la fenêtre testée, `GET /api/avanza/events/:id/ics` 200 TZID Africa/Algiers, anonyme 401) ; suites Booking 71/71, Avenza 138/138, agenda 11/11.
+
 ## 8. Revue de clôture ChatGPT (2026-12-12) — GO conditionnel, P1 traités
 
 Verdict : **GO conditionnel** (aucun NO-GO architectural), avec réserves traitées dans la foulée :

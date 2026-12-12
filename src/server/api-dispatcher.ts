@@ -637,12 +637,13 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
   if (!ctx.buildAvanzaServices) {
     return false;
   }
-  const { router } = ctx.buildAvanzaServices(ctx.db);
+  const { router, resolveEventIcs } = ctx.buildAvanzaServices(ctx.db);
   return handleAvanzaRoutes(req, res, parsedUrl, {
     currentUser: ctx.currentUser,
     tenantId: ctx.tenantId,
     isAuthenticated: ctx.isAuthenticated,
     router,
+    resolveEventIcs,
   });
 }, "avanza", { captureForToggleReregister: true });
 

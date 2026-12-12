@@ -82,7 +82,11 @@ import {
   normalizeSearchTab,
   renderSearchView,
 } from "./pages/search-page.js";
-import { renderAgendaView } from "./pages/agenda-page.js";
+import {
+  normalizeAgendaView,
+  renderAgendaView,
+  resolveGridAnchor,
+} from "./pages/agenda-page.js";
 import {
   standardRateLimiter,
   strictRateLimiter,
@@ -315,6 +319,7 @@ import {
   resolveAgendaWindow,
 } from "../server/agenda-composition.js";
 import { createAgendaPorts } from "../server/agenda-wiring.js";
+import { generateAgendaIcs } from "../server/ics-export.js";
 import { buildSolidarityServices } from "../server/solidarity-api-wiring.js";
 import { buildPortfolioServices } from "../server/portfolio-api-wiring.js";
 import { buildTrustServices } from "../server/trust-api-wiring.js";
@@ -1481,11 +1486,66 @@ async function handleRequest(
         return true;
       }
 
+      // 4d-bis. Export iCalendar de l'agenda fusionné (grille/ICS) : mêmes
+      // lectures viewer que /agenda, projetées en VEVENT par le générateur
+      // corrigé de Booking. Anonyme ⇒ 401 explicite (pas de redirection).
+      if (pathname === "/agenda.ics") {
+        if (req.method !== "GET") {
+          res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("Method not allowed");
+          return true;
+        }
+        if (ssrAuth.kind === "anonymous") {
+          res.writeHead(401, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("Authentication required");
+          return true;
+        }
+        let icsWindow: ReturnType<typeof resolveAgendaWindow>;
+        try {
+          icsWindow = resolveAgendaWindow(
+            parsedUrl.searchParams.get("from"),
+            parsedUrl.searchParams.get("to"),
+          );
+        } catch (err) {
+          if (err instanceof AgendaValidationError) {
+            res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+            res.end(err.message);
+            return true;
+          }
+          throw err;
+        }
+        const allIcsPorts = createAgendaPorts(app.dbAdapter);
+        const icsAgenda = await buildViewerAgenda(
+          {
+            ...(isBacActivationEnabled("avanza") && allIcsPorts.avanza
+              ? { avanza: allIcsPorts.avanza }
+              : {}),
+            ...(isBacActivationEnabled("booking") && allIcsPorts.booking
+              ? { booking: allIcsPorts.booking }
+              : {}),
+          },
+          currentUser.id,
+          icsWindow,
+        );
+        const headers: Record<string, string> = {
+          "Content-Type": "text/calendar; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="mon-agenda.ics"',
+        };
+        if (icsAgenda.degradedSources.length > 0) {
+          headers["X-Mosaix-Degraded-Sources"] = icsAgenda.degradedSources.join(",");
+        }
+        res.writeHead(200, headers);
+        res.end(generateAgendaIcs(icsAgenda.entries));
+        return true;
+      }
+
       // 4d. « Mon agenda » : composition Shell lecture seule des engagements
       // du viewer (événements Avenza + réservations Booking), fusionnés en
       // mémoire par `buildViewerAgenda` — aucune copie, aucun droit élargi :
       // chaque source évalue le viewer chez son propriétaire. Les BAC
       // désactivés sont exclus et reportés « Données indisponibles ».
+      // Vues liste/semaine/mois (grille) : la fenêtre se résout depuis
+      // l'ancrage quand une vue grille est demandée.
       if (pathname === "/agenda") {
         if (req.method !== "GET") {
           res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
@@ -1497,12 +1557,20 @@ async function handleRequest(
           res.end();
           return true;
         }
+        const agendaView = normalizeAgendaView(parsedUrl.searchParams.get("view"));
+        const gridAnchor =
+          agendaView === "list"
+            ? undefined
+            : resolveGridAnchor(agendaView, parsedUrl.searchParams.get("anchor"));
         let agendaWindow: ReturnType<typeof resolveAgendaWindow>;
         try {
-          agendaWindow = resolveAgendaWindow(
-            parsedUrl.searchParams.get("from"),
-            parsedUrl.searchParams.get("to"),
-          );
+          agendaWindow =
+            gridAnchor && agendaView !== "list"
+              ? resolveAgendaWindow(gridAnchor.from, gridAnchor.to)
+              : resolveAgendaWindow(
+                  parsedUrl.searchParams.get("from"),
+                  parsedUrl.searchParams.get("to"),
+                );
         } catch (err) {
           if (err instanceof AgendaValidationError) {
             res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
@@ -1552,6 +1620,8 @@ async function handleRequest(
             from: agenda.from,
             to: agenda.to,
             degradedSources: agenda.degradedSources,
+            view: agendaView,
+            anchor: gridAnchor?.anchor,
           }),
           requestUrl: req.url,
           auth: ssrAuth,

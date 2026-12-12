@@ -9,11 +9,19 @@
 
 import type { DatabasePort } from "@mosaix/ports-database";
 import { Router } from "@mosaix/http";
-import { mountAvanzaWiredRoutes } from "../../apps/avanza/src/composition-root.js";
+import {
+  createAvenzaWiredService,
+  mountAvanzaWiredRoutes,
+  type ActorReference,
+  type BookingSessionPort,
+} from "../../apps/avanza/src/composition-root.js";
 import { createBookingSessionPort } from "./booking-session-wiring.js";
+import { generateEventIcs } from "./ics-export.js";
 
 export interface AvanzaApiServices {
   router: Router;
+  /** Export ICS d'un événement visible (grille/ICS) — résolution par visibilité, 404 générique sinon. */
+  resolveEventIcs(eventId: string, actor: ActorReference | null): Promise<string>;
 }
 
 const cache = new WeakMap<DatabasePort, AvanzaApiServices>();
@@ -22,8 +30,16 @@ export function buildAvanzaServices(db: DatabasePort): AvanzaApiServices {
   let services = cache.get(db);
   if (!services) {
     const router = new Router();
-    mountAvanzaWiredRoutes(router, db, createBookingSessionPort(db));
-    services = { router };
+    const bookingSessionPort: BookingSessionPort = createBookingSessionPort(db);
+    mountAvanzaWiredRoutes(router, db, bookingSessionPort);
+    const readService = createAvenzaWiredService(db);
+    services = {
+      router,
+      async resolveEventIcs(eventId, actor) {
+        const event = await readService.getEventVisible(eventId, actor);
+        return generateEventIcs(event);
+      },
+    };
   }
   return services;
 }
