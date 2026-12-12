@@ -48,6 +48,10 @@ export interface AvanzaDetailService {
     actorType: string;
     actorId: string;
   }): Promise<AvanzaEvent[]>;
+  listOwnDraftEvents?(actor: {
+    actorType: string;
+    actorId: string;
+  }): Promise<AvanzaEvent[]>;
 }
 
 function detailActor(
@@ -56,6 +60,16 @@ function detailActor(
   return context.user.isAuthenticated
     ? { actorType: "individual", actorId: context.user.id }
     : null;
+}
+
+/** Égalité acteur (même sémantique que `detailActor`) sur une référence du payload SSR, défensive si absente. */
+function sameActorRef(
+  ref: unknown,
+  actor: { actorType: string; actorId: string },
+): boolean {
+  if (ref === null || typeof ref !== "object") return false;
+  const record = ref as Record<string, unknown>;
+  return record["actorType"] === actor.actorType && record["actorId"] === actor.actorId;
 }
 
 function sessionField(session: unknown, key: string): string {
@@ -68,6 +82,7 @@ function renderEventDetail(
   event: AvanzaEvent,
   sessions: readonly unknown[],
   authenticated: boolean,
+  viewer: { actorType: string; actorId: string } | null,
 ): string {
   const sessionsHtml =
     sessions.length === 0
@@ -78,13 +93,27 @@ function renderEventDetail(
               `<li class="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm"><span class="font-medium text-white">${escapeHtml(sessionField(s, "title"))}</span> <span class="text-white/60">— ${escapeHtml(sessionField(s, "startsAt"))} (${escapeHtml(sessionField(s, "status"))})</span></li>`,
           )
           .join("")}</ul>`;
-  const registerAction = authenticated
+  // Brouillon gérable par le viewer (propriétaire ou organisateur déclaré du
+  // payload SSR — égalité actorType+actorId) : publier/annuler remplacent
+  // l'inscription (un brouillon n'accepte pas d'inscription, refus serveur).
+  const canManageDraft =
+    viewer !== null &&
+    event.status === "draft" &&
+    (sameActorRef(event.owner, viewer) ||
+      (event.organizers ?? []).some((o) => sameActorRef(o, viewer)));
+  const registerAction = canManageDraft
     ? [
-        // Gestionnaire inline (pas de <script> : le contenu Shell est injecté en innerHTML, les scripts n'y sont pas exécutés).
-        `<button type="button" id="avz-register-btn" onclick="(async()=>{const m=document.getElementById('avz-register-msg');try{const r=await fetch('/api/avanza/events/${encodeURIComponent(event.id)}/registrations',{method:'POST'});const j=await r.json().catch(()=>null);if(m)m.textContent=r.ok?'Inscription enregistrée.':('Refus : '+(j?.error??r.status));}catch(e){if(m)m.textContent='Erreur réseau.'}})()" class="inline-flex items-center rounded-full bg-emerald-600/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">S'inscrire à cet événement</button>`,
-        '<span id="avz-register-msg" role="status" class="ml-3 text-sm text-white/70"></span>',
+        // Gestionnaires inline (pas de <script> : le contenu Shell est injecté en innerHTML, les scripts n'y sont pas exécutés).
+        `<button type="button" id="avz-publish-btn" onclick="(async()=>{const m=document.getElementById('avz-draft-msg');try{const r=await fetch('/api/avanza/events/${encodeURIComponent(event.id)}/publish',{method:'POST'});const j=await r.json().catch(()=>null);if(r.ok){if(m)m.textContent='Événement publié.';location.reload();}else if(m)m.textContent=j?.error??(j?JSON.stringify(j):r.status);}catch(e){if(m)m.textContent='Erreur réseau.'}})()" class="inline-flex items-center rounded-full bg-emerald-600/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">Publier l'événement</button>`,
+        `<button type="button" id="avz-cancel-draft-btn" onclick="(async()=>{const m=document.getElementById('avz-draft-msg');try{const r=await fetch('/api/avanza/events/${encodeURIComponent(event.id)}/cancel',{method:'POST'});const j=await r.json().catch(()=>null);if(r.ok){if(m)m.textContent='Brouillon annulé.';location.href='/avanza';}else if(m)m.textContent=j?.error??(j?JSON.stringify(j):r.status);}catch(e){if(m)m.textContent='Erreur réseau.'}})()" class="inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-sm font-medium text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">Annuler le brouillon</button>`,
+        '<span id="avz-draft-msg" role="status" class="ml-3 text-sm text-white/70"></span>',
       ].join("")
-    : `<a class="inline-flex items-center rounded-full bg-emerald-600/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300" href="/login?next=${encodeURIComponent(`/avanza/events/${event.id}`)}">Se connecter pour participer</a>`;
+    : authenticated
+      ? [
+          `<button type="button" id="avz-register-btn" onclick="(async()=>{const m=document.getElementById('avz-register-msg');try{const r=await fetch('/api/avanza/events/${encodeURIComponent(event.id)}/registrations',{method:'POST'});const j=await r.json().catch(()=>null);if(m)m.textContent=r.ok?'Inscription enregistrée.':('Refus : '+(j?.error??r.status));}catch(e){if(m)m.textContent='Erreur réseau.'}})()" class="inline-flex items-center rounded-full bg-emerald-600/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">S'inscrire à cet événement</button>`,
+          '<span id="avz-register-msg" role="status" class="ml-3 text-sm text-white/70"></span>',
+        ].join("")
+      : `<a class="inline-flex items-center rounded-full bg-emerald-600/30 px-4 py-2 text-sm font-medium text-emerald-100 transition hover:bg-emerald-600/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300" href="/login?next=${encodeURIComponent(`/avanza/events/${event.id}`)}">Se connecter pour participer</a>`;
   return [
     '<section class="bac-avanza space-y-6">',
     '<header class="rounded-2xl border border-white/10 bg-white/[0.03] p-6">',
@@ -248,6 +277,9 @@ function badgesHtml(event: AvanzaEvent): string {
   return [
     `<span class="inline-flex items-center rounded-full bg-emerald-600/25 px-2 py-0.5 text-xs font-medium text-emerald-100">${escapeHtml(event.category)}</span>`,
     `<span class="inline-flex items-center rounded-full bg-sky-600/25 px-2 py-0.5 text-xs font-medium text-sky-100">${FORMAT_LABELS[event.format]}</span>`,
+    event.status === "draft"
+      ? `<span class="inline-flex items-center rounded-full bg-amber-600/25 px-2 py-0.5 text-xs font-medium text-amber-100">Brouillon</span>`
+      : "",
     event.profile
       ? `<span class="inline-flex items-center rounded-full bg-violet-600/25 px-2 py-0.5 text-xs font-medium text-violet-100">${escapeHtml(event.profile)}</span>`
       : "",
@@ -380,7 +412,7 @@ export function createAvenzaDescriptor(
             ? await deps.detailService.listSessionsVisible(eventId, actor)
             : [];
           return {
-            contentHtml: renderEventDetail(event, sessions, context.user.isAuthenticated),
+            contentHtml: renderEventDetail(event, sessions, context.user.isAuthenticated, actor),
             pageTitle: `${event.title} — Avenza`,
           };
         } catch (err) {
@@ -430,6 +462,29 @@ export function createAvenzaDescriptor(
           pageTitle: "Mes collaborations — Avenza",
         };
       }
+      // Brouillons du viewer (« Mes brouillons », au-dessus de la découverte) :
+      // source unique = detailService.listOwnDraftEvents (organisateur vérifié
+      // côté service) — jamais la liste brute eventSource, réservée aux publiés.
+      const viewerActor = detailActor(context);
+      const ownDrafts =
+        viewerActor && deps.detailService?.listOwnDraftEvents
+          ? await deps.detailService
+              .listOwnDraftEvents(viewerActor)
+              .catch(() => [] as AvanzaEvent[])
+          : [];
+      const draftsHtml =
+        ownDrafts.length === 0
+          ? ""
+          : [
+              '<section aria-label="Mes brouillons"><h2 class="mb-3 text-lg font-semibold">Mes brouillons</h2>',
+              `<ul class="space-y-2">${ownDrafts
+                .map(
+                  (e) =>
+                    `<li class="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm"><a class="font-medium text-sky-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded" href="/avanza/events/${encodeURIComponent(e.id)}">${escapeHtml(e.title)}</a> <span class="text-white/60">— ${escapeHtml(formatWhen(e))}${e.endsAt ? ` → ${escapeHtml(e.endsAt.slice(0, 10))}` : ""}</span></li>`,
+                )
+                .join("")}</ul>`,
+              "</section>",
+            ].join("");
       let cards = "";
       if (deps.eventSource) {
         const events = (await deps.eventSource.listEvents())
@@ -456,6 +511,7 @@ export function createAvenzaDescriptor(
           '<a class="inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-sm font-medium text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400" href="/avanza?view=create">Organiser (créer un événement)</a>',
           '<a class="inline-flex items-center rounded-full border border-white/15 px-3 py-1.5 text-sm font-medium text-white/85 transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400" href="/avanza?view=collaborations">Mes collaborations</a></nav>',
           "</header>",
+          draftsHtml,
           '<div class="flex items-baseline justify-between gap-4">',
           '<h2 id="decouvrir" class="text-lg font-semibold tracking-tight">Événements à venir</h2>',
           "</div>",

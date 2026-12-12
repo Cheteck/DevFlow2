@@ -549,6 +549,42 @@ describe("Avenza — agenda personnel du viewer (Mon agenda)", () => {
   });
 });
 
+describe("Avenza — brouillons de l'organisateur (Mes brouillons)", () => {
+  it("propriétaire liste ses brouillons triés (startsAt, id), tiers et publiés exclus, sans fenêtre temporelle", async () => {
+    const { service } = makeService();
+    const draft = await service.createEvent(baseInput(), { actor: alice });
+    const pastDraft = await service.createEvent(
+      baseInput({
+        title: "Ancien brouillon",
+        startsAt: "2020-01-01T18:00:00Z",
+        endsAt: "2020-01-01T23:00:00Z",
+      }),
+      { actor: alice },
+    );
+    const published = await publishedEvent(service, alice, { title: "Publié" });
+    const bobDraft = await service.createEvent(baseInput({ title: "Brouillon de Bob" }), {
+      actor: bob,
+    });
+
+    const aliceDrafts = await service.listOwnDraftEvents(alice);
+    expect(aliceDrafts.map((e) => e.id)).toEqual([pastDraft.id, draft.id]);
+    expect(aliceDrafts.map((e) => e.id)).not.toContain(published.id);
+    expect((await service.listOwnDraftEvents(bob)).map((e) => e.id)).toEqual([bobDraft.id]);
+    expect(await service.listOwnDraftEvents(carol)).toEqual([]);
+  });
+
+  it("co-organisateur déclaré liste le brouillon ; acteur non enregistré rejeté", async () => {
+    const { service } = makeService();
+    const draft = await service.createEvent(baseInput({ organizers: [alice, bob] }), {
+      actor: alice,
+    });
+    expect((await service.listOwnDraftEvents(bob)).map((e) => e.id)).toEqual([draft.id]);
+    await expect(
+      service.listOwnDraftEvents({ actorType: "bac_delegate", actorId: "x" }),
+    ).rejects.toThrow(/non enregistré/);
+  });
+});
+
 describe("Avenza Phase 3 — collaboration inter-Spaces", () => {
   const space1: ActorReference = { actorType: "space", actorId: "space-partner" };
   const bobRep: ActorReference = {

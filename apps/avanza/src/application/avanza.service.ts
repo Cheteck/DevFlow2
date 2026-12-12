@@ -1304,6 +1304,26 @@ export class AvanzaService {
   }
 
   /**
+   * Brouillons de l'organisateur (« Mes brouillons ») : événements `draft`
+   * où l'acteur est organisateur (même règle `viewerRelation` que l'agenda
+   * et `getEventVisible` — propriétaire, organisateur déclaré ou
+   * représentant co-organisateur accepté), sans fenêtre temporelle.
+   * Tri stable : startsAt, puis id.
+   */
+  async listOwnDraftEvents(actor: ActorReference): Promise<AvanzaEvent[]> {
+    assertRegisteredActor(actor);
+    const events: AvanzaEvent[] = [];
+    for (const event of await this.repository.listEvents()) {
+      if (event.status !== "draft") continue;
+      const viewer = await this.viewerRelation(event, actor);
+      if (viewer.isOrganizer) events.push(event);
+    }
+    return events.sort(
+      (a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id),
+    );
+  }
+
+  /**
    * Agenda personnel du viewer (« Mon agenda », lecture seule) : événements
    * où l'acteur est propriétaire, organisateur (y compris co-organisateur
    * accepté), participant (intention ou inscription non annulée/rejetée) ou

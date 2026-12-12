@@ -273,4 +273,166 @@ describe("Publications événement — réponse HTML pour le navigateur, JSON po
     expect(htmlRes.headers?.["content-type"]).toContain("text/html");
     expect(String(htmlRes.body)).toContain("Publications indisponibles");
   });
+
+  it("découverte connectée : « Mes brouillons » alimentée par listOwnDraftEvents, avant « Événements à venir »", async () => {
+    const draft = {
+      id: "ev-draft-1",
+      title: "Congrès brouillon perso",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "draft",
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      eventSource: {
+        async listEvents() {
+          return [];
+        },
+      },
+      detailService: {
+        async getEventVisible() {
+          return draft;
+        },
+        async listOwnDraftEvents() {
+          return [draft];
+        },
+      },
+    });
+    const ctxFor = (isAuthenticated: boolean) =>
+      ({
+        tenantId: "default",
+        spaceId: null,
+        user: { id: "user-alice", roles: [], permissions: [], isAuthenticated },
+        theme: { mode: "dark" },
+        request: { path: "/avanza", query: {}, headers: {} },
+      }) as unknown as BacExecutionContext;
+    const auth = await descriptor.render(ctxFor(true));
+    expect(auth.contentHtml).toContain("Mes brouillons");
+    expect(auth.contentHtml).toContain("Congrès brouillon perso");
+    expect(auth.contentHtml).toContain("/avanza/events/ev-draft-1");
+    expect(auth.contentHtml.indexOf("Mes brouillons")).toBeLessThan(
+      auth.contentHtml.indexOf("Événements à venir"),
+    );
+    const anon = await descriptor.render(ctxFor(false));
+    expect(anon.contentHtml).not.toContain("Mes brouillons");
+    expect(anon.contentHtml).not.toContain("Congrès brouillon perso");
+  });
+
+  it("découverte : brouillon tiers dans eventSource mais listOwnDraftEvents vide ⇒ jamais affiché", async () => {
+    const otherDraft = {
+      id: "ev-draft-autre",
+      title: "Brouillon secret d'un tiers",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "draft",
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      eventSource: {
+        async listEvents() {
+          return [otherDraft];
+        },
+      },
+      detailService: {
+        async getEventVisible() {
+          return otherDraft;
+        },
+        async listOwnDraftEvents() {
+          return [];
+        },
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).not.toContain("Brouillon secret d'un tiers");
+    expect(result.contentHtml).not.toContain("ev-draft-autre");
+    expect(result.contentHtml).not.toContain("Mes brouillons");
+  });
+
+  it("détail brouillon du propriétaire : Publier/Annuler remplacent l'inscription, badge Brouillon", async () => {
+    const aliceRef = { actorType: "individual", actorId: "user-alice" };
+    const draft = {
+      id: "ev-draft-2",
+      title: "Congrès brouillon détail",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "draft",
+      owner: aliceRef,
+      organizers: [aliceRef],
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      detailService: {
+        async getEventVisible() {
+          return draft;
+        },
+        async listSessionsVisible() {
+          return [];
+        },
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-draft-2", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("Publier l'événement");
+    expect(result.contentHtml).toContain("Annuler le brouillon");
+    expect(result.contentHtml).toContain("/api/avanza/events/ev-draft-2/publish");
+    expect(result.contentHtml).toContain("/api/avanza/events/ev-draft-2/cancel");
+    expect(result.contentHtml).not.toContain("S'inscrire à cet événement");
+    expect(result.contentHtml).toContain(">Brouillon</span>");
+  });
+
+  it("détail publié du propriétaire : inscription conservée, aucun bouton Publier", async () => {
+    const aliceRef = { actorType: "individual", actorId: "user-alice" };
+    const published = {
+      id: "ev-pub-1",
+      title: "Congrès publié détail",
+      category: "conference",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      status: "published",
+      owner: aliceRef,
+      organizers: [aliceRef],
+    } as never;
+    const descriptor = createAvenzaDescriptor({
+      detailService: {
+        async getEventVisible() {
+          return published;
+        },
+        async listSessionsVisible() {
+          return [];
+        },
+      },
+    });
+    const context = {
+      tenantId: "default",
+      spaceId: null,
+      user: { id: "user-alice", roles: [], permissions: [], isAuthenticated: true },
+      theme: { mode: "dark" },
+      request: { path: "/avanza/events/ev-pub-1", query: {}, headers: {} },
+    } as unknown as BacExecutionContext;
+    const result = await descriptor.render(context);
+    expect(result.contentHtml).toContain("S'inscrire à cet événement");
+    expect(result.contentHtml).not.toContain("Publier l'événement");
+    expect(result.contentHtml).not.toContain(">Brouillon</span>");
+  });
 });
