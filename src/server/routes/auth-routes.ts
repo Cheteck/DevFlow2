@@ -6,8 +6,15 @@ import { Router } from "@mosaix/sdk";
 import type * as http from "node:http";
 import type { URL } from "node:url";
 import type { Session } from "@mosaix/contracts";
-import type { SessionManager } from "@mosaix/auth";
-import { isPasswordRotationCapable } from "@mosaix/adapter-auth-local";
+import type { AuthManager, SessionManager } from "@mosaix/auth";
+import {
+  isPasswordResetCapable,
+  isPasswordRotationCapable,
+} from "@mosaix/adapter-auth-local";
+import type { IdentityStore } from "@mosaix/ports-identity-store";
+import type { TokenStore } from "@mosaix/ports-token-store";
+import type { EmailPort } from "@mosaix/ports-email";
+import { ConsoleLogger } from "@mosaix/core";
 import { getCookieValue } from "@mosaix/support";
 import {
   buildSessionCookie,
@@ -15,10 +22,476 @@ import {
   SESSION_COOKIE_NAME,
 } from "@mosaix/http";
 import { strictRateLimiter } from "../../shell/rate-limiter.js";
-import { getSharedAuthComposition } from "../../../bootstrap/auth-composition.js";
+import { SecurityGuard } from "../../shell/security-guard.js";
+import { getSharedAuthComposition, type MfaLoginPort } from "../../../bootstrap/auth-composition.js";
+import * as crypto from "node:crypto";
+
+/**
+ * Challenge MFA login (Shell) : après un mot de passe valide sur un compte
+ * avec MFA enrôlée, aucune session n'est émise tant que le code TOTP n'a
+ * pas été vérifié via le port MFA de la composition. Le pending challenge
+ * lie la vérification au seul login déjà authentifié par mot de passe
+ * (jamais à un userId fourni par le client).
+ */
+interface PendingMfaChallenge {
+  identityId: string;
+  tenantId: string;
+  expiresAt: number;
+}
+
+const pendingMfaChallenges = new Map<string, PendingMfaChallenge>();
+const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+
+function createPendingMfaChallenge(identityId: string, tenantId: string): string {
+  const challengeId = crypto.randomUUID();
+  pendingMfaChallenges.set(challengeId, {
+    identityId,
+    tenantId,
+    expiresAt: Date.now() + MFA_CHALLENGE_TTL_MS,
+  });
+  return challengeId;
+}
+
+function getPendingMfaChallenge(challengeId: string): PendingMfaChallenge | null {
+  const pending = pendingMfaChallenges.get(challengeId);
+  if (!pending) return null;
+  if (pending.expiresAt <= Date.now()) {
+    pendingMfaChallenges.delete(challengeId);
+    return null;
+  }
+  return pending;
+}
+
+type MfaLoginDecision =
+  | { kind: "none" }
+  | { kind: "challenge"; challengeId: string }
+  | { kind: "unavailable" };
+
+/**
+ * Révoque les sessions créées pendant ce login (depuis `sinceMs`) pour
+ * l'identité : le provider local en crée une avant le challenge
+ * AuthManager, AuthManager une seconde — aucune ne doit survivre tant que
+ * le second facteur n'est pas vérifié. Les sessions antérieures (autres
+ * appareils) sont préservées.
+ */
+async function revokeRecentLoginSessions(
+  sessionManager: Pick<SessionManager, "revoke" | "listActiveForIdentity">,
+  identityId: string,
+  sinceMs: number,
+  sessionIdToRevoke?: string,
+): Promise<void> {
+  if (sessionIdToRevoke) {
+    await sessionManager.revoke(sessionIdToRevoke);
+  }
+  const active = await sessionManager.listActiveForIdentity(identityId);
+  for (const session of active) {
+    if (session.id === sessionIdToRevoke || session.revokedAt) continue;
+    const createdMs = Date.parse(session.createdAt);
+    if (Number.isFinite(createdMs) && createdMs >= sinceMs - 1000) {
+      await sessionManager.revoke(session.id);
+    }
+  }
+}
+
+/**
+ * Décide, après authentification par mot de passe réussie, si la session
+ * peut être émise ou si un challenge TOTP est exigé. Fail-closed : toute
+ * erreur du service MFA révoque la session fraîchement créée.
+ */
+async function mfaChallengeForLogin(input: {
+  resultStatus: string;
+  identityId?: string;
+  tenantId: string;
+  sessionIdToRevoke?: string;
+  mfaLogin?: MfaLoginPort;
+  revokeSession: (sessionId: string) => Promise<void>;
+  /** Révoque toutes les sessions fraîches de ce login (provider + AuthManager). Prioritaire sur revokeSession quand fourni. */
+  revokeLoginSessions?: () => Promise<void>;
+}): Promise<MfaLoginDecision> {
+  const revokeFreshSessions = async (): Promise<void> => {
+    if (input.revokeLoginSessions) {
+      await input.revokeLoginSessions();
+    } else if (input.sessionIdToRevoke) {
+      await input.revokeSession(input.sessionIdToRevoke);
+    }
+  };
+  if (input.resultStatus === "challenge") {
+    if (!input.mfaLogin || !input.identityId) return { kind: "unavailable" };
+    try {
+      await revokeFreshSessions();
+    } catch (_err) {
+      return { kind: "unavailable" };
+    }
+    return { kind: "challenge", challengeId: createPendingMfaChallenge(input.identityId, input.tenantId) };
+  }
+  if (!input.mfaLogin || !input.identityId) return { kind: "none" };
+  let enrolled: boolean;
+  try {
+    enrolled = await input.mfaLogin.isMfaEnabled(input.identityId, input.tenantId);
+  } catch (_err) {
+    try {
+      await revokeFreshSessions();
+    } catch (_revokeErr) {
+      /* fail-closed quand même : aucune session n'est émise */
+    }
+    return { kind: "unavailable" };
+  }
+  if (!enrolled) return { kind: "none" };
+  try {
+    await revokeFreshSessions();
+  } catch (_err) {
+    return { kind: "unavailable" };
+  }
+  return { kind: "challenge", challengeId: createPendingMfaChallenge(input.identityId, input.tenantId) };
+}
+
+type MfaVerifyOutcome =
+  | { outcome: "authenticated"; sessionId: string; identityId: string }
+  | { outcome: "invalid"; error: string }
+  | { outcome: "unavailable" };
+
+/**
+ * Vérifie un code TOTP contre un pending challenge issu du login. Un code
+ * invalide laisse le challenge utilisable jusqu'à expiration (le service
+ * MFA applique son verrouillage après échecs répétés) ; un succès consomme
+ * le challenge (usage unique) puis émet la session.
+ */
+async function completeMfaVerification(input: {
+  challengeId: string;
+  code: string;
+  mfaLogin?: MfaLoginPort;
+  createSession: (identityId: string, tenantId: string, attributes: Record<string, unknown>) => Promise<{ id: string }>;
+}): Promise<MfaVerifyOutcome> {
+  if (!input.mfaLogin) return { outcome: "unavailable" };
+  const pending = getPendingMfaChallenge(input.challengeId);
+  if (!pending) return { outcome: "invalid", error: "Challenge MFA invalide ou expiré" };
+  try {
+    await input.mfaLogin.verifyTotpLogin({
+      userId: pending.identityId,
+      tenantId: pending.tenantId,
+      code: input.code,
+    });
+  } catch (_err) {
+    return { outcome: "invalid", error: "Code MFA invalide" };
+  }
+  pendingMfaChallenges.delete(input.challengeId);
+  const session = await input.createSession(pending.identityId, pending.tenantId, { mfaVerified: true });
+  return { outcome: "authenticated", sessionId: session.id, identityId: pending.identityId };
+}
+
+// ─── Récupération de mot de passe (Lot 4) ────────────────────────────────────
+// Log sink reachable from this module (api-dispatcher owns its own logger for
+// its routes): the dev-only reset-link log uses the same ConsoleLogger
+// pattern. NEVER invoked in production (see delivery branch below).
+const passwordResetLogger = new ConsoleLogger("info", {
+  component: "AuthPasswordReset",
+});
+
+const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 200;
+const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
+const PASSWORD_RESET_TOKEN_TYPE = "password-reset";
+
+/**
+ * Shared new-password policy (rotation + reset): required length bounds
+ * only, messages identical to the pre-existing rotation wording so the two
+ * endpoints cannot diverge.
+ */
+function newPasswordPolicyError(newPassword: string): string | null {
+  if (newPassword.length < PASSWORD_MIN_LENGTH) {
+    return `Le nouveau mot de passe doit contenir au moins ${PASSWORD_MIN_LENGTH} caractères.`;
+  }
+  if (newPassword.length > PASSWORD_MAX_LENGTH) {
+    return `Le nouveau mot de passe est trop long (${PASSWORD_MAX_LENGTH} caractères maximum).`;
+  }
+  return null;
+}
+
+function hashPasswordResetToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken, "utf8").digest("hex");
+}
+
+interface PasswordResetDeps {
+  authManager: AuthManager | null;
+  sessionManager: SessionManager;
+  identityStore?: IdentityStore;
+  tokenStore?: TokenStore;
+  emailPort?: EmailPort;
+  emailFrom?: string;
+  /** Production predicate (SecurityGuard by default); injectable for tests. */
+  isProduction?: () => boolean;
+  /** Dev-only delivery sink; the raw token must never reach it in production. */
+  logResetLink?: (resetUrl: string, email: string) => void;
+}
+
+type PasswordResetOutcome = {
+  status: number;
+  body: Record<string, unknown>;
+};
+
+const PASSWORD_RESET_UNCONFIGURED: PasswordResetOutcome = {
+  status: 503,
+  body: {
+    success: false,
+    error: "La réinitialisation du mot de passe n'est pas configurée sur ce nœud.",
+  },
+};
+
+/**
+ * POST /api/auth/password-reset/request core (shared dispatcher + Router).
+ *
+ * Always the same generic 200 `{ success: true }` for an unknown e-mail, a
+ * disabled identity (treated as nonexistent) or an identity with no local
+ * credential yet — no token is issued in the first two cases, and the
+ * response never reveals which case occurred. For a deliverable identity a
+ * single-use token is issued: raw secret = 32 random bytes base64url, only
+ * its SHA-256 hex is stored (`tokens` table via TokenStore) under the
+ * sentinel session `pwd-reset:<identityId>`, after revoking every prior
+ * reset token of that identity. TTL 15 minutes.
+ *
+ * Delivery: `emailPort` when the composition provides one; otherwise the
+ * reset URL is logged server-side outside production only; in production
+ * without a mailer the honest answer is 503 and no token is saved.
+ */
+async function requestPasswordReset(
+  deps: PasswordResetDeps,
+  input: { email?: unknown },
+  options?: { origin?: string },
+): Promise<PasswordResetOutcome> {
+  const email =
+    typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  if (!email) {
+    return { status: 400, body: { error: "Missing email" } };
+  }
+  if (!deps.authManager || !deps.identityStore || !deps.tokenStore) {
+    return PASSWORD_RESET_UNCONFIGURED;
+  }
+
+  let identity;
+  try {
+    identity = await deps.identityStore.findByEmail(email);
+  } catch (_err) {
+    return PASSWORD_RESET_UNCONFIGURED;
+  }
+  if (!identity || identity.status === "disabled") {
+    return { status: 200, body: { success: true } };
+  }
+
+  const isProduction = deps.isProduction
+    ? deps.isProduction()
+    : SecurityGuard.isProductionEnvironment();
+  if (!deps.emailPort && isProduction) {
+    return {
+      status: 503,
+      body: {
+        success: false,
+        error:
+          "La réinitialisation par e-mail n'est pas configurée sur ce nœud.",
+      },
+    };
+  }
+
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  const tokenId = hashPasswordResetToken(rawToken);
+  const sentinelSessionId = `pwd-reset:${identity.id}`;
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+  try {
+    await deps.tokenStore.revokeAllForSession(sentinelSessionId);
+    await deps.tokenStore.save({
+      tokenId,
+      identityId: identity.id,
+      sessionId: sentinelSessionId,
+      type: PASSWORD_RESET_TOKEN_TYPE,
+      expiresAt,
+      attributes: { identityId: identity.id },
+    });
+  } catch (_err) {
+    return PASSWORD_RESET_UNCONFIGURED;
+  }
+
+  const origin = options?.origin ?? "";
+  const resetUrl = `${origin}/reset-password?token=${rawToken}`;
+  if (deps.emailPort) {
+    try {
+      await deps.emailPort.send({
+        to: identity.email ?? email,
+        from: deps.emailFrom ?? "no-reply@mosaix.local",
+        subject: "Réinitialisation de votre mot de passe MosaiX",
+        text: [
+          "Une réinitialisation de mot de passe a été demandée pour votre compte.",
+          `Ouvrez ce lien dans les 15 minutes pour choisir un nouveau mot de passe : ${resetUrl}`,
+          "Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : votre mot de passe reste inchangé.",
+        ].join("\n\n"),
+      });
+    } catch (_err) {
+      try {
+        await deps.tokenStore.revoke(tokenId);
+      } catch (_revokeErr) {
+        /* the token is unusable without delivery either way */
+      }
+      return PASSWORD_RESET_UNCONFIGURED;
+    }
+  } else if (!isProduction) {
+    const logResetLink =
+      deps.logResetLink ??
+      ((url: string, targetEmail: string) => {
+        passwordResetLogger.info(
+          `[password-reset:dev] reset link for ${targetEmail}: ${url}`,
+        );
+      });
+    logResetLink(resetUrl, email);
+  }
+
+  return { status: 200, body: { success: true } };
+}
+
+/**
+ * POST /api/auth/password-reset/reset core (shared dispatcher + Router).
+ *
+ * Order is security-critical: the new-password policy is validated FIRST
+ * (a typo must not burn the link), then the token (type, revocation,
+ * expiry checked here against the stored SHA-256 — the raw token never
+ * appears in any response), then the token is revoked BEFORE the new
+ * password is written (burn-on-failure: a failed write still consumes the
+ * link). On success every session of the identity is revoked. MFA
+ * enrollment is untouched: a reset account still faces its TOTP challenge
+ * at the next login.
+ */
+async function resetPasswordWithToken(
+  deps: PasswordResetDeps,
+  input: { token?: unknown; newPassword?: unknown; password?: unknown },
+): Promise<PasswordResetOutcome> {
+  const token = typeof input.token === "string" ? input.token : "";
+  const newPasswordRaw = input.newPassword ?? input.password;
+  const newPassword =
+    typeof newPasswordRaw === "string" ? newPasswordRaw : "";
+  if (!token || !newPassword) {
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: "Token et nouveau mot de passe requis.",
+      },
+    };
+  }
+  const policyError = newPasswordPolicyError(newPassword);
+  if (policyError) {
+    return { status: 400, body: { success: false, error: policyError } };
+  }
+
+  if (!deps.authManager || !deps.tokenStore) {
+    return PASSWORD_RESET_UNCONFIGURED;
+  }
+
+  const tokenId = hashPasswordResetToken(token);
+  let entry;
+  try {
+    entry = await deps.tokenStore.findById(tokenId);
+  } catch (_err) {
+    return PASSWORD_RESET_UNCONFIGURED;
+  }
+  const invalidToken: PasswordResetOutcome = {
+    status: 400,
+    body: {
+      success: false,
+      error: "Lien de réinitialisation invalide ou expiré.",
+    },
+  };
+  if (
+    !entry ||
+    entry.type !== PASSWORD_RESET_TOKEN_TYPE ||
+    entry.revokedAt ||
+    !(Date.parse(entry.expiresAt) > Date.now())
+  ) {
+    return invalidToken;
+  }
+  const identityId =
+    entry.identityId ||
+    (typeof entry.attributes?.["identityId"] === "string"
+      ? (entry.attributes["identityId"] as string)
+      : "");
+  if (!identityId) {
+    return invalidToken;
+  }
+
+  const provider = deps.authManager.getProvider("local");
+  if (!isPasswordResetCapable(provider)) {
+    return {
+      status: 503,
+      body: {
+        success: false,
+        error:
+          "La réinitialisation du mot de passe n'est pas disponible sur ce nœud.",
+      },
+    };
+  }
+
+  // Burn-on-failure: consume the token before writing the new password.
+  try {
+    await deps.tokenStore.revoke(tokenId);
+  } catch (_err) {
+    return {
+      status: 503,
+      body: {
+        success: false,
+        error: "La réinitialisation a échoué. Demandez un nouveau lien.",
+      },
+    };
+  }
+
+  let result: unknown;
+  try {
+    result = await provider.resetPassword({ identityId, newPassword });
+  } catch (_err) {
+    return {
+      status: 503,
+      body: {
+        success: false,
+        error: "La réinitialisation a échoué. Demandez un nouveau lien.",
+      },
+    };
+  }
+  if (
+    result !== null &&
+    typeof result === "object" &&
+    "ok" in (result as Record<string, unknown>) &&
+    (result as { ok?: unknown }).ok === false
+  ) {
+    return invalidToken;
+  }
+
+  try {
+    await deps.sessionManager.revokeAllForIdentity(identityId);
+  } catch (_err) {
+    // The password already changed; a session-cleanup failure must not
+    // turn the response into an error the user would retry blindly
+    // (the token is already consumed — same precedent as rotation).
+  }
+
+  return {
+    status: 200,
+    body: { success: true, message: "Mot de passe mis à jour." },
+  };
+}
 
 export function registerAuthRoutes(router: Router): void {
-  const { authManager, sessionManager } = getSharedAuthComposition();
+  const {
+    authManager,
+    sessionManager,
+    mfaLogin,
+    identityStore,
+    tokenStore,
+    emailPort,
+    emailFrom,
+  } = getSharedAuthComposition();
+  const passwordResetDeps: PasswordResetDeps = {
+    authManager,
+    sessionManager,
+    identityStore,
+    tokenStore,
+    emailPort,
+    emailFrom,
+  };
 
   router.post("/api/auth/login", async (req) => {
     const body = req.body as { email?: string; password?: string } | undefined;
@@ -38,11 +511,55 @@ export function registerAuthRoutes(router: Router): void {
     }
 
     try {
+      const loginStartedAt = Date.now();
       const result = await authManager.authenticate({
         provider: "credentials",
         credentials: { email: body.email, password: body.password },
         tenantId: "default",
       });
+      const challengeData = result.status === "challenge" ? result.challenge.data : undefined;
+      const loginIdentityId =
+        result.status === "authenticated"
+          ? result.principal.identityId
+          : typeof challengeData?.["identityId"] === "string"
+            ? (challengeData["identityId"] as string)
+            : undefined;
+      const decision = await mfaChallengeForLogin({
+        resultStatus: result.status,
+        identityId: loginIdentityId,
+        tenantId: typeof challengeData?.["tenantId"] === "string" ? (challengeData["tenantId"] as string) : "default",
+        sessionIdToRevoke: result.status === "authenticated" ? result.session.id : undefined,
+        mfaLogin,
+        revokeSession: async (sessionId) => {
+          await sessionManager.revoke(sessionId);
+        },
+        revokeLoginSessions: loginIdentityId
+          ? async () => {
+              await revokeRecentLoginSessions(
+                sessionManager,
+                loginIdentityId,
+                loginStartedAt,
+                result.status === "authenticated" ? result.session.id : undefined,
+              );
+            }
+          : undefined,
+      });
+      if (decision.kind === "challenge") {
+        return {
+          statusCode: 200,
+          body: {
+            mfaRequired: true,
+            challengeId: decision.challengeId,
+            message: "Authentification multifactorielle requise",
+          },
+        };
+      }
+      if (decision.kind === "unavailable") {
+        return {
+          statusCode: 503,
+          body: { error: "MFA verification is not configured on this node." },
+        };
+      }
       if (result.status !== "authenticated") {
         return {
           statusCode: 401,
@@ -67,6 +584,39 @@ export function registerAuthRoutes(router: Router): void {
         body: { error: "Invalid credentials" },
       };
     }
+  });
+
+  // POST /api/auth/mfa/verify — second facteur du login Shell.
+  // Exige le challengeId émis par /api/auth/login après mot de passe valide :
+  // jamais de session sur un simple couple userId/code fourni par le client.
+  router.post("/api/auth/mfa/verify", async (req) => {
+    const body = req.body as { challengeId?: string; code?: string; mfaCode?: string } | undefined;
+    const challengeId = typeof body?.challengeId === "string" ? body.challengeId : "";
+    const code = typeof body?.code === "string" ? body.code : typeof body?.mfaCode === "string" ? body.mfaCode : "";
+    if (!challengeId || !code) {
+      return { statusCode: 400, body: { error: "Missing challengeId or code" } };
+    }
+    if (!authManager) {
+      return { statusCode: 503, body: { error: "MFA verification is not configured on this node." } };
+    }
+    const outcome = await completeMfaVerification({
+      challengeId,
+      code,
+      mfaLogin,
+      createSession: (identityId, tenantId, attributes) =>
+        authManager.createSession(identityId, tenantId, attributes),
+    });
+    if (outcome.outcome === "unavailable") {
+      return { statusCode: 503, body: { error: "MFA verification is not configured on this node." } };
+    }
+    if (outcome.outcome === "invalid") {
+      return { statusCode: 401, body: { error: outcome.error } };
+    }
+    return {
+      statusCode: 200,
+      headers: { "Set-Cookie": buildSessionCookie(outcome.sessionId) },
+      body: { success: true, sessionId: outcome.sessionId, identityId: outcome.identityId, mfaVerified: true },
+    };
   });
 
     router.post("/api/auth/logout", async (req) => {
@@ -183,6 +733,30 @@ export function registerAuthRoutes(router: Router): void {
     }
   });
 
+  // POST /api/auth/password-reset/request — thin adapter over the shared
+  // Lot 4 core (generic 200, SHA-256 token, dev-log/prod honest delivery).
+  router.post("/api/auth/password-reset/request", async (req) => {
+    const body = req.body as { email?: string } | undefined;
+    const outcome = await requestPasswordReset(passwordResetDeps, {
+      email: body?.email,
+    });
+    return { statusCode: outcome.status, body: outcome.body };
+  });
+
+  // POST /api/auth/password-reset/reset — thin adapter over the shared
+  // Lot 4 core (policy first, burn-on-failure, revoke all sessions).
+  router.post("/api/auth/password-reset/reset", async (req) => {
+    const body = req.body as
+      | { token?: string; newPassword?: string; password?: string }
+      | undefined;
+    const outcome = await resetPasswordWithToken(passwordResetDeps, {
+      token: body?.token,
+      newPassword: body?.newPassword,
+      password: body?.password,
+    });
+    return { statusCode: outcome.status, body: outcome.body };
+  });
+
   router.get("/api/auth/session", async (req) => {
     const sessionId = getCookieValue(req.headers?.cookie, SESSION_COOKIE_NAME);
 
@@ -286,12 +860,31 @@ export async function handleAuthRoutes(
     pathname !== "/api/auth/sessions" &&
     pathname !== "/api/auth/sessions/revoke-others" &&
     pathname !== "/api/auth/mfa/status" &&
+    pathname !== "/api/auth/mfa/verify" &&
+    pathname !== "/api/auth/password-reset/request" &&
+    pathname !== "/api/auth/password-reset/reset" &&
     pathname !== "/api/auth/session"
   ) {
     return false;
   }
 
-  const { authManager, sessionManager } = getSharedAuthComposition();
+  const {
+    authManager,
+    sessionManager,
+    mfaLogin,
+    identityStore,
+    tokenStore,
+    emailPort,
+    emailFrom,
+  } = getSharedAuthComposition();
+  const passwordResetDeps: PasswordResetDeps = {
+    authManager,
+    sessionManager,
+    identityStore,
+    tokenStore,
+    emailPort,
+    emailFrom,
+  };
 
   if (pathname === "/api/auth/login") {
     if (req.method !== "POST") {
@@ -308,11 +901,51 @@ export async function handleAuthRoutes(
       return true;
     }
     try {
+      const loginStartedAt = Date.now();
       const result = await authManager.authenticate({
         provider: "credentials",
         credentials: { email: body["email"], password: body["password"] },
         tenantId: "default",
       });
+      const challengeData = result.status === "challenge" ? result.challenge.data : undefined;
+      const loginIdentityId =
+        result.status === "authenticated"
+          ? result.principal.identityId
+          : typeof challengeData?.["identityId"] === "string"
+            ? (challengeData["identityId"] as string)
+            : undefined;
+      const decision = await mfaChallengeForLogin({
+        resultStatus: result.status,
+        identityId: loginIdentityId,
+        tenantId: typeof challengeData?.["tenantId"] === "string" ? (challengeData["tenantId"] as string) : "default",
+        sessionIdToRevoke: result.status === "authenticated" ? result.session.id : undefined,
+        mfaLogin,
+        revokeSession: async (sessionId) => {
+          await sessionManager.revoke(sessionId);
+        },
+        revokeLoginSessions: loginIdentityId
+          ? async () => {
+              await revokeRecentLoginSessions(
+                sessionManager,
+                loginIdentityId,
+                loginStartedAt,
+                result.status === "authenticated" ? result.session.id : undefined,
+              );
+            }
+          : undefined,
+      });
+      if (decision.kind === "challenge") {
+        json(res, 200, {
+          mfaRequired: true,
+          challengeId: decision.challengeId,
+          message: "Authentification multifactorielle requise",
+        });
+        return true;
+      }
+      if (decision.kind === "unavailable") {
+        json(res, 503, { error: "MFA verification is not configured on this node." });
+        return true;
+      }
       if (result.status !== "authenticated") {
         json(res, 401, { error: "Invalid credentials" });
         return true;
@@ -344,6 +977,52 @@ export async function handleAuthRoutes(
         "Set-Cookie": clearSessionCookie(),
       },
     );
+    return true;
+  }
+
+  // POST /api/auth/password-reset/request — Lot 4 : demande générique
+  // (réponse identique inconnu/désactivé/sans credential), token SHA-256
+  // 15 min, livraison e-mail ou journal dev uniquement (jamais en prod).
+  if (pathname === "/api/auth/password-reset/request") {
+    if (req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    if (!strictRateLimiter.middleware("auth:password-reset:request")(req, res)) {
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const host = typeof req.headers.host === "string" ? req.headers.host : "";
+    const proto = (req.socket as { encrypted?: boolean } | undefined)
+      ?.encrypted
+      ? "https"
+      : "http";
+    const outcome = await requestPasswordReset(
+      passwordResetDeps,
+      { email: body["email"] },
+      { origin: host ? `${proto}://${host}` : "" },
+    );
+    json(res, outcome.status, outcome.body);
+    return true;
+  }
+
+  // POST /api/auth/password-reset/reset — Lot 4 : policy d'abord, token
+  // brûlé avant écriture, toutes les sessions révoquées au succès.
+  if (pathname === "/api/auth/password-reset/reset") {
+    if (req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    if (!strictRateLimiter.middleware("auth:password-reset:reset")(req, res)) {
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const outcome = await resetPasswordWithToken(passwordResetDeps, {
+      token: body["token"],
+      newPassword: body["newPassword"],
+      password: body["password"],
+    });
+    json(res, outcome.status, outcome.body);
     return true;
   }
 
@@ -397,18 +1076,9 @@ export async function handleAuthRoutes(
       });
       return true;
     }
-    if (newPassword.length < 8) {
-      json(res, 400, {
-        success: false,
-        error: "Le nouveau mot de passe doit contenir au moins 8 caractères.",
-      });
-      return true;
-    }
-    if (newPassword.length > 200) {
-      json(res, 400, {
-        success: false,
-        error: "Le nouveau mot de passe est trop long (200 caractères maximum).",
-      });
+    const policyError = newPasswordPolicyError(newPassword);
+    if (policyError) {
+      json(res, 400, { success: false, error: policyError });
       return true;
     }
     if (newPassword === currentPassword) {
@@ -560,9 +1230,9 @@ export async function handleAuthRoutes(
   }
 
   // GET /api/auth/mfa/status — report the MFA capability of THIS node.
-  // The Shell composition owns no MFA service (Citadelle's MFA subsystem is
-  // not mounted here and login does not enforce a second factor), so the
-  // honest answer is "not available". Never claim "enabled".
+  // Sans port MFA dans la composition (Citadelle non montée ici), la réponse
+  // honnête reste "not available". Avec le port, l'état reflète l'enrôlement
+  // réel du compte de la session — jamais un "enabled" fabriqué.
   if (pathname === "/api/auth/mfa/status") {
     if (req.method !== "GET") {
       json(res, 405, { error: "Method not allowed" });
@@ -576,14 +1246,83 @@ export async function handleAuthRoutes(
       });
       return true;
     }
+    if (!mfaLogin) {
+      json(res, 200, {
+        success: true,
+        available: false,
+        enabled: false,
+        factors: [],
+        reason:
+          "Le service MFA (Citadelle) n'est pas monté sur ce nœud : l'authentification à deux facteurs n'est pas appliquée ici.",
+      });
+      return true;
+    }
+    let enabled: boolean;
+    try {
+      enabled = await mfaLogin.isMfaEnabled(active.identityId, "default");
+    } catch (_err) {
+      json(res, 503, {
+        success: false,
+        available: true,
+        error: "Le service MFA est temporairement indisponible.",
+      });
+      return true;
+    }
     json(res, 200, {
       success: true,
-      available: false,
-      enabled: false,
-      factors: [],
-      reason:
-        "Le service MFA (Citadelle) n'est pas monté sur ce nœud : l'authentification à deux facteurs n'est pas appliquée ici.",
+      available: true,
+      enabled,
+      factors: enabled ? ["totp"] : [],
+      reason: enabled
+        ? "Second facteur TOTP enrôlé pour ce compte : il est exigé à chaque login."
+        : "Aucune inscription TOTP pour ce compte.",
     });
+    return true;
+  }
+
+  // POST /api/auth/mfa/verify — second facteur du login Shell (dispatcher).
+  // Même contrat que la route Router : challengeId issu du login requis.
+  if (pathname === "/api/auth/mfa/verify") {
+    if (req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    if (!strictRateLimiter.middleware("auth:mfa:verify")(req, res)) {
+      return true;
+    }
+    if (!authManager) {
+      json(res, 503, { error: "MFA verification is not configured on this node." });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const challengeId = typeof body["challengeId"] === "string" ? body["challengeId"] : "";
+    const code =
+      typeof body["code"] === "string" ? body["code"] : typeof body["mfaCode"] === "string" ? body["mfaCode"] : "";
+    if (!challengeId || !code) {
+      json(res, 400, { error: "Missing challengeId or code" });
+      return true;
+    }
+    const outcome = await completeMfaVerification({
+      challengeId,
+      code,
+      mfaLogin,
+      createSession: (identityId, tenantId, attributes) =>
+        authManager.createSession(identityId, tenantId, attributes),
+    });
+    if (outcome.outcome === "unavailable") {
+      json(res, 503, { error: "MFA verification is not configured on this node." });
+      return true;
+    }
+    if (outcome.outcome === "invalid") {
+      json(res, 401, { error: outcome.error });
+      return true;
+    }
+    json(
+      res,
+      200,
+      { success: true, sessionId: outcome.sessionId, identityId: outcome.identityId, mfaVerified: true },
+      { "Set-Cookie": buildSessionCookie(outcome.sessionId) },
+    );
     return true;
   }
 

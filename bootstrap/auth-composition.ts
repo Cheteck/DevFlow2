@@ -12,6 +12,7 @@ import type { SessionStore, Session } from "@mosaix/ports-session-store";
 import type { IdentityStore } from "@mosaix/ports-identity-store";
 import type { CredentialStore } from "@mosaix/ports-credential-store";
 import type { TokenStore } from "@mosaix/ports-token-store";
+import type { EmailPort } from "@mosaix/ports-email";
 import type { IdGeneratorPort } from "@mosaix/ports-id";
 import type { AuthenticationProvider } from "@mosaix/contracts";
 import { InMemoryGuard } from "@mosaix/support";
@@ -45,6 +46,20 @@ export interface AuthCompositionContainer {
   readonly sessionStore: SessionStore;
   /** Token store fourni à la composition, exposé additivement (révocation RGPD). */
   readonly tokenStore?: TokenStore;
+  /**
+   * Identity store fourni à la composition, exposé additivement (Lot 4 :
+   * résolution par e-mail de la récupération de mot de passe). Le Shell le
+   * passe déjà ; l'exposition suit le précédent `tokenStore?` additif.
+   */
+  readonly identityStore?: IdentityStore;
+  /**
+   * Port d'envoi e-mail optionnel de la composition (Lot 4). Absent au boot
+   * Shell actuel : la récupération journalise le lien hors production et
+   * répond honnêtement 503 en production sans expéditeur.
+   */
+  readonly emailPort?: EmailPort;
+  /** Expéditeur des e-mails de réinitialisation quand un `emailPort` est fourni. */
+  readonly emailFrom?: string;
   /** Service MFA Citadelle branché sur le challenge login Shell, exposé additivement quand fourni. */
   readonly mfaLogin?: MfaLoginPort;
 }
@@ -56,6 +71,8 @@ export interface SharedAuthOptions {
   tokenStore?: TokenStore;
   providers?: Map<string, AuthenticationProvider>;
   mfaLogin?: MfaLoginPort;
+  emailPort?: EmailPort;
+  emailFrom?: string;
 }
 
 class InMemorySessionStore implements SessionStore {
@@ -167,6 +184,9 @@ export function getSharedAuthComposition(
     sessionManager,
     sessionStore,
     ...(options?.tokenStore ? { tokenStore: options.tokenStore } : {}),
+    ...(options?.identityStore ? { identityStore: options.identityStore } : {}),
+    ...(options?.emailPort ? { emailPort: options.emailPort } : {}),
+    ...(options?.emailFrom ? { emailFrom: options.emailFrom } : {}),
     ...(options?.mfaLogin ? { mfaLogin: options.mfaLogin } : {}),
   };
 

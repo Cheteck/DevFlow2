@@ -1039,3 +1039,251 @@ export function renderRegisterPage(opts: AuthPageOptions): string {
 
   return authShell("Inscription", activeMode, sharedStyles, formHtml);
 }
+
+// ─── Page Mot de passe oublié (Lot 4) ────────────────────────────────────────
+export function renderForgotPasswordPage(opts: AuthPageOptions): string {
+  const { activeMode, sharedStyles, safeNext } = opts;
+
+  const formHtml = `
+    <div class="space-y-1.5">
+      <h1 class="text-2xl font-bold text-on-surface tracking-tight">Mot de passe oublié ?</h1>
+      <p class="text-sm text-on-surface-variant">Indiquez l’adresse e-mail de votre compte : si un compte existe pour cette adresse, un lien de réinitialisation vous sera envoyé. Il expire dans 15 minutes.</p>
+    </div>
+
+    <div id="forgot-banner" role="alert" class="hidden"></div>
+    <p id="forgot-status" class="auth-sr-only" role="status" aria-live="polite"></p>
+
+    <form id="forgot-form" method="post" action="/forgot-password" class="space-y-4" autocomplete="on" novalidate>
+      <div class="space-y-1">
+        ${floatingField({
+          id: "forgot-email",
+          name: "email",
+          type: "email",
+          autocomplete: "username",
+          inputmode: "email",
+          extraAttrs: 'autocapitalize="none" spellcheck="false"',
+          label: "Adresse e-mail",
+          iconPath: ICON.mail,
+          validIconId: "forgot-email-valid-icon",
+          hintId: "forgot-email-hint",
+          extraInputClass: "pr-10",
+        })}
+        <div id="forgot-email-hint" class="auth-validation-slot text-xs font-mono px-1" aria-live="polite"></div>
+      </div>
+
+      <div class="pt-2">
+        ${submitButton("forgot", "forgot-submit", "Envoyer le lien")}
+      </div>
+    </form>
+
+    <div class="border-t border-outline-variant/20 pt-4 text-center">
+      <p class="text-sm text-on-surface-variant">
+        Vous vous souvenez de votre mot de passe ?
+        <a href="/login?next=${encodeURIComponent(safeNext)}" class="inline-flex items-center min-h-[44px] font-mono font-medium text-primary hover:underline underline-offset-4 ml-1">Se connecter</a>
+      </p>
+    </div>
+
+    <script>
+      (function () {
+        var A = window.MxAuth; if (!A) return;
+        var $ = function (id) { return document.getElementById(id); };
+        var form = $('forgot-form'), banner = $('forgot-banner');
+        var email = $('forgot-email');
+        var emailHint = $('forgot-email-hint'), emailIcon = $('forgot-email-valid-icon');
+        var ui = {
+          btn: $('forgot-submit'), text: $('forgot-btn-text'), icon: $('forgot-btn-icon'),
+          spinner: $('forgot-btn-spinner'), status: $('forgot-status'),
+          idleLabel: 'Envoyer le lien', busyLabel: 'Envoi…'
+        };
+        var busy = false;
+
+        function emailState() {
+          var ok = A.isEmail(email.value);
+          A.setFieldState(email, emailIcon, emailHint, ok ? 'ok' : 'error',
+            ok ? 'Adresse e-mail valide' : 'Format attendu\\u00a0: exemple@domaine.com');
+          return ok;
+        }
+        email.addEventListener('blur', function () {
+          if (email.value.trim()) emailState(); else A.setFieldState(email, emailIcon, emailHint, 'clear');
+        });
+        email.addEventListener('input', function () {
+          A.setFieldState(email, emailIcon, emailHint, 'clear'); A.hideBanner(banner);
+        });
+
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (busy) return;
+          if (!emailState()) { email.focus(); return; }
+
+          busy = true; A.hideBanner(banner); A.setBusy(ui, true);
+          try {
+            var r = await A.postJson('/api/auth/password-reset/request', { email: email.value.trim() });
+            if (r.res.ok) {
+              A.showBanner(banner, 'Si un compte existe pour cette adresse, un lien de réinitialisation vient d’être envoyé. Vérifiez votre boîte e-mail (lien valable 15 minutes).', 'success');
+            } else {
+              A.showBanner(banner, A.errorMessage(r, 'Impossible d’envoyer le lien pour le moment. Réessayez dans un instant.'), 'error');
+            }
+          } catch (ex) {
+            A.showBanner(banner, A.networkMessage(ex), 'error');
+          } finally {
+            busy = false; A.setBusy(ui, false);
+          }
+        });
+      })();
+    </script>`;
+
+  return authShell("Mot de passe oublié", activeMode, sharedStyles, formHtml);
+}
+
+// ─── Page Réinitialisation du mot de passe (Lot 4) ───────────────────────────
+export function renderResetPasswordPage(
+  opts: AuthPageOptions & { token?: string },
+): string {
+  const { activeMode, sharedStyles, safeNext } = opts;
+  const token = opts.token ?? "";
+
+  const formHtml = `
+    <div class="space-y-1.5">
+      <h1 class="text-2xl font-bold text-on-surface tracking-tight">Nouveau mot de passe</h1>
+      <p class="text-sm text-on-surface-variant">Choisissez un nouveau mot de passe pour votre compte. Toutes vos sessions seront fermées : vous devrez vous reconnecter ensuite.</p>
+    </div>
+
+    <div id="reset-banner" role="alert" tabindex="-1" class="hidden"></div>
+    <p id="reset-status" class="auth-sr-only" role="status" aria-live="polite"></p>
+
+    <form id="reset-form" method="post" action="/reset-password" class="space-y-4" autocomplete="on" novalidate>
+      <div class="space-y-1">
+        ${floatingField({
+          id: "reset-password",
+          name: "password",
+          type: "password",
+          autocomplete: "new-password",
+          label: "Nouveau mot de passe",
+          iconPath: ICON.lock,
+          hintId: "reset-password-hint",
+          extraInputClass: "pr-24 font-mono",
+          afterInput: passwordToggle("reset"),
+        })}
+        <div id="reset-password-hint" class="auth-validation-slot text-xs font-mono px-1" aria-live="polite"
+             data-default="8 caractères minimum.">8 caractères minimum.</div>
+      </div>
+
+      <div class="space-y-1">
+        ${floatingField({
+          id: "reset-confirm-password",
+          name: "confirmPassword",
+          type: "password",
+          autocomplete: "new-password",
+          label: "Confirmer le mot de passe",
+          iconPath: ICON.lock,
+          hintId: "reset-confirm-hint",
+          extraInputClass: "pr-24 font-mono",
+          afterInput: passwordToggle("reset-confirm"),
+        })}
+        <div id="reset-confirm-hint" class="auth-validation-slot text-xs font-mono px-1" aria-live="polite"></div>
+      </div>
+
+      <div class="pt-2">
+        ${submitButton("reset", "reset-submit", "Réinitialiser le mot de passe")}
+      </div>
+    </form>
+
+    <div id="reset-success-view" class="hidden space-y-5 p-6 sm:p-8 rounded-3xl border border-success/30 bg-success-container/30 text-center auth-banner-in glass-card">
+      <div aria-hidden="true" class="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center text-success bg-success-container/50 border border-success/35 shadow-lg auth-success-icon">
+        ${icon(ICON.check, "w-7 h-7", 2.5)}
+      </div>
+      <div class="space-y-2">
+        <h2 id="reset-success-title" tabindex="-1" class="text-xl sm:text-2xl font-bold text-on-surface tracking-tight focus:outline-none">Mot de passe mis à jour !</h2>
+        <p class="text-sm text-on-surface-variant max-w-sm mx-auto leading-relaxed">Toutes vos sessions ont été fermées. Connectez-vous avec votre nouveau mot de passe.</p>
+      </div>
+      <div class="pt-2">
+        <a href="/login?next=${encodeURIComponent(safeNext)}"
+          class="auth-submit inline-flex items-center justify-center gap-2 w-full min-h-[48px] px-6 rounded-xl font-bold tracking-wide text-sm bg-primary-solid text-on-primary hover:bg-primary/90 shadow-lg shadow-primary/25 transition-all">
+          Aller à la connexion
+          ${icon(ICON.arrow, "w-4 h-4", 2.5)}
+        </a>
+      </div>
+    </div>
+
+    <div class="border-t border-outline-variant/20 pt-4 text-center">
+      <p class="text-sm text-on-surface-variant">
+        Lien expiré ?
+        <a href="/forgot-password" class="inline-flex items-center min-h-[44px] font-mono font-medium text-primary hover:underline underline-offset-4 ml-1">Demander un nouveau lien</a>
+      </p>
+    </div>
+
+    <script>
+      (function () {
+        var A = window.MxAuth; if (!A) return;
+        var resetToken = ${jsonForScript(token)};
+        try {
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+        } catch (e) { /* barre d'adresse non nettoyable : le token reste hors des champs */ }
+        var $ = function (id) { return document.getElementById(id); };
+        var form = $('reset-form'), banner = $('reset-banner'), success = $('reset-success-view');
+        var pass = $('reset-password'), confirm = $('reset-confirm-password');
+        var passHint = $('reset-password-hint'), confirmHint = $('reset-confirm-hint');
+        var ui = {
+          btn: $('reset-submit'), text: $('reset-btn-text'), icon: $('reset-btn-icon'),
+          spinner: $('reset-btn-spinner'), status: $('reset-status'),
+          idleLabel: 'Réinitialiser le mot de passe', busyLabel: 'Mise à jour…'
+        };
+        var busy = false, done = false;
+        var PWD_MSG = 'Le mot de passe doit comporter au moins 8 caractères.';
+        var MISMATCH_MSG = 'Les mots de passe ne correspondent pas.';
+
+        A.bindPasswordToggle(pass, $('reset-toggle-pwd'), $('reset-icon-show'), $('reset-icon-hide'), $('reset-toggle-text'));
+        A.bindPasswordToggle(confirm, $('reset-confirm-toggle-pwd'), $('reset-confirm-icon-show'), $('reset-confirm-icon-hide'), $('reset-confirm-toggle-text'));
+
+        pass.addEventListener('input', function () {
+          A.setFieldState(pass, null, passHint, 'clear'); A.hideBanner(banner);
+        });
+        confirm.addEventListener('input', function () {
+          A.setFieldState(confirm, null, confirmHint, 'clear'); A.hideBanner(banner);
+        });
+
+        if (!resetToken) {
+          A.showBanner(banner, 'Ce lien est invalide ou a expiré.', 'error', 'Demander un nouveau lien', '/forgot-password');
+        }
+
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (busy || done) return;
+
+          var pwdOk = pass.value.length >= 8 && pass.value.length <= 200;
+          if (!pwdOk) A.setFieldState(pass, null, passHint, 'error', PWD_MSG);
+          var matchOk = confirm.value === pass.value;
+          if (!matchOk) A.setFieldState(confirm, null, confirmHint, 'error', MISMATCH_MSG);
+          if (!pwdOk) { pass.focus(); return; }
+          if (!matchOk) { confirm.focus(); return; }
+          if (!resetToken) {
+            A.showBanner(banner, 'Ce lien est invalide ou a expiré.', 'error', 'Demander un nouveau lien', '/forgot-password');
+            return;
+          }
+
+          busy = true; A.hideBanner(banner); A.setBusy(ui, true);
+          try {
+            var r = await A.postJson('/api/auth/password-reset/reset', { token: resetToken, newPassword: pass.value });
+            if (r.res.ok) {
+              done = true;
+              pass.value = ''; confirm.value = '';
+              form.classList.add('hidden');
+              success.classList.remove('hidden');
+              $('reset-success-title').focus();
+            } else {
+              A.showBanner(banner, A.errorMessage(r, 'Lien invalide ou expiré. Demandez un nouveau lien.'), 'error', 'Mot de passe oublié ?', '/forgot-password');
+              pass.focus();
+            }
+          } catch (ex) {
+            A.showBanner(banner, A.networkMessage(ex), 'error');
+          } finally {
+            if (!done) { busy = false; A.setBusy(ui, false); }
+          }
+        });
+      })();
+    </script>`;
+
+  return authShell("Réinitialisation du mot de passe", activeMode, sharedStyles, formHtml);
+}

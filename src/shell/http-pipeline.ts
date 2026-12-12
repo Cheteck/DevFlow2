@@ -76,7 +76,12 @@ import {
   setBacActivationService,
   isBacActivationEnabled,
 } from "./bac-access.js";
-import { renderLoginPage, renderRegisterPage } from "./pages/auth-pages.js";
+import {
+  renderForgotPasswordPage,
+  renderLoginPage,
+  renderRegisterPage,
+  renderResetPasswordPage,
+} from "./pages/auth-pages.js";
 import {
   buildSearchEntries,
   normalizeSearchTab,
@@ -1342,7 +1347,9 @@ async function handleRequest(
         !isSafeMethod(req.method ?? "GET") &&
         (hasCookie(req.headers.cookie, SESSION_COOKIE_NAME) ||
           pathname === "/api/auth/login" ||
-          pathname === "/api/auth/register")
+          pathname === "/api/auth/register" ||
+          pathname === "/api/auth/password-reset/request" ||
+          pathname === "/api/auth/password-reset/reset")
       ) {
         const forwardedProto = req.headers["x-forwarded-proto"];
         const expectedOrigin = resolveExpectedOrigin({
@@ -1417,9 +1424,15 @@ async function handleRequest(
         return true;
       }
 
-      // 4b. Public auth pages (login + public registration, both functional).
-      // Authenticated/demo sessions have no business here → back to `next`.
-      if (pathname === "/login" || pathname === "/register") {
+      // 4b. Public auth pages (login + public registration + Lot 4 password
+      // recovery, all functional). Authenticated/demo sessions have no
+      // business here → back to `next` (same 302 as login/register).
+      if (
+        pathname === "/login" ||
+        pathname === "/register" ||
+        pathname === "/forgot-password" ||
+        pathname === "/reset-password"
+      ) {
         if (req.method !== "GET") {
           res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
           res.end("Method not allowed");
@@ -1438,13 +1451,29 @@ async function handleRequest(
                 sharedStyles,
                 safeNext,
                 requestUrl: req.url,
+                recoveryHref: "/forgot-password",
               })
-            : renderRegisterPage({
-                activeMode: currentThemeMode,
-                sharedStyles,
-                safeNext,
-                requestUrl: req.url,
-              });
+            : pathname === "/register"
+              ? renderRegisterPage({
+                  activeMode: currentThemeMode,
+                  sharedStyles,
+                  safeNext,
+                  requestUrl: req.url,
+                })
+              : pathname === "/forgot-password"
+                ? renderForgotPasswordPage({
+                    activeMode: currentThemeMode,
+                    sharedStyles,
+                    safeNext,
+                    requestUrl: req.url,
+                  })
+                : renderResetPasswordPage({
+                    activeMode: currentThemeMode,
+                    sharedStyles,
+                    safeNext,
+                    requestUrl: req.url,
+                    token: parsedUrl.searchParams.get("token") ?? "",
+                  });
         sendHtml(res, html);
         return true;
       }
