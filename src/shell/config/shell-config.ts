@@ -44,6 +44,12 @@ export interface NavItem {
   route: string;
   icon?: string;
   category?: string;
+  /**
+   * Ordre d'affichage explicite dans la navigation primaire (croissant).
+   * Absent = après les items ordonnés, dans l'ordre de déclaration.
+   * Préférence d'affichage uniquement : jamais une autorisation.
+   */
+  order?: number;
   visible?: boolean;
   /** Permission requise pour voir l'item (validée côté serveur, pas par le Shell). */
   permission?: string;
@@ -75,6 +81,13 @@ export interface BacContribution {
   route: string;
   /** Icône Material Symbols ou emoji (optionnel). */
   icon?: string;
+  /**
+   * Ordre d'affichage explicite du BAC dans la navigation primaire
+   * (rail, palette, tiroir mobile, recherche — croissant). Absent = après
+   * les BAC ordonnés, dans l'ordre de déclaration de `bacContributions`.
+   * Préférence de présentation uniquement : jamais une autorisation.
+   */
+  order?: number;
   /** Identifiant du thème associé (optionnel). */
   themeId?: string;
   /**

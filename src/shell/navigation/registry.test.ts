@@ -408,4 +408,35 @@ describe("buildShellNavigationViewModel", () => {
     const vm = buildShellNavigationViewModel(config, member, "/imperia");
     expect(vm.items.some((item) => item.id === "imperia")).toBe(false);
   });
+
+  it("trie les destinations par order explicite croissant, égalités départagées par la déclaration, sans order en dernier", () => {
+    const ordered: ShellConfiguration = {
+      ...config,
+      bacContributions: config.bacContributions.map((bac) =>
+        bac.id === "commerce"
+          ? { ...bac, order: 20 }
+          : bac.id === "solara"
+            ? { ...bac, order: 10 }
+            : bac.id === "imperia"
+              ? { ...bac, order: 10 }
+              : bac,
+      ),
+    };
+
+    const memberVm = buildShellNavigationViewModel(ordered, member, "/");
+    expect(memberVm.items.map((item) => item.id)).toEqual([
+      "solara",
+      "commerce",
+      "home",
+    ]);
+
+    // À order égal (10), solara précède imperia : ordre de déclaration stable.
+    const adminVm = buildShellNavigationViewModel(ordered, admin, "/");
+    expect(adminVm.items.map((item) => item.id)).toEqual([
+      "solara",
+      "imperia",
+      "commerce",
+      "home",
+    ]);
+  });
 });

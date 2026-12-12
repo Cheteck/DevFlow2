@@ -10,6 +10,7 @@
  *   const { config } = await loader.load();
  */
 
+import { ConsoleLogger } from "@mosaix/core";
 import type { ShellConfiguration } from "./shell-config.js";
 import { MINIMAL_SHELL_CONFIG, resolveBacActions } from "./shell-config.js";
 import * as fs from "node:fs";
@@ -19,6 +20,8 @@ import * as path from "node:path";
 export interface ShellConfigLoader {
   load(): Promise<ShellConfigResult>;
 }
+
+const logger = new ConsoleLogger("warn", { component: "ShellConfigLoader" });
 
 /** Résultat de chargement avec métadonnées. */
 export interface ShellConfigResult {
@@ -129,6 +132,9 @@ export class FileShellConfigLoader implements ShellConfigLoader {
       route: typeof i.route === "string" ? i.route : "/",
       icon: typeof i.icon === "string" ? i.icon : undefined,
       category: typeof i.category === "string" ? i.category : undefined,
+      ...(typeof i.order === "number" && Number.isFinite(i.order)
+        ? { order: i.order }
+        : {}),
       visible: i.visible !== undefined ? Boolean(i.visible) : true,
       permission: typeof i.permission === "string" ? i.permission : undefined,
     };
@@ -191,6 +197,9 @@ export class FileShellConfigLoader implements ShellConfigLoader {
       id: typeof b.id === "string" ? b.id : "",
       name: typeof b.name === "string" ? b.name : "",
       route: typeof b.route === "string" ? b.route : "/",
+      ...(typeof b.order === "number" && Number.isFinite(b.order)
+        ? { order: b.order }
+        : {}),
       themeId: typeof b.themeId === "string" ? b.themeId : undefined,
       visibleInNavigation: b.visibleInNavigation !== undefined ? Boolean(b.visibleInNavigation) : true,
       audience,
@@ -224,7 +233,7 @@ export class FileShellConfigLoader implements ShellConfigLoader {
   }
 
   private warn(message: string): void {
-    console.warn(`[ShellConfig] ${message}`);
+    logger.warn(`[ShellConfig] ${message}`);
   }
 
   private normalizeBacActionGroup(

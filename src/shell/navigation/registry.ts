@@ -33,6 +33,12 @@ export interface NavRegistryEntry {
   label: string;
   icon?: string;
   route: string;
+  /**
+   * Ordre d'affichage explicite (déclaration `order` du NavItem ou du BAC).
+   * Absent = après les entrées ordonnées, ordre de déclaration conservé.
+   * Les actions héritent de l'`order` de leur BAC pour rester groupées.
+   */
+  order?: number;
   permission?: string;
   /**
    * Permissions déclaratives du BAC (toutes requises pour l'affichage).
@@ -86,6 +92,7 @@ function fromNavItem(item: NavItem): NavRegistryEntry {
     label: item.label,
     icon: item.icon,
     route: item.route,
+    ...(item.order !== undefined ? { order: item.order } : {}),
     permission: item.permission,
     requiresAuth: Boolean(item.permission),
     adminOnly: false,
@@ -108,6 +115,7 @@ function fromBac(bac: BacContribution): NavRegistryEntry {
     label: bac.name,
     icon: bac.icon,
     route: bac.route,
+    ...(bac.order !== undefined ? { order: bac.order } : {}),
     requiresAuth:
       audience === "authenticated" && !publicViews.includes(bac.defaultView ?? ""),
     adminOnly: rule.adminOnly === true,
@@ -133,6 +141,7 @@ function fromAction(
     label: action.label,
     icon: action.icon,
     route: action.route ?? "#",
+    ...(bac.order !== undefined ? { order: bac.order } : {}),
     permission: action.permission,
     // Une action sans permission hérite de l'audience du BAC ; une action
     // protégée par permission exige toujours une session.
@@ -150,7 +159,14 @@ function fromAction(
   };
 }
 
-/** Construit le registre complet, y compris les entrées non visibles. */
+/**
+ * Construit le registre complet, y compris les entrées non visibles.
+ *
+ * Ordre de toutes les surfaces (D03) : `order` explicite croissant, puis
+ * ordre de déclaration (les entrées sans `order` restent après les ordonnées,
+ * dans leur séquence initiale — tri stable par index). Les actions héritant
+ * de l'`order` de leur BAC restent groupées avec sa destination.
+ */
 export function buildNavRegistry(config: ShellConfiguration): NavRegistryEntry[] {
   const entries: NavRegistryEntry[] = [];
   const seenActionIds = new Set<string>();
@@ -173,7 +189,14 @@ export function buildNavRegistry(config: ShellConfiguration): NavRegistryEntry[]
       entries.push(fromAction(action, bac));
     }
   }
-  return entries;
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort(
+      (a, b) =>
+        (a.entry.order ?? Number.POSITIVE_INFINITY) -
+          (b.entry.order ?? Number.POSITIVE_INFINITY) || a.index - b.index,
+    )
+    .map(({ entry }) => entry);
 }
 
 /**

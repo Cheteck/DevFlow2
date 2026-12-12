@@ -257,12 +257,15 @@ describe("Phase 0 — Invariant 4 : une contribution publique fonctionne sans se
     }
   });
 
-  it("les contributions publiques apparaissent dans la navigation anonyme", () => {
+  it("les contributions publiques visibles apparaissent dans la navigation anonyme", () => {
     const ids = resolveConfigNav(config, anonymousViewer).map(
       (entry) => entry.id,
     );
     expect(ids).toContain("commerce");
-    expect(ids).toContain("developer-portal");
+    // developer-portal est public mais volontairement masqué de la navigation
+    // (visibleInNavigation: false) : l'accès direct anonyme reste autorisé,
+    // vérifié par le test précédent — masquer l'entrée ne ferme pas la porte.
+    expect(ids).not.toContain("developer-portal");
   });
 });
 

@@ -6,6 +6,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import {
+  renderCommandPaletteModal,
   renderMobileCreateSheet,
   renderMobileNotificationsSheet,
   renderMobileBottomNav,
@@ -15,7 +16,10 @@ import {
   renderUserMenuDrawer,
   PRIMARY_RAIL_SHARED_CSS,
 } from "./renderer.js";
-import type { ShellSecondaryNavViewModel } from "./config/view-models.js";
+import type {
+  ShellPrimaryNavViewModel,
+  ShellSecondaryNavViewModel,
+} from "./config/view-models.js";
 import { getShellClientScripts } from "./client/shell-client-scripts.js";
 import { ANONYMOUS_NAV_PROFILE } from "./bac-access.js";
 import { buildNavProfile } from "./bac-access.js";
@@ -352,6 +356,39 @@ describe("primary sidebar", () => {
     expect(guest).not.toContain('href="/imperia"');
     expect(guest).not.toContain('href="/subscription"');
     expect(guest).not.toContain('href="/portfolio"');
+  });
+
+  it("rend rail et palette dans l'ordre du ViewModel fourni, pas dans l'ordre de découverte", () => {
+    // Ordre volontairement inverse de l'ordre alphabétique des dossiers
+    // (beam, commerce, spaces) : seul le ViewModel doit faire foi.
+    const item = (id: string, route: string) => ({
+      id,
+      label: id,
+      route,
+      active: false,
+      visible: true,
+    });
+    const primaryNav: ShellPrimaryNavViewModel = {
+      items: [
+        item("spaces", "/spaces"),
+        item("commerce", "/commerce"),
+        item("beam", "/beam"),
+      ],
+      branding: { platformName: "MosaiX", defaultThemeId: "mosaix-default" },
+    };
+    const bacHrefs = (html: string): string[] =>
+      [...html.matchAll(/href="\/(spaces|commerce|beam)"/g)].map((m) => m[0]);
+
+    expect(bacHrefs(renderPrimarySidebar(MEMBER, "/", null, primaryNav))).toEqual([
+      'href="/spaces"',
+      'href="/commerce"',
+      'href="/beam"',
+    ]);
+    expect(bacHrefs(renderCommandPaletteModal(primaryNav, MEMBER))).toEqual([
+      'href="/spaces"',
+      'href="/commerce"',
+      'href="/beam"',
+    ]);
   });
 });
 

@@ -15,6 +15,7 @@
   "bacContributions": [
     {
       "id": "commerce",
+      "order": 60,
       "name": "Boutique",
       "route": "/commerce",
       "visibleInNavigation": true,
@@ -29,6 +30,7 @@
     },
     {
       "id": "solara",
+      "order": 10,
       "name": "Solara Social",
       "route": "/solara",
       "visibleInNavigation": true,
@@ -47,6 +49,7 @@
     },
     {
       "id": "booking",
+      "order": 50,
       "name": "Recherche",
       "route": "/booking",
       "visibleInNavigation": true,
@@ -57,6 +60,7 @@
     },
     {
       "id": "avanza",
+      "order": 30,
       "name": "Avenza",
       "route": "/avanza",
       "visibleInNavigation": true,
@@ -68,6 +72,7 @@
     },
     {
       "id": "spaces",
+      "order": 40,
       "name": "Espaces",
       "route": "/spaces",
       "visibleInNavigation": true,
@@ -84,6 +89,7 @@
     },
     {
       "id": "beam",
+      "order": 20,
       "name": "Messagerie",
       "route": "/beam",
       "visibleInNavigation": true,
@@ -94,6 +100,7 @@
     },
     {
       "id": "portfolio",
+      "order": 70,
       "name": "Portfolio",
       "route": "/portfolio",
       "visibleInNavigation": true,
@@ -109,6 +116,7 @@
     },
     {
       "id": "citadelle",
+      "order": 100,
       "name": "Citadelle (Sécurité)",
       "route": "/citadelle",
       "visibleInNavigation": true,
@@ -131,6 +139,7 @@
     },
     {
       "id": "shell_search",
+      "order": 130,
       "name": "Recherche",
       "route": "/search",
       "visibleInNavigation": false,
@@ -144,6 +153,7 @@
     },
     {
       "id": "imperia",
+      "order": 140,
       "name": "Gouvernance",
       "route": "/imperia",
       "visibleInNavigation": true,
@@ -159,9 +169,10 @@
     },
     {
       "id": "developer-portal",
+      "order": 120,
       "name": "Portail Développeur",
       "route": "/developer-portal",
-      "visibleInNavigation": true,
+      "visibleInNavigation": false,
       "audience": "public",
       "publicViews": ["catalog", "docs", "library", "search", "changelog", "adr", "architecture", "agent"],
       "defaultView": "catalog",
@@ -176,6 +187,7 @@
     },
     {
       "id": "solidarity",
+      "order": 90,
       "name": "Solidarité d'Urgence",
       "route": "/solidarity",
       "visibleInNavigation": true,
@@ -197,6 +209,7 @@
     },
     {
       "id": "subscription",
+      "order": 80,
       "name": "Abonnements & Facturation",
       "route": "/subscription",
       "visibleInNavigation": false,
@@ -207,6 +220,7 @@
     },
     {
       "id": "shifty",
+      "order": 110,
       "name": "Shifty",
       "route": "/shifty",
       "visibleInNavigation": false,

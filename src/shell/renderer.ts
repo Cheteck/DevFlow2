@@ -114,6 +114,30 @@ function getUserPermissions(user?: UserProfile): string[] {
   return [];
 }
 
+/**
+ * Apps triées selon la séquence explicite d'ids fournis (items du ViewModel
+ * de navigation, ou `allowedBacs` du profil en repli) — jamais selon l'ordre
+ * de découverte des dossiers. Ids inconnus ignorés, doublons dédupliqués :
+ * la liste `apps` ne sert que de réservoir de métadonnées (icône, nom).
+ */
+function appsInOrder(ids: readonly string[]): typeof apps {
+  const byId = new Map<string, (typeof apps)[number]>();
+  for (const app of apps) {
+    byId.set(app.id, app);
+    byId.set(app.id.replace(/^@(?:apps|ijideals)\//, ""), app);
+  }
+  const seen = new Set<string>();
+  const ordered: (typeof apps)[number][] = [];
+  for (const rawId of ids) {
+    const cleanId = rawId.replace(/^@(?:apps|ijideals)\//, "");
+    const app = byId.get(rawId) ?? byId.get(cleanId);
+    if (!app || seen.has(app.id)) continue;
+    seen.add(app.id);
+    ordered.push(app);
+  }
+  return ordered;
+}
+
 // -----------------------------------------------------------------------------
 // PRIMARY SIDEBAR RENDERER (FILTERED BY BAC AUTHORIZATION & FEATURE FLAGS)
 // -----------------------------------------------------------------------------
@@ -131,19 +155,13 @@ export function renderPrimarySidebar(
   // Sinon, comportement historique avec filtrage local (déprécié, voir finding P0).
   let allowedApps: typeof apps;
   if (primaryNav) {
-    const visibleIds = new Set(primaryNav.items.map((i) => i.id));
-    allowedApps = apps.filter((app) => {
-      const cleanId = app.id.replace(/^@(?:apps|ijideals)\//, "");
-      return visibleIds.has(app.id) || visibleIds.has(cleanId);
-    });
+    // Même projection que tiroir mobile et recherche (D03) : l'ordre des
+    // items fait foi, `apps` ne fournit que les métadonnées par identifiant.
+    allowedApps = appsInOrder(primaryNav.items.map((i) => i.id));
   } else {
     const userBacs = getUserAllowedBacs(user);
-    allowedApps = apps.filter((app) => {
+    allowedApps = appsInOrder(userBacs).filter((app) => {
       const cleanId = app.id.replace(/^@(?:apps|ijideals)\//, "");
-      const isAllowedByRole =
-        userBacs.includes(app.id) ||
-        userBacs.includes(cleanId);
-      if (!isAllowedByRole) return false;
       const flagKey =
         app.featureFlag || `apps.${cleanId}.enabled`;
       return platformFeatureFlags.isEnabledSync(flagKey, true);
@@ -1560,24 +1578,12 @@ export function renderCommandPaletteModal(
   primaryNav?: ShellPrimaryNavViewModel,
   user?: UserProfile,
 ): string {
-  // D01/D02 : la palette consomme la même projection que le rail. Aucune
-  // application masquée par la politique d'accès n'est proposée ici.
-  const visibleIds = new Set(
-    (primaryNav?.items ?? []).flatMap((item) => {
-      const clean = item.id.replace(/^@(?:apps|ijideals)\//, "");
-      return [item.id, clean];
-    }),
-  );
-  const fallbackBacs = getUserAllowedBacs(user);
+  // D01/D02 : la palette consomme la même projection que le rail, dans le
+  // même ordre. Aucune application masquée par la politique d'accès n'est
+  // proposée ici.
   const visibleApps = primaryNav
-    ? apps.filter((app) => {
-        const clean = app.id.replace(/^@(?:apps|ijideals)\//, "");
-        return visibleIds.has(app.id) || visibleIds.has(clean);
-      })
-    : apps.filter((app) => {
-        const clean = app.id.replace(/^@(?:apps|ijideals)\//, "");
-        return fallbackBacs.includes(app.id) || fallbackBacs.includes(clean);
-      });
+    ? appsInOrder(primaryNav.items.map((item) => item.id))
+    : appsInOrder(getUserAllowedBacs(user));
 
   return `
     <!-- Command Palette Overlay -->
