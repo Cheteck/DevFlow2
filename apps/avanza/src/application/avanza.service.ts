@@ -33,7 +33,11 @@ import type {
   DelegateSessionResult,
   EventResourceCommitment,
   EventSession,
+  CreateIncidentLinkInput,
+  CreateIncidentLinkResult,
+  EventIncidentLink,
   GetSeriesResult,
+  ListIncidentLinksResult,
   ListSessionRegistrationsResult,
   RegisterSessionResult,
   SpaceCollaboration,
@@ -49,6 +53,7 @@ import type {
   GeonPlacePort,
   GeonPlaceSummary,
 } from "./ports/geon-place.port.js";
+import type { SolidarityIncidentPort } from "./ports/solidarity-incident.port.js";
 import {
   NOOP_AVANZA_PUBLICATION_READER,
   type AvanzaPublicationReaderPort,
@@ -82,6 +87,7 @@ import {
   SessionNotFoundError,
   SessionRegistrationNotFoundError,
   BookingUnavailableError,
+  IncidentLinkNotFoundError,
 } from "../domain/avanza.errors.js";
 import {
   assertValidIanaTimezone,
@@ -119,6 +125,8 @@ export interface AvanzaServiceOptions {
   delegationReadTimeoutMs?: number;
   /** Phase 5 P5.2 : résolution/validation des lieux Geon référencés (absent = dégradé explicite en lecture, refus en écriture). */
   geonPlacePort?: GeonPlacePort;
+  /** Phase 5 P5.4 : validation d'existence des incidents Solidarity référencés (absent = liens refusés fail-closed). */
+  solidarityIncidentPort?: SolidarityIncidentPort;
 }
 
 /**
@@ -136,6 +144,7 @@ export class AvanzaService {
 
   private readonly bookingSessionPort?: BookingSessionPort;
   private readonly geonPlacePort?: GeonPlacePort;
+  private readonly solidarityIncidentPort?: SolidarityIncidentPort;
   private readonly delegationReadTimeoutMs: number;
   /** Horloge monotone d'inscription : garantit un `createdAt` strictement
    *  croissant par instance pour un FIFO déterministe (les collisions à la
@@ -156,6 +165,7 @@ export class AvanzaService {
       this.options.publicationReader ?? NOOP_AVANZA_PUBLICATION_READER;
     this.bookingSessionPort = options.bookingSessionPort;
     this.geonPlacePort = options.geonPlacePort;
+    this.solidarityIncidentPort = options.solidarityIncidentPort;
     this.delegationReadTimeoutMs = options.delegationReadTimeoutMs ?? 5000;
   }
 
@@ -2860,6 +2870,117 @@ export class AvanzaService {
       perOccurrence,
       sources: [...mergedSources.values()],
     };
+  }
+
+  /**
+   * Création d'un lien événement↔incident Solidarity (P5.4, D-P5-4) :
+   * organisateur de l'événement uniquement ; existence de l'incident validée
+   * via le port Solidarity (fail-closed : port absent, erreur ou incident
+   * introuvable ⇒ refus, rien n'est persisté). Rejeu de la même paire ⇒
+   * retour idempotent du lien existant. Solidarity reste seul propriétaire
+   * de l'incident — aucune donnée d'incident n'est copiée.
+   */
+  async createIncidentLink(
+    eventId: string,
+    input: CreateIncidentLinkInput,
+    context: ActorContext,
+  ): Promise<CreateIncidentLinkResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    if (!input.incidentRef?.trim()) {
+      throw new AvanzaValidationError("incidentRef requis.");
+    }
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      const existing = await this.repository.getIncidentLinkByPair(eventId, input.incidentRef);
+      if (existing) return { link: existing, replayed: true };
+      if (!this.solidarityIncidentPort) {
+        throw new AvanzaValidationError(
+          "Port Solidarity indisponible sur cet hôte : création de lien refusée (fail-closed).",
+        );
+      }
+      let exists = false;
+      try {
+        exists = await this.solidarityIncidentPort.incidentExists(input.incidentRef);
+      } catch {
+        exists = false;
+      }
+      if (!exists) {
+        throw new AvanzaValidationError(
+          "Incident introuvable ou Solidarity indisponible (création refusée, fail-closed).",
+        );
+      }
+      const link: EventIncidentLink = {
+        id: crypto.randomUUID(),
+        eventId,
+        incidentRef: input.incidentRef,
+        kind: input.kind,
+        createdBy: actor,
+        createdAt: new Date().toISOString(),
+      };
+      await this.repository.saveIncidentLink(link);
+      await this.audit(actor, "incident.linked", eventId, {
+        linkId: link.id,
+        incidentRef: link.incidentRef,
+      });
+      return { link, replayed: false };
+    });
+  }
+
+  /**
+   * Lecture des liens incident d'un événement (P5.4) : gate de visibilité de
+   * l'événement d'abord ; chaque référence est résolue via le port — une
+   * référence morte/indisponible est signalée `resolved:false` (historique
+   * conservé, jamais purgé), jamais assimilée à une absence initiale.
+   */
+  async listIncidentLinks(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<ListIncidentLinksResult> {
+    await this.getEventVisible(eventId, actor ?? null);
+    const links = await this.repository.listIncidentLinksByEvent(eventId);
+    if (!this.solidarityIncidentPort) {
+      return {
+        links: links.map((link) => ({ link, resolved: false })),
+        degraded: links.length > 0,
+      };
+    }
+    const port = this.solidarityIncidentPort;
+    let degraded = false;
+    const views: ListIncidentLinksResult["links"] = [];
+    for (const link of links) {
+      try {
+        views.push({ link, resolved: await port.incidentExists(link.incidentRef) });
+      } catch {
+        degraded = true;
+        views.push({ link, resolved: false });
+      }
+    }
+    return { links: views, degraded };
+  }
+
+  /** Désassociation d'un incident (P5.4) : organisateur uniquement, scope vérifié. */
+  async unlinkIncidentLink(
+    eventId: string,
+    linkId: string,
+    context: ActorContext,
+  ): Promise<void> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      const link = await this.repository.getIncidentLink(linkId);
+      if (!link || link.eventId !== eventId) throw new IncidentLinkNotFoundError(linkId);
+      await this.repository.deleteIncidentLink(linkId);
+      await this.audit(actor, "incident.unlinked", eventId, {
+        linkId,
+        incidentRef: link.incidentRef,
+      });
+    });
   }
 
   /**

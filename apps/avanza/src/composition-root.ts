@@ -21,8 +21,10 @@ export {
   BookingUnavailableError,
   ForbiddenEventActionError,
   GeonUnavailableError,
+  IncidentLinkNotFoundError,
 } from "./application/avanza-application-errors.js";
 export type { GeonPlacePort } from "./application/ports/geon-place.port.js";
+export type { SolidarityIncidentPort } from "./application/ports/solidarity-incident.port.js";
 export type { BookingSessionPort } from "./application/ports/booking-session.port.js";
 export type { ActorReference } from "./domain/avanza.model.js";
 export { avenzaAdminPages } from "./presentation/admin-pages.js";
@@ -51,8 +53,11 @@ export function createAvenzaWiredController(
   db: DatabasePort,
   bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
   geonPlacePort?: import("./application/ports/geon-place.port.js").GeonPlacePort,
+  solidarityIncidentPort?: import("./application/ports/solidarity-incident.port.js").SolidarityIncidentPort,
 ): AvanzaController {
-  return new AvanzaController(createAvenzaWiredService(db, bookingSessionPort, geonPlacePort));
+  return new AvanzaController(
+    createAvenzaWiredService(db, bookingSessionPort, geonPlacePort, solidarityIncidentPort),
+  );
 }
 
 /**
@@ -64,10 +69,12 @@ export function createAvenzaWiredService(
   db: DatabasePort,
   bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
   geonPlacePort?: import("./application/ports/geon-place.port.js").GeonPlacePort,
+  solidarityIncidentPort?: import("./application/ports/solidarity-incident.port.js").SolidarityIncidentPort,
 ): AvanzaService {
   return new AvanzaService(new OrmAvanzaRepository(db), {
     ...(bookingSessionPort ? { bookingSessionPort } : {}),
     ...(geonPlacePort ? { geonPlacePort } : {}),
+    ...(solidarityIncidentPort ? { solidarityIncidentPort } : {}),
   });
 }
 
@@ -76,6 +83,10 @@ export function mountAvanzaWiredRoutes(
   db: DatabasePort,
   bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
   geonPlacePort?: import("./application/ports/geon-place.port.js").GeonPlacePort,
+  solidarityIncidentPort?: import("./application/ports/solidarity-incident.port.js").SolidarityIncidentPort,
 ): void {
-  mountAvanzaControllerRoutes(router, createAvenzaWiredController(db, bookingSessionPort, geonPlacePort));
+  mountAvanzaControllerRoutes(
+    router,
+    createAvenzaWiredController(db, bookingSessionPort, geonPlacePort, solidarityIncidentPort),
+  );
 }

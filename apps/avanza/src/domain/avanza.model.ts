@@ -594,6 +594,37 @@ export interface SeriesReport {
   sources: ReportSourceStatus[];
 }
 
+/** Lien événement↔incident Solidarity (P5.4, D-P5-4) : référence opaque, Solidarity reste autorité. */
+export interface EventIncidentLink {
+  id: string;
+  eventId: string;
+  incidentRef: string;
+  kind?: string;
+  createdBy: ActorReference;
+  createdAt: string;
+}
+
+export interface CreateIncidentLinkInput {
+  incidentRef: string;
+  kind?: string;
+}
+
+export interface IncidentLinkView {
+  link: EventIncidentLink;
+  /** false = référence morte/indisponible signalée (historique conservé, jamais purgé). */
+  resolved: boolean;
+}
+
+export interface CreateIncidentLinkResult {
+  link: EventIncidentLink;
+  replayed: boolean;
+}
+
+export interface ListIncidentLinksResult {
+  links: IncidentLinkView[];
+  degraded: boolean;
+}
+
 /**
  * Phase 4c (D-C2/D-C6) : lien canonique Avenza↔Booking d'une session
  * déléguée. Autorité du lien côté Avenza ; aucune copie de disponibilité ni

@@ -25,6 +25,7 @@ import type { AvanzaService } from "../../application/avanza.service.js";
 import type {
   ActorReference,
   CreateEventInput,
+  CreateIncidentLinkInput,
   CreateSeriesInput,
   CreateSessionInput,
   DelegateSessionInput,
@@ -40,6 +41,7 @@ import {
   ForbiddenEventActionError,
   InvalidEventTransitionError,
   InvitationNotFoundError,
+  IncidentLinkNotFoundError,
   ParticipationNotFoundError,
   SeriesIdempotencyConflictError,
   SeriesNotFoundError,
@@ -112,6 +114,7 @@ export class AvanzaController extends Controller {
       err instanceof CollaborationNotFoundError ||
       err instanceof InvitationNotFoundError ||
       err instanceof SeriesNotFoundError ||
+      err instanceof IncidentLinkNotFoundError ||
       err instanceof SessionNotFoundError ||
       err instanceof SessionRegistrationNotFoundError ||
       err instanceof EventNotVisibleError
@@ -401,6 +404,57 @@ export class AvanzaController extends Controller {
       if (!id) return this.badRequest("Paramètre id manquant");
       const report = await this.service.getEventReport(id, { actor: actorOf(req) });
       return this.json({ success: true, report });
+    });
+  }
+
+  /**
+   * Création d'un lien événement↔incident Solidarity (P5.4) : organisateur
+   * vérifié au service (existence de l'incident validée fail-closed via le
+   * port Solidarity) ; rejeu de la même paire ⇒ 200 sans écriture.
+   */
+  async createIncidentLink(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const input = bodyOf<CreateIncidentLinkInput>(req);
+      if (!input.incidentRef?.trim()) return this.badRequest("incidentRef requis");
+      const result = await this.service.createIncidentLink(
+        id,
+        input as CreateIncidentLinkInput,
+        { actor: actorOf(req) },
+      );
+      return this.json(
+        { success: true, link: result.link, replayed: result.replayed },
+        result.replayed ? 200 : 201,
+      );
+    });
+  }
+
+  /**
+   * Lecture des liens incident (P5.4) : gate de visibilité de l'événement au
+   * service ; références mortes/indisponibles signalées `resolved:false`
+   * (historique conservé), dégradation explicite si le port est absent.
+   */
+  async listIncidentLinks(req: HttpRequest): Promise<HttpResponse> {
+    return this.unguarded(async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const result = await this.service.listIncidentLinks(
+        id,
+        req.principal ? actorOf(req) : null,
+      );
+      return this.json({ success: true, links: result.links, degraded: result.degraded });
+    });
+  }
+
+  /** Désassociation d'un incident (P5.4) : organisateur vérifié au service, scope événement contrôlé. */
+  async unlinkIncidentLink(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      const linkId = req.params?.["linkId"];
+      if (!id || !linkId) return this.badRequest("Paramètres id/linkId manquants");
+      await this.service.unlinkIncidentLink(id, linkId, { actor: actorOf(req) });
+      return this.json({ success: true, unlinked: true });
     });
   }
 
@@ -799,6 +853,11 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.get(`${prefix}/avanza/series/:id`, (req) => controller.getSeries(req));
     router.get(`${prefix}/avanza/series/:id/report`, (req) => controller.getSeriesReport(req));
     router.get(`${base}/:id/report`, (req) => controller.getEventReport(req));
+    router.post(`${base}/:id/incident-links`, (req) => controller.createIncidentLink(req));
+    router.get(`${base}/:id/incident-links`, (req) => controller.listIncidentLinks(req));
+    router.post(`${base}/:id/incident-links/:linkId/unlink`, (req) =>
+      controller.unlinkIncidentLink(req),
+    );
     router.get(`${base}/:id/publications`, (req) => controller.listEventPublications(req));
     router.post(`${base}/:id/collaborations`, (req) => controller.inviteSpace(req));
     router.post(`${base}/:id/collaborations/request`, (req) => controller.requestCollaboration(req));

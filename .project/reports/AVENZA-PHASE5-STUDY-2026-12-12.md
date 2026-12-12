@@ -77,3 +77,22 @@ Preuves :
 **Restant conditionnel/HOLD** : P5.3 billetterie (HOLD implémentation), P5.4 liens Solidarity (GO conditionnel), P5.5 annonces (HOLD).
 
 **Verdict ChatGPT revue P5.2 (2026-12-12) : GO commit.** La preuve limitée par l’absence du schéma Geon en dev est acceptée pour cette tranche, à condition de conserver explicitement la limite : la validation positive sur PostgreSQL réel devient un critère obligatoire de l’activation de Geon et de la qualification de l’intégration en environnement réel — ce GO ne vaut ni activation de Geon ni preuve d’intégration PG complète. Délégation d’autorisation à `GeonDomainService.getPlace` (pruning G1 existant, aucune logique dupliquée côté Avenza) validée.
+
+## 7. P5.4 implémentée (2026-12-12) — liens événement↔incident Solidarity
+
+Commit P5.2 : racine `0ac462a`.
+
+- **Modèle** : liens N-N à références opaques (`EventIncidentLink` : `incidentRef` + `kind` optionnel), table dédiée `avanza_event_incident_links` (migration `avanza.events.v1.007`, unicité de paire `(eventId, incidentRef)` garantie en base, FK vers `avanza_events`). Solidarity reste seul propriétaire des incidents — aucune donnée d’incident n’est copiée, aucune lecture directe des tables Solidarity (port `SolidarityIncidentPort` câblé au wiring Shell sur le service Solidarity public, résolution sur `id` ou `code` métier).
+- **Écriture fail-closed** : création réservée à l’organisateur de l’événement (vérifié au service, permission `avanza:event:manage:tenant` au bord) ; existence de l’incident validée via le port avant persistance — port absent, port en panne ou incident introuvable ⇒ rejet typé, rien n’est écrit ; rejeu de la même paire ⇒ retour idempotent du lien existant (200 HTTP, aucune écriture). Désassociation organisateur-only avec contrôle de scope (lien d’un autre événement ⇒ 404 typé).
+- **Lecture dégradée explicite** : gate de visibilité de l’événement d’abord ; chaque référence est résolue via le port — référence morte ou source indisponible ⇒ `resolved:false` signalé, **historique jamais purgé silencieusement** ; port absent ⇒ `degraded:true` explicite avec les liens conservés. Limite documentée : `getIncidentsAsync` de Solidarity journalise et retourne une liste vide en cas d’erreur — côté Avenza cela reste fail-closed à l’écriture et `resolved:false` en lecture (mort ou indisponible, jamais présenté comme résolu).
+- Endpoints : `POST`/`GET /avanza/events/:id/incident-links`, `POST /avanza/events/:id/incident-links/:linkId/unlink`.
+
+Preuves :
+- Unitaires P5.4 (**8**, faux port) : création validée + rejeu idempotent (même id, une seule ligne) ; incident inconnu rejeté sans persistance ; port absent et port en panne fail-closed ; non-organisateur refusé ; référence morte `resolved:false` avec historique conservé ; port absent `degraded:true` ; désassociation + scope + refus tiers ; HTTP complet (201/200/400/liste/unlink).
+- **Base PostgreSQL réelle (7/7)** : incident Solidarity réel créé via son service câblé ; lien par `id` et par `code` acceptés ; rejeu même paire idempotent ; incident inconnu rejeté (`AvanzaValidationError`) ; liste résolue `[true,true]` ; incident supprimé en base ⇒ références signalées mortes avec historique conservé ; nettoyage vérifié. Migration v1.007 appliquée via `pnpm mosaix migrate`.
+- **Navigateur réel** : événement créé via l’API (201), tentative de lien vers un incident inexistant ⇒ **400 fail-closed** (« Incident introuvable ou Solidarity indisponible »), liste des liens vide non dégradée. Événement de smoke nettoyé.
+- Suite Avenza : **162/162**.
+
+**Restant conditionnel/HOLD** : P5.3 billetterie (HOLD implémentation), P5.5 annonces (HOLD).
+
+**Verdict ChatGPT revue P5.4 (2026-12-12) : GO commit.** Les trois conditions sont levées : reader Solidarity validé sur le service public (aucune lecture directe des tables, résolution réelle id/code prouvée en PostgreSQL), références mortes signalées `resolved:false` sans purge (port absent ⇒ `degraded:true` explicite), écriture fail-closed avec unicité de paire en base et rejeu idempotent. Réserve P1 conservée : `getIncidentsAsync` avale les erreurs en liste vide — la distinction incident supprimé / source indisponible en lecture reste limitée, à traiter dans une évolution du contrat Solidarity, sans bloquer cette tranche (le fail-closed en écriture n’est pas compromis). P5.3 et P5.5 restent HOLD, aucun élargissement de périmètre.

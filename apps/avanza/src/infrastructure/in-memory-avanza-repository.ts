@@ -6,6 +6,7 @@ import type {
   EventFollow,
   EventResourceCommitment,
   EventSeries,
+  EventIncidentLink,
   EventSession,
   Invitation,
   Participation,
@@ -41,6 +42,7 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
   private sessions = new Map<string, EventSession>();
   private sessionRegistrations = new Map<string, SessionRegistration>();
   private commitmentsBySession = new Map<string, EventResourceCommitment>();
+  private incidentLinks = new Map<string, EventIncidentLink>();
   private compensations = new Map<string, BookingCompensation>();
   private audit: AuditRecord[] = [];
 
@@ -784,6 +786,33 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
       .filter((c) => c.eventId === eventId)
       .sort((a, b) => a.sessionId.localeCompare(b.sessionId))
       .map((c) => structuredClone(c));
+  }
+
+  async saveIncidentLink(link: EventIncidentLink): Promise<void> {
+    this.incidentLinks.set(link.id, structuredClone(link));
+  }
+
+  async getIncidentLink(id: string): Promise<EventIncidentLink | null> {
+    const found = this.incidentLinks.get(id);
+    return found ? structuredClone(found) : null;
+  }
+
+  async getIncidentLinkByPair(eventId: string, incidentRef: string): Promise<EventIncidentLink | null> {
+    for (const link of this.incidentLinks.values()) {
+      if (link.eventId === eventId && link.incidentRef === incidentRef) return structuredClone(link);
+    }
+    return null;
+  }
+
+  async listIncidentLinksByEvent(eventId: string): Promise<EventIncidentLink[]> {
+    return [...this.incidentLinks.values()]
+      .filter((l) => l.eventId === eventId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .map((l) => structuredClone(l));
+  }
+
+  async deleteIncidentLink(id: string): Promise<void> {
+    this.incidentLinks.delete(id);
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

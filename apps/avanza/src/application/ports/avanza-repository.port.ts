@@ -9,6 +9,7 @@ import type {
   EventSession,
   Invitation,
   Participation,
+  EventIncidentLink,
   SessionRegistration,
   SpaceCollaboration,
 } from "../../domain/avanza.model.js";
@@ -224,6 +225,12 @@ export interface AvanzaRepository {
   /** Compensations non terminées (pending|failed), ordre FIFO (createdAt, id). */
   listPendingCommitmentsCompensations(limit: number): Promise<BookingCompensation[]>;
   listCommitmentsByEvent(eventId: string): Promise<EventResourceCommitment[]>;
+
+  saveIncidentLink(link: EventIncidentLink): Promise<void>;
+  getIncidentLink(id: string): Promise<EventIncidentLink | null>;
+  getIncidentLinkByPair(eventId: string, incidentRef: string): Promise<EventIncidentLink | null>;
+  listIncidentLinksByEvent(eventId: string): Promise<EventIncidentLink[]>;
+  deleteIncidentLink(id: string): Promise<void>;
 
   saveFollow(follow: EventFollow): Promise<void>;
   deleteFollow(id: string): Promise<void>;

@@ -21,6 +21,7 @@ import type {
   AvanzaEvent,
   BookingCompensation,
   EventFollow,
+  EventIncidentLink,
   EventResourceCommitment,
   EventSeries,
   EventSession,
@@ -141,6 +142,15 @@ class AvanzaCompensationRow extends Model {
   declare data?: unknown;
 }
 
+class AvanzaIncidentLinkRow extends Model {
+  static override tableName = "avanza_event_incident_links";
+  static override jsonFields = ["data"] as const;
+
+  declare eventId: string;
+  declare incidentRef: string;
+  declare data?: unknown;
+}
+
 class AvanzaAuditRow extends Model {
   static override tableName = "avanza_audit_log";
   static override jsonFields = ["data"] as const;
@@ -167,6 +177,7 @@ export class OrmAvanzaRepository
   private readonly seriesRepo: Repository<AvanzaSeriesRow>;
   private readonly sessionRepo: Repository<AvanzaSessionRow>;
   private readonly sessionRegistrationRepo: Repository<AvanzaSessionRegistrationRow>;
+  private readonly incidentLinkRepo: Repository<AvanzaIncidentLinkRow>;
   private readonly commitmentRepo: Repository<AvanzaCommitmentRow>;
   private readonly compensationRepo: Repository<AvanzaCompensationRow>;
   /** Stratégie de concurrence par adaptateur (ADR-0006) : advisory locks
@@ -219,6 +230,12 @@ export class OrmAvanzaRepository
       db,
       AvanzaCompensationRow,
       "avanza_booking_compensations",
+      "id",
+    );
+    this.incidentLinkRepo = new Repository<AvanzaIncidentLinkRow>(
+      db,
+      AvanzaIncidentLinkRow,
+      "avanza_event_incident_links",
       "id",
     );
     this.dialect = db.capabilities.dialect;
@@ -1596,6 +1613,59 @@ export class OrmAvanzaRepository
     return rows
       .map((r) => parseData<EventResourceCommitment>(r.data))
       .filter((c): c is EventResourceCommitment => c !== null && c.eventId === eventId);
+  }
+
+  async saveIncidentLink(link: EventIncidentLink): Promise<void> {
+    await this.incidentLinkRepo.upsert(
+      {
+        id: link.id,
+        eventId: link.eventId,
+        incidentRef: link.incidentRef,
+        data: JSON.stringify(link),
+      },
+      {
+        conflictColumns: ["id"],
+        updateColumns: ["eventId", "incidentRef", "data"],
+      },
+    );
+  }
+
+  async getIncidentLink(id: string): Promise<EventIncidentLink | null> {
+    const rows = await this.incidentLinkRepo.executeQuery(
+      this.incidentLinkRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<EventIncidentLink>(rows[0]?.data);
+  }
+
+  async getIncidentLinkByPair(eventId: string, incidentRef: string): Promise<EventIncidentLink | null> {
+    const rows = await this.incidentLinkRepo.executeQuery(
+      this.incidentLinkRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .where("incidentRef", "=", incidentRef)
+        .limit(1),
+    );
+    return parseData<EventIncidentLink>(rows[0]?.data);
+  }
+
+  async listIncidentLinksByEvent(eventId: string): Promise<EventIncidentLink[]> {
+    const rows = await this.incidentLinkRepo.executeQuery(
+      this.incidentLinkRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .orderByExpression("data->>'createdAt' ASC")
+        .orderBy("id", "ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<EventIncidentLink>(r.data))
+      .filter((l): l is EventIncidentLink => l !== null);
+  }
+
+  async deleteIncidentLink(id: string): Promise<void> {
+    await this.incidentLinkRepo.forceDelete(id);
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

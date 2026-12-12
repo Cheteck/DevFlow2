@@ -140,6 +140,13 @@ export class GeonUnavailableError extends Error {
   }
 }
 
+export class IncidentLinkNotFoundError extends Error {
+  constructor(linkId: string) {
+    super(`Lien incident introuvable : ${linkId}`);
+    this.name = "IncidentLinkNotFoundError";
+  }
+}
+
 export class DelegationRequiredError extends Error {
   constructor(message: string) {
     super(message);

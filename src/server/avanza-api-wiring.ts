@@ -17,6 +17,7 @@ import {
 } from "../../apps/avanza/src/composition-root.js";
 import { createBookingSessionPort } from "./booking-session-wiring.js";
 import { createGeonPlacePort } from "./geon-place-wiring.js";
+import { createSolidarityIncidentPort } from "./solidarity-incident-wiring.js";
 import { generateEventIcs } from "./ics-export.js";
 
 export interface AvanzaApiServices {
@@ -32,7 +33,13 @@ export function buildAvanzaServices(db: DatabasePort): AvanzaApiServices {
   if (!services) {
     const router = new Router();
     const bookingSessionPort: BookingSessionPort = createBookingSessionPort(db);
-    mountAvanzaWiredRoutes(router, db, bookingSessionPort, createGeonPlacePort(db));
+    mountAvanzaWiredRoutes(
+      router,
+      db,
+      bookingSessionPort,
+      createGeonPlacePort(db),
+      createSolidarityIncidentPort(db),
+    );
     const readService = createAvenzaWiredService(db);
     services = {
       router,

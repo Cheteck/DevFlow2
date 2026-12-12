@@ -9,6 +9,7 @@ export {
   AvanzaValidationError,
   BookingUnavailableError,
   GeonUnavailableError,
+  IncidentLinkNotFoundError,
   CollaborationNotFoundError,
   DelegationRequiredError,
   EventNotFoundError,
