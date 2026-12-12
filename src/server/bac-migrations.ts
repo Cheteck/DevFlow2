@@ -88,6 +88,7 @@ import { migration as portfolioNormalizeFixesMigration } from "../../apps/portfo
 import { migration as portfolioApprovalFieldsMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261013010000_proposal_approval_fields.js";
 import { migration as portfolioTenantIdMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261108120000_add_tenant_id_to_portfolio.js";
 import { migration as portfolioWideFeatureValueMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261203000000_wide_feature_value.js";
+import { migration as portfolioCataloguePageIndexesMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261212120000_catalogue_page_indexes.js";
 import { migration as bookingSchemaMigration } from "../../apps/booking/src/infrastructure/migrations/20260926091000_move_to_booking_schema.js";
 import { migration as bookingHardeningMigration } from "../../apps/booking/src/infrastructure/migrations/20260926140000_harden_booking.js";
 import { migration as bookingResourcesMigration } from "../../apps/booking/src/infrastructure/migrations/20261211140000_create_bookable_resources.js";
@@ -242,6 +243,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       portfolioApprovalFieldsMigration,
       portfolioTenantIdMigration,
       portfolioWideFeatureValueMigration,
+      portfolioCataloguePageIndexesMigration,
     ]),
     new SolaraPostgresMigrationProvider(),
     new SolidarityPostgresMigrationProvider(),
