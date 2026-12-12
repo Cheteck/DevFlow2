@@ -639,6 +639,36 @@ export function renderLoginPage(opts: AuthPageOptions): string {
       </div>
     </form>
 
+    <div id="login-mfa-section" class="space-y-4" hidden>
+      <div class="space-y-1.5">
+        <h2 class="text-xl font-bold text-on-surface tracking-tight">Vérification en deux étapes</h2>
+        <p class="text-sm text-on-surface-variant">Votre mot de passe est accepté. Saisissez le code à 6 chiffres généré par votre application d'authentification.</p>
+      </div>
+      <form id="login-mfa-form" method="post" action="/api/auth/mfa/verify" class="space-y-4" autocomplete="off" novalidate>
+        <div class="space-y-1">
+          ${floatingField({
+            id: "login-mfa-code",
+            name: "code",
+            type: "text",
+            autocomplete: "one-time-code",
+            inputmode: "numeric",
+            extraAttrs: 'maxlength="6" autocapitalize="none" spellcheck="false"',
+            label: "Code de vérification (TOTP)",
+            iconPath: ICON.shield,
+            hintId: "login-mfa-hint",
+            extraInputClass: "pr-10 font-mono tracking-widest",
+          })}
+          <div id="login-mfa-hint" class="auth-validation-slot text-xs font-mono px-1" aria-live="polite"></div>
+        </div>
+        <div class="pt-2">
+          ${submitButton("login-mfa", "login-mfa-submit", "Vérifier")}
+        </div>
+      </form>
+      <div>
+        <button type="button" id="login-mfa-back" class="inline-flex items-center min-h-[44px] text-xs font-mono text-primary hover:underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded">Utiliser un autre compte</button>
+      </div>
+    </div>
+
     <div class="border-t border-outline-variant/20 pt-4 text-center">
       <p class="text-sm text-on-surface-variant">
         Nouveau sur l'écosystème ?
@@ -661,6 +691,14 @@ export function renderLoginPage(opts: AuthPageOptions): string {
           idleLabel: 'Se connecter', busyLabel: 'Vérification…'
         };
         var busy = false, redirecting = false;
+        var mfaSection = $('login-mfa-section'), mfaForm = $('login-mfa-form');
+        var mfaCode = $('login-mfa-code'), mfaHint = $('login-mfa-hint'), mfaBack = $('login-mfa-back');
+        var mfaUi = {
+          btn: $('login-mfa-submit'), text: $('login-mfa-btn-text'), icon: $('login-mfa-btn-icon'),
+          spinner: $('login-mfa-btn-spinner'), status: $('login-status'),
+          idleLabel: 'Vérifier', busyLabel: 'Vérification…'
+        };
+        var mfaChallengeId = '', mfaBusy = false;
 
         A.bindPasswordToggle(pass, $('login-toggle-pwd'), $('login-icon-show'), $('login-icon-hide'), $('login-toggle-text'));
 
@@ -681,7 +719,7 @@ export function renderLoginPage(opts: AuthPageOptions): string {
         });
 
         window.addEventListener('pageshow', function (e) {
-          if (e.persisted) { redirecting = false; busy = false; A.setBusy(ui, false); }
+          if (e.persisted) { redirecting = false; busy = false; mfaBusy = false; A.setBusy(ui, false); A.setBusy(mfaUi, false); }
         });
 
         form.addEventListener('submit', async function (e) {
@@ -697,6 +735,16 @@ export function renderLoginPage(opts: AuthPageOptions): string {
           busy = true; A.hideBanner(banner); A.setBusy(ui, true);
           try {
             var r = await A.postJson('/api/auth/login', { email: email.value.trim(), password: pass.value });
+            if (r.res.ok && r.data && r.data.mfaRequired && typeof r.data.challengeId === 'string' && r.data.challengeId) {
+              mfaChallengeId = r.data.challengeId;
+              mfaCode.value = '';
+              A.setFieldState(mfaCode, null, mfaHint, 'clear');
+              form.hidden = true;
+              mfaSection.hidden = false;
+              A.showBanner(banner, 'Mot de passe accepté. Saisissez votre code de vérification.', 'success');
+              mfaCode.focus();
+              return;
+            }
             if (r.res.ok) {
               redirecting = true;
               A.showBanner(banner, 'Connexion réussie. Redirection…', 'success');
@@ -711,6 +759,63 @@ export function renderLoginPage(opts: AuthPageOptions): string {
             A.showBanner(banner, A.networkMessage(ex), 'error');
           } finally {
             if (!redirecting) { busy = false; A.setBusy(ui, false); }
+          }
+        });
+
+        mfaCode.addEventListener('input', function () {
+          A.setFieldState(mfaCode, null, mfaHint, 'clear'); A.hideBanner(banner);
+        });
+
+        mfaBack.addEventListener('click', function () {
+          if (mfaBusy) return;
+          mfaChallengeId = '';
+          mfaCode.value = ''; email.value = ''; pass.value = '';
+          A.setFieldState(mfaCode, null, mfaHint, 'clear');
+          A.setFieldState(email, emailIcon, emailHint, 'clear');
+          A.setFieldState(pass, null, passHint, 'clear');
+          mfaSection.hidden = true;
+          form.hidden = false;
+          A.hideBanner(banner);
+          email.focus();
+        });
+
+        mfaForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (mfaBusy) return;
+          var code = mfaCode.value.trim();
+          if (!mfaChallengeId) {
+            A.showBanner(banner, 'Vérification expirée. Reconnectez-vous pour recevoir un nouveau code.', 'error');
+            mfaSection.hidden = true; form.hidden = false; email.focus();
+            return;
+          }
+          if (!code) {
+            A.setFieldState(mfaCode, null, mfaHint, 'error', 'Saisissez le code de vérification.');
+            mfaCode.focus();
+            return;
+          }
+          mfaBusy = true; A.hideBanner(banner); A.setBusy(mfaUi, true);
+          try {
+            var r = await A.postJson('/api/auth/mfa/verify', { challengeId: mfaChallengeId, code: code });
+            if (r.res.ok) {
+              redirecting = true;
+              A.showBanner(banner, 'Connexion réussie. Redirection…', 'success');
+              window.location.assign(next);
+              return;
+            }
+            var serverError = r.data && typeof r.data.error === 'string' ? r.data.error : '';
+            A.showBanner(banner, A.errorMessage(r, 'Code invalide. Vérifiez le code généré par votre application.'), 'error');
+            if (/challenge/i.test(serverError)) {
+              mfaChallengeId = ''; mfaCode.value = '';
+              mfaSection.hidden = true; form.hidden = false;
+              email.focus();
+              return;
+            }
+            mfaCode.classList.add('has-error'); mfaCode.setAttribute('aria-invalid', 'true');
+            mfaCode.focus(); mfaCode.select();
+          } catch (ex) {
+            A.showBanner(banner, A.networkMessage(ex), 'error');
+          } finally {
+            if (!redirecting) { mfaBusy = false; A.setBusy(mfaUi, false); }
           }
         });
       })();

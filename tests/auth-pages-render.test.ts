@@ -14,7 +14,12 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { renderLoginPage, renderRegisterPage } from "../src/shell/pages/auth-pages.js";
+import {
+  renderForgotPasswordPage,
+  renderLoginPage,
+  renderRegisterPage,
+  renderResetPasswordPage,
+} from "../src/shell/pages/auth-pages.js";
 
 const SHARED_STYLES = "<style>/* test */</style>";
 
@@ -106,6 +111,31 @@ describe("renderLoginPage", () => {
     const html = renderLoginPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/dashboard" });
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-live="polite"');
+  });
+
+  it("a une section MFA masquée par défaut avec le champ TOTP", () => {
+    const html = renderLoginPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/dashboard" });
+    expect(html).toContain('id="login-mfa-section"');
+    expect(html).toMatch(/id="login-mfa-section"[^>]*\bhidden\b/);
+    expect(html).toContain('id="login-mfa-form"');
+    expect(html).toContain('id="login-mfa-code"');
+    expect(html).toContain('for="login-mfa-code"');
+    expect(html).toContain('autocomplete="one-time-code"');
+    expect(html).toContain('inputmode="numeric"');
+    expect(html).toContain('id="login-mfa-submit"');
+    expect(html).toContain("Vérifier");
+    expect(html).toContain('id="login-mfa-back"');
+    expect(html).toContain("Utiliser un autre compte");
+    // Le formulaire mot de passe reste visible par défaut.
+    expect(formRegion(html)).toContain('id="login-form"');
+  });
+
+  it("gère le challenge MFA dans le handler login (mfaRequired/challengeId/verify)", () => {
+    const html = renderLoginPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/dashboard" });
+    expect(html).toContain("mfaRequired");
+    expect(html).toContain("challengeId");
+    expect(html).toContain("'/api/auth/mfa/verify'");
+    expect(html).toContain("'/api/auth/login'");
   });
 
   it("n'a pas d'affirmations non vérifiables dans la colonne éditoriale", () => {
@@ -216,6 +246,73 @@ describe("renderRegisterPage", () => {
     expect(html).toContain('id="reg-terms"');
     expect(html).toContain('aria-describedby="reg-terms-hint"');
     expect(html).toContain('aria-required="true"');
+  });
+
+  it("ne contient pas le bloc MFA de connexion", () => {
+    const html = renderRegisterPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/dashboard" });
+    expect(html).not.toContain('id="login-mfa-section"');
+    expect(html).not.toContain('id="login-mfa-code"');
+    expect(html).not.toContain("'/api/auth/mfa/verify'");
+  });
+});
+
+describe("renderForgotPasswordPage (Lot 4)", () => {
+  it("rend un formulaire POST e-mail avec le bouton d'envoi", () => {
+    const html = renderForgotPasswordPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/dashboard" });
+    expect(formRegion(html)).toContain('method="post"');
+    expect(html).toContain('id="forgot-form"');
+    expect(html).toContain('id="forgot-email"');
+    expect(html).toContain('autocomplete="username"');
+    expect(html).toContain('id="forgot-submit"');
+    expect(html).toContain('id="forgot-banner"');
+  });
+
+  it("poste vers l'endpoint générique de demande", () => {
+    const html = renderForgotPasswordPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/" });
+    expect(html).toContain("'/api/auth/password-reset/request'");
+  });
+
+  it("inclut un bloc <noscript> et aucun onclick dans le formulaire", () => {
+    const html = renderForgotPasswordPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/" });
+    expect(html).toContain("<noscript>");
+    expect(formRegion(html)).not.toMatch(/onclick\s*=/i);
+  });
+});
+
+describe("renderResetPasswordPage (Lot 4)", () => {
+  it("rend les champs nouveau + confirmation en autocomplete new-password", () => {
+    const html = renderResetPasswordPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/dashboard", token: "tok_abc-123" });
+    expect(formRegion(html)).toContain('method="post"');
+    expect(html).toContain('id="reset-password"');
+    expect(html).toContain('id="reset-confirm-password"');
+    expect(html).toContain('autocomplete="new-password"');
+    expect(html).toContain('id="reset-submit"');
+  });
+
+  it("poste vers l'endpoint reset et nettoie ?token= via replaceState", () => {
+    const html = renderResetPasswordPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/", token: "tok_abc-123" });
+    expect(html).toContain("'/api/auth/password-reset/reset'");
+    expect(html).toContain("history.replaceState");
+  });
+
+  it("transmet le token via jsonForScript (échappé contre </script>)", () => {
+    const malicious = "x</script><script>alert(1)</script>";
+    const html = renderResetPasswordPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/", token: malicious });
+    // Le littéral JSON ne doit pas contenir de `<` brut.
+    const idx = html.indexOf("var resetToken = ");
+    expect(idx).toBeGreaterThan(0);
+    const litEnd = html.indexOf(";", idx);
+    const literal = html.slice(idx, litEnd);
+    expect(literal).not.toContain("<");
+    expect(literal).not.toContain(">");
+    expect(literal).toContain("\\u003c");
+    expect(html).not.toContain("</script><script>alert(1)");
+  });
+
+  it("tolère un token absent (rendu sans crash)", () => {
+    const html = renderResetPasswordPage({ activeMode: "light", sharedStyles: SHARED_STYLES, safeNext: "/" });
+    expect(html).toContain('id="reset-form"');
+    expect(html).toContain("var resetToken =");
   });
 });
 
