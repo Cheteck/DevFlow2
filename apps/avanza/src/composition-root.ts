@@ -22,6 +22,7 @@ export {
   ForbiddenEventActionError,
 } from "./application/avanza-application-errors.js";
 export type { BookingSessionPort } from "./application/ports/booking-session.port.js";
+export type { ActorReference } from "./domain/avanza.model.js";
 export { avenzaAdminPages } from "./presentation/admin-pages.js";
 export { avenzaContributions } from "./presentation/avanza-contributions.js";
 export { createAvenzaDescriptor };

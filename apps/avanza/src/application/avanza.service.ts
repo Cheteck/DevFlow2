@@ -84,6 +84,7 @@ import {
   expandRecurrence,
   occurrenceIdFor,
 } from "../domain/recurrence.js";
+import { resolveProfiledAccessPolicy } from "../domain/profiles.js";
 
 export interface AvanzaServiceOptions {
   /**
@@ -430,6 +431,9 @@ export class AvanzaService {
     assertRegisteredActor(owner);
     const organizers = input.organizers?.length ? input.organizers : [owner];
     for (const o of organizers) assertRegisteredActor(o);
+    // Profil gouverné (D-P5-6) : défauts du profil sous la surcharge explicite,
+    // bornes validées serveur — immutable après création en v1.
+    const { profile, policy: accessPolicy } = resolveProfiledAccessPolicy(input.profile, input.accessPolicy);
     const now = new Date().toISOString();
     const event: AvanzaEvent = {
       id: crypto.randomUUID(),
@@ -441,6 +445,7 @@ export class AvanzaService {
       endsAt: input.endsAt,
       timezone,
       locationText: input.locationText,
+      locationRef: input.locationRef,
       coverImageUrl: input.coverImageUrl,
       language: input.language,
       seriesId: null,
@@ -448,7 +453,8 @@ export class AvanzaService {
       owner,
       organizers,
       status: "draft",
-      accessPolicy: resolveAccessPolicy(input.accessPolicy),
+      accessPolicy,
+      profile: profile.id,
       capacity: input.capacity ?? null,
       createdAt: now,
       updatedAt: now,
@@ -1321,6 +1327,7 @@ export class AvanzaService {
     accessPolicy: AccessPolicy;
     owner: ActorReference;
     organizers: ActorReference[];
+    profile?: string;
   }): string {
     const canonical = {
       rule: {
@@ -1344,6 +1351,7 @@ export class AvanzaService {
         language: params.language ?? null,
         capacity: params.capacity,
         accessPolicy: params.accessPolicy,
+        profile: params.profile ?? null,
         owner: actorKey(params.owner),
         organizers: params.organizers.map(actorKey),
       },
@@ -1433,7 +1441,7 @@ export class AvanzaService {
     assertRegisteredActor(owner);
     const organizers = input.organizers?.length ? input.organizers : [owner];
     for (const o of organizers) assertRegisteredActor(o);
-    const accessPolicy = resolveAccessPolicy(input.accessPolicy);
+    const { profile, policy: accessPolicy } = resolveProfiledAccessPolicy(input.profile, input.accessPolicy);
     const capacity = input.capacity ?? null;
     const publish = input.publishOccurrences ?? false;
     const slots = expandRecurrence(
@@ -1459,6 +1467,7 @@ export class AvanzaService {
       accessPolicy,
       owner,
       organizers,
+      profile: profile.id,
     });
 
     return this.withEventLock(seriesId, async () => {
@@ -1491,6 +1500,7 @@ export class AvanzaService {
           accessPolicy,
           owner,
           organizers,
+          profile: profile.id,
         },
         createdBy: actor,
         createdAt: now,
@@ -1516,6 +1526,7 @@ export class AvanzaService {
         organizers,
         status: publish ? "published" : "draft",
         accessPolicy,
+        profile: profile.id,
         capacity,
         publishedAt: publish ? now : undefined,
         createdAt: now,
@@ -1803,6 +1814,7 @@ export class AvanzaService {
         startsAt: input.startsAt,
         endsAt: input.endsAt,
         locationText: input.locationText,
+        locationRef: input.locationRef,
         speakers,
         capacity: input.capacity ?? null,
         status: "draft",
@@ -2616,6 +2628,184 @@ export class AvanzaService {
         holdExpiresAt: v.holdExpiresAt,
         mine: !!actor && v.customerId === actor.actorId,
       })),
+    };
+  }
+
+  /**
+   * Rapport organisateur d'une occurrence (P5.1, D-P5-7) : calculé à la
+   * demande depuis les sources, droits de chaque source conservés, indicateur
+   * de complétude par source explicite — un échec délégué dégrade la source
+   * concernée sans invalider le reste ni présenter un agrégat complet.
+   */
+  async getEventReport(eventId: string, context: ActorContext): Promise<import("../domain/avanza.model.js").EventReport> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    const event = await this.requireEvent(eventId);
+    if (!(await this.isOrganizerExtended(event, actor))) {
+      throw new ForbiddenEventActionError(
+        "Rapport réservé aux organisateurs de l'occurrence.",
+      );
+    }
+    return this.buildEventReport(event, actor);
+  }
+
+  private async buildEventReport(
+    event: AvanzaEvent,
+    actor: ActorReference,
+  ): Promise<import("../domain/avanza.model.js").EventReport> {
+    const sources: import("../domain/avanza.model.js").ReportSourceStatus[] = [];
+    const participations = await this.repository.listParticipations(event.id);
+    const participationCounts: Record<string, number> = {};
+    const presenceCounts: Record<string, number> = {};
+    for (const p of participations) {
+      participationCounts[p.registration] = (participationCounts[p.registration] ?? 0) + 1;
+      presenceCounts[p.presence] = (presenceCounts[p.presence] ?? 0) + 1;
+    }
+    sources.push({ source: "participations", status: "ok" });
+
+    const sessions = await this.repository.listSessionsByEvent(event.id);
+    const sessionEntries: import("../domain/avanza.model.js").EventReportSessionEntry[] = [];
+    let delegatedStatus: import("../domain/avanza.model.js").ReportSourceStatus | null = null;
+    for (const session of sessions) {
+      if (session.capacityAuthority === "internal") {
+        const regs = await this.repository.listSessionRegistrationsBySession(session.id);
+        const counts: Record<string, number> = {};
+        for (const r of regs) counts[r.registration] = (counts[r.registration] ?? 0) + 1;
+        sessionEntries.push({
+          sessionId: session.id,
+          title: session.title,
+          status: session.status,
+          authority: session.capacityAuthority,
+          countsByStatus: counts,
+        });
+        continue;
+      }
+      // Déléguée : comptage uniquement via le reader Booking (jamais de double comptage).
+      const commitment = await this.repository.getCommitmentBySession(session.id);
+      if (!commitment) {
+        delegatedStatus = { source: "booking-reservations", status: "unavailable", detail: `commitment absent pour ${session.id}` };
+        sessionEntries.push({
+          sessionId: session.id,
+          title: session.title,
+          status: session.status,
+          authority: session.capacityAuthority,
+          countsByStatus: {},
+        });
+        continue;
+      }
+      if (!this.bookingSessionPort) {
+        delegatedStatus = { source: "booking-reservations", status: "unavailable", detail: "port Booking indisponible" };
+        sessionEntries.push({
+          sessionId: session.id,
+          title: session.title,
+          status: session.status,
+          authority: session.capacityAuthority,
+          countsByStatus: {},
+        });
+        continue;
+      }
+      try {
+        const views = await this.withDelegationReadTimeout(() =>
+          this.bookingSessionPort!.listSlotReservationsForProvider({
+            providerId: commitment.providerId,
+            slotId: commitment.slotId,
+            actorId: actor.actorId,
+          }),
+        );
+        const counts: Record<string, number> = {};
+        for (const v of this.assertValidReservationViews(views)) {
+          counts[v.status] = (counts[v.status] ?? 0) + 1;
+        }
+        sessionEntries.push({
+          sessionId: session.id,
+          title: session.title,
+          status: session.status,
+          authority: session.capacityAuthority,
+          countsByStatus: counts,
+        });
+      } catch (err) {
+        delegatedStatus = {
+          source: "booking-reservations",
+          status: "unavailable",
+          detail: err instanceof Error ? err.message : String(err),
+        };
+        sessionEntries.push({
+          sessionId: session.id,
+          title: session.title,
+          status: session.status,
+          authority: session.capacityAuthority,
+          countsByStatus: {},
+        });
+      }
+    }
+    sources.push({ source: "sessions", status: "ok" });
+    if (delegatedStatus) sources.push(delegatedStatus);
+    else if (sessions.some((s) => s.capacityAuthority === "booking")) {
+      sources.push({ source: "booking-reservations", status: "ok" });
+    }
+
+    const collaborations = await this.repository.listCollaborations(event.id);
+    const collaborationsByStatus: Record<string, number> = {};
+    for (const c of collaborations) {
+      collaborationsByStatus[c.status] = (collaborationsByStatus[c.status] ?? 0) + 1;
+    }
+    sources.push({ source: "collaborations", status: "ok" });
+
+    const audits = await this.repository.listAudit(event.id);
+    sources.push({ source: "audit", status: "ok" });
+
+    return {
+      eventId: event.id,
+      profile: event.profile,
+      status: event.status,
+      participationCounts,
+      presenceCounts,
+      sessions: sessionEntries,
+      collaborationsByStatus,
+      auditCount: audits.length,
+      sources,
+    };
+  }
+
+  /**
+   * Rapport de série (P5.1) : autorité de série requise (droits vérifiés
+   * séparément de ceux des occurrences) ; agrégats + détail par occurrence,
+   * complétude par source fusionnée (pire statut gagne).
+   */
+  async getSeriesReport(
+    seriesId: string,
+    context: ActorContext,
+  ): Promise<import("../domain/avanza.model.js").SeriesReport> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    const series = await this.repository.getSeries(seriesId);
+    if (!series) throw new SeriesNotFoundError(seriesId);
+    const isAuthority =
+      actorEquals(series.defaults.owner, actor) ||
+      series.defaults.organizers.some((o) => actorEquals(o, actor));
+    if (!isAuthority) {
+      throw new ForbiddenEventActionError(
+        "Rapport de série réservé au propriétaire ou aux organisateurs de la série.",
+      );
+    }
+    const occurrences = await this.repository.listOccurrencesBySeries(seriesId);
+    const occurrencesByStatus: Record<string, number> = {};
+    const perOccurrence: import("../domain/avanza.model.js").EventReport[] = [];
+    const mergedSources = new Map<string, import("../domain/avanza.model.js").ReportSourceStatus>();
+    for (const occurrence of occurrences) {
+      occurrencesByStatus[occurrence.status] = (occurrencesByStatus[occurrence.status] ?? 0) + 1;
+      const report = await this.buildEventReport(occurrence, actor);
+      perOccurrence.push(report);
+      for (const src of report.sources) {
+        const prev = mergedSources.get(src.source);
+        if (!prev || prev.status === "ok") mergedSources.set(src.source, src);
+      }
+    }
+    return {
+      seriesId,
+      occurrencesByStatus,
+      perOccurrence,
+      sources: [...mergedSources.values()],
     };
   }
 

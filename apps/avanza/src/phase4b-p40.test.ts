@@ -30,6 +30,34 @@ function makeSession(id: string, eventId: string, startsAt: string): EventSessio
 describe("Phase 4b P4b.0 — repository sessions (contrats)", () => {
   it("saveSessionWithAudit : roundtrip trié par départ ; doublon d'id rejeté sans écriture", async () => {
     const repo = new InMemoryAvanzaRepository();
+    // Fenêtre d'occurrence seedée (validation transactionnelle P4c.3 : la
+    // session doit tenir dans la fenêtre relue en transaction).
+    await repo.saveEvent({
+      id: "ev-1",
+      title: "Congrès",
+      category: "community",
+      format: "in_person",
+      startsAt: "2027-01-04T08:00:00.000Z",
+      endsAt: "2027-01-04T18:00:00.000Z",
+      timezone: "Africa/Algiers",
+      seriesId: null,
+      occurrenceIndex: null,
+      createdBy: alice,
+      owner: alice,
+      organizers: [alice],
+      status: "published",
+      accessPolicy: {
+        discoverability: "public",
+        contentVisibility: "public",
+        participationPolicy: "open",
+        guestListVisibility: "participants",
+        collaborationAccess: "restricted",
+        operationalAccess: "organizers_only",
+      },
+      capacity: 20,
+      createdAt: "2027-01-01T00:00:00Z",
+      updatedAt: "2027-01-01T00:00:00Z",
+    });
     await repo.saveSessionWithAudit(makeSession("s2", "ev-1", "2027-01-04T10:00:00Z"), {
       id: "a2",
       eventId: "ev-1",

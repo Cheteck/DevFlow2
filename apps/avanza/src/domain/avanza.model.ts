@@ -132,6 +132,10 @@ export interface AvanzaEvent {
   } | null;
   status: EventStatus;
   accessPolicy: AccessPolicy;
+  /** Profil gouverné (D-P5-6) appliqué à la création — immutable en v1. */
+  profile?: string;
+  /** Référence structurée Geon optionnelle (résolue à la lecture P5.2, jamais copiée). */
+  locationRef?: { geonPlaceId: string };
   /** Capacité globale d'inscriptions confirmées (null = illimitée). */
   capacity: number | null;
   publishedAt?: string;
@@ -178,6 +182,9 @@ export interface CreateEventInput {
   organizers?: ActorReference[];
   accessPolicy?: AccessPolicyInput;
   capacity?: number | null;
+  /** Profil gouverné (défaut community) : défauts appliqués, surcharge bornée. */
+  profile?: string;
+  locationRef?: { geonPlaceId: string };
 }
 
 /** Contexte de commande : identité authentifiée, acteur effectif éventuellement représenté. */
@@ -387,6 +394,8 @@ export interface SeriesDefaults {
   accessPolicy: AccessPolicy;
   owner: ActorReference;
   organizers: ActorReference[];
+  /** Profil gouverné de la série (hérité par les occurrences). */
+  profile?: string;
 }
 
 export interface EventSeries {
@@ -425,6 +434,8 @@ export interface CreateSeriesInput {
   durationMinutes: number;
   /** Publication explicite des occurrences à la création (défaut false = draft). */
   publishOccurrences?: boolean;
+  /** Profil gouverné de la série (défaut community) : défauts appliqués aux occurrences, surcharge bornée. */
+  profile?: string;
   title: string;
   description?: string;
   category: string;
@@ -489,6 +500,8 @@ export interface EventSession {
   startsAt: string;
   endsAt: string;
   locationText?: string;
+  /** Référence Geon structurée optionnelle (résolue à la lecture P5.2). */
+  locationRef?: { geonPlaceId: string };
   /** Références déclaratives du registre gouverné — aucun droit conféré. */
   speakers: ActorReference[];
   /** Capacité propre de la session (null = illimitée pour la session). */
@@ -520,6 +533,7 @@ export interface CreateSessionInput {
   startsAt: string;
   endsAt: string;
   locationText?: string;
+  locationRef?: { geonPlaceId: string };
   speakers?: ActorReference[];
   capacity?: number | null;
 }
@@ -540,6 +554,41 @@ export interface CancelSessionRegistrationResult {
   alreadyCancelled: boolean;
   /** Inscription promue de la liste d'attente par cette annulation, le cas échéant. */
   promoted: SessionRegistration | null;
+}
+
+/** Rapport organisateur calculé à la demande (P5.1, D-P5-7) — lecture seule, jamais d'entrepôt. */
+export interface ReportSourceStatus {
+  source: string;
+  status: "ok" | "unavailable";
+  detail?: string;
+}
+
+export interface EventReportSessionEntry {
+  sessionId: string;
+  title: string;
+  status: SessionStatus;
+  authority: SessionCapacityAuthority;
+  /** Comptages par statut (internes ou Booking selon l'autorité). */
+  countsByStatus: Record<string, number>;
+}
+
+export interface EventReport {
+  eventId: string;
+  profile?: string;
+  status: EventStatus;
+  participationCounts: Record<string, number>;
+  presenceCounts: Record<string, number>;
+  sessions: EventReportSessionEntry[];
+  collaborationsByStatus: Record<string, number>;
+  auditCount: number;
+  sources: ReportSourceStatus[];
+}
+
+export interface SeriesReport {
+  seriesId: string;
+  occurrencesByStatus: Record<string, number>;
+  perOccurrence: EventReport[];
+  sources: ReportSourceStatus[];
 }
 
 /**

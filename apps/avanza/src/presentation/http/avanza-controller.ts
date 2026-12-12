@@ -388,6 +388,26 @@ export class AvanzaController extends Controller {
     });
   }
 
+  /** Rapport organisateur d'une occurrence (P5.1) : event:read au bord, droits organisateur au service. */
+  async getEventReport(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_READ, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const report = await this.service.getEventReport(id, { actor: actorOf(req) });
+      return this.json({ success: true, report });
+    });
+  }
+
+  /** Rapport organisateur de série (P5.1) : autorité de série vérifiée au service. */
+  async getSeriesReport(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_READ, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const report = await this.service.getSeriesReport(id, { actor: actorOf(req) });
+      return this.json({ success: true, report });
+    });
+  }
+
   private transition(to: string) {
     return async (req: HttpRequest): Promise<HttpResponse> =>
       this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
@@ -771,6 +791,8 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.post(`${prefix}/avanza/series`, (req) => controller.createSeries(req));
     router.post(`${prefix}/avanza/series/:id/cancel`, (req) => controller.cancelSeries(req));
     router.get(`${prefix}/avanza/series/:id`, (req) => controller.getSeries(req));
+    router.get(`${prefix}/avanza/series/:id/report`, (req) => controller.getSeriesReport(req));
+    router.get(`${base}/:id/report`, (req) => controller.getEventReport(req));
     router.get(`${base}/:id/publications`, (req) => controller.listEventPublications(req));
     router.post(`${base}/:id/collaborations`, (req) => controller.inviteSpace(req));
     router.post(`${base}/:id/collaborations/request`, (req) => controller.requestCollaboration(req));

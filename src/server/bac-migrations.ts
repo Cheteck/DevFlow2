@@ -95,6 +95,7 @@ import { migration as commerceHardeningMigration } from "../../apps/commerce/src
 import { migration as commerceOrderStatusMigration } from "../../apps/commerce/src/infrastructure/migrations/20261013000000_order_pending_payment.js";
 import { migration as commerceOfferProductCheckMigration } from "../../apps/commerce/src/infrastructure/migrations/20261203000000_add_offer_product_check.js";
 import { migration as commerceOfferSnapshotColumnsMigration } from "../../apps/commerce/src/infrastructure/migrations/20261211000000_add_offer_snapshot_columns.js";
+import { migration as commerceOfferExternalRefMigration } from "../../apps/commerce/src/infrastructure/migrations/20261212150000_add_offer_external_ref.js";
 import { migration as imperiaSchemaMigration } from "../../apps/imperia/src/infrastructure/migrations/20260926093000_move_to_imperia_schema.js";
 import { migration as solidaritySchemaMigration } from "../../apps/solidarity/src/infrastructure/migrations/20260926095000_move_to_solidarity_schema.js";
 import { migration as solidarityAllocationsMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261010090000_add_solidarity_allocations.js";
@@ -135,6 +136,7 @@ export const BAC_CANONICAL_IDS = {
   commerceOrderStatus: "commerce.shop.v1.004_order_pending_payment",
   commerceOfferProductCheck: "commerce.catalog.v1.005_add_offer_product_check",
   commerceOfferSnapshotColumns: "commerce.shop.v1.006_add_offer_snapshot_columns",
+  commerceOfferExternalRef: "commerce.shop.v1.007_add_offer_external_ref",
   imperia: "imperia.ops.v1.001_create_imperia_tables",
   imperiaSchema: "imperia.ops.v1.002_move_to_schema",
   portfolioTables: "portfolio.catalog.v1.001_create_portfolio_tables",
@@ -205,6 +207,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       commerceOrderStatusMigration,
       commerceOfferProductCheckMigration,
       commerceOfferSnapshotColumnsMigration,
+      commerceOfferExternalRefMigration,
     ]),
     new ManifestMigrationProvider("developer-portal", [
       developerPortalCatalogMigration,
