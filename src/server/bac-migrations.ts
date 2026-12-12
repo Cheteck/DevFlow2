@@ -67,6 +67,7 @@ import { migration as avanzaInvitationsMigration } from "../../apps/avanza/src/i
 import { migration as avanzaCollaborationsMigration } from "../../apps/avanza/src/infrastructure/migrations/20261211130000_create_collaborations.js";
 import { migration as avanzaSeriesMigration } from "../../apps/avanza/src/infrastructure/migrations/20261212120000_create_event_series.js";
 import { migration as avanzaSessionsMigration } from "../../apps/avanza/src/infrastructure/migrations/20261212130000_create_sessions.js";
+import { migration as avanzaCommitmentsMigration } from "../../apps/avanza/src/infrastructure/migrations/20261212140000_create_commitments_compensations.js";
 import { ImperiaPostgresMigrationProvider } from "../../apps/imperia/src/infrastructure/migrations.js";
 import { SolaraPostgresMigrationProvider } from "../../apps/solara/src/infrastructure/migrations.js";
 import { SolidarityPostgresMigrationProvider } from "../../apps/solidarity/src/infrastructure/migrations.js";
@@ -119,6 +120,7 @@ export const BAC_CANONICAL_IDS = {
   avanzaCollaborations: "avanza.events.v1.003_create_collaborations",
   avanzaSeries: "avanza.events.v1.004_create_event_series",
   avanzaSessions: "avanza.events.v1.005_create_sessions",
+  avanzaCommitments: "avanza.events.v1.006_create_commitments_compensations",
   beam: "beam.messaging.v1.001_create_messaging_tables",
   beamSchema: "beam.messaging.v1.002_move_to_schema",
   booking: "booking.scheduling.v1.001_create_booking_tables",
@@ -183,6 +185,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       avanzaCollaborationsMigration,
       avanzaSeriesMigration,
       avanzaSessionsMigration,
+      avanzaCommitmentsMigration,
     ]),
     new ManifestMigrationProvider("beam", [
       beamMessagingMigration,

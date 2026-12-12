@@ -2,7 +2,9 @@ import type {
   ActorReference,
   AuditRecord,
   AvanzaEvent,
+  BookingCompensation,
   EventFollow,
+  EventResourceCommitment,
   EventSeries,
   EventSession,
   Invitation,
@@ -202,6 +204,22 @@ export interface AvanzaRepository {
     actor: ActorReference;
     now: string;
   }): Promise<EventSession>;
+
+  /**
+   * P4c.1 — délégation atomique : session basculée en autorité booking
+   * (capacité null imposée) + commitment créé + audit, en une transaction.
+   * Engagement déjà existant pour la session ⇒ `SessionAlreadyExistsError`-like
+   * rejet sans écriture (voir implémentations).
+   */
+  saveDelegationTx(
+    session: EventSession,
+    commitment: EventResourceCommitment,
+    audit: AuditRecord,
+  ): Promise<void>;
+  getCommitmentBySession(sessionId: string): Promise<EventResourceCommitment | null>;
+  saveCommitment(commitment: EventResourceCommitment): Promise<void>;
+  saveCompensation(compensation: BookingCompensation): Promise<void>;
+  listCompensationsBySession(sessionId: string): Promise<BookingCompensation[]>;
 
   saveFollow(follow: EventFollow): Promise<void>;
   deleteFollow(id: string): Promise<void>;

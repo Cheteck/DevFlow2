@@ -16,6 +16,11 @@ import {
 } from "./presentation/http/avanza-controller.js";
 
 export { mountAvanzaControllerRoutes };
+export {
+  AvanzaValidationError,
+  ForbiddenEventActionError,
+} from "./application/avanza-application-errors.js";
+export type { BookingSessionPort } from "./application/ports/booking-session.port.js";
 export { avenzaAdminPages } from "./presentation/admin-pages.js";
 export { avenzaContributions } from "./presentation/avanza-contributions.js";
 export { createAvenzaDescriptor };
@@ -38,8 +43,11 @@ export function createWiredDescriptor(db: DatabasePort, _ctx?: unknown) {
  * Wired HTTP controller for the Shell surface (`/api/avanza/events/*`).
  * Same Postgres repository as the descriptor (capacity gate persisted).
  */
-export function createAvenzaWiredController(db: DatabasePort): AvanzaController {
-  return new AvanzaController(createAvenzaWiredService(db));
+export function createAvenzaWiredController(
+  db: DatabasePort,
+  bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
+): AvanzaController {
+  return new AvanzaController(createAvenzaWiredService(db, bookingSessionPort));
 }
 
 /**
@@ -47,10 +55,20 @@ export function createAvenzaWiredController(db: DatabasePort): AvanzaController 
  * que le contrôleur HTTP. Exposé pour la composition Shell read-only, qui
  * ne connaît que ce contrat public.
  */
-export function createAvenzaWiredService(db: DatabasePort): AvanzaService {
-  return new AvanzaService(new OrmAvanzaRepository(db));
+export function createAvenzaWiredService(
+  db: DatabasePort,
+  bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
+): AvanzaService {
+  return new AvanzaService(
+    new OrmAvanzaRepository(db),
+    bookingSessionPort ? { bookingSessionPort } : {},
+  );
 }
 
-export function mountAvanzaWiredRoutes(router: import("@mosaix/http").Router, db: DatabasePort): void {
-  mountAvanzaControllerRoutes(router, createAvenzaWiredController(db));
+export function mountAvanzaWiredRoutes(
+  router: import("@mosaix/http").Router,
+  db: DatabasePort,
+  bookingSessionPort?: import("./application/ports/booking-session.port.js").BookingSessionPort,
+): void {
+  mountAvanzaControllerRoutes(router, createAvenzaWiredController(db, bookingSessionPort));
 }

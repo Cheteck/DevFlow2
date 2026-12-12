@@ -22,6 +22,7 @@ import type {
   CreateEventInput,
   CreateSeriesInput,
   CreateSessionInput,
+  DelegateSessionInput,
   Intention,
   Presence,
 } from "./domain/avanza.model.js";
@@ -158,6 +159,11 @@ export const MANIFEST = {
       id: "avanza.session.unregister",
       version: "1.0.0",
       permissions: ["avanza:participation:register:tenant"],
+    },
+    {
+      id: "avanza.session.delegate",
+      version: "1.0.0",
+      permissions: ["avanza:event:manage:tenant"],
     },
   ],
   permissions: [
@@ -296,6 +302,11 @@ export class AvanzaServiceProvider {
     app.provideCapability("avanza.session.register", async (input) => {
       const inp = input as { eventId: string; sessionId: string; actor: ActorReference };
       return avanzaService.registerForSession(inp.eventId, inp.sessionId, { actor: inp.actor });
+    });
+
+    app.provideCapability("avanza.session.delegate", async (input) => {
+      const inp = input as { sessionId: string; delegation: DelegateSessionInput; actor: ActorReference };
+      return avanzaService.delegateSession(inp.sessionId, inp.delegation, { actor: inp.actor });
     });
 
     app.provideCapability("avanza.session.unregister", async (input) => {

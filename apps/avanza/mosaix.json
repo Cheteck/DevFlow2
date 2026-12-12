@@ -129,6 +129,11 @@
       "id": "avanza.session.unregister",
       "version": "1.0.0",
       "permissions": ["avanza:participation:register:tenant"]
+    },
+    {
+      "id": "avanza.session.delegate",
+      "version": "1.0.0",
+      "permissions": ["avanza:event:manage:tenant"]
     }
   ],
   "permissions": [

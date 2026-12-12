@@ -476,7 +476,8 @@ export interface SeriesOccurrenceSlot {
  * l'occurrence ; P4b.2 sous HOLD transactionnel).
  */
 export type SessionStatus = "draft" | "published" | "cancelled";
-export type SessionCapacityAuthority = "internal";
+/** Autorité de capacité d'une session (D-C1) : interne Avenza ou déléguée Booking, jamais les deux. */
+export type SessionCapacityAuthority = "internal" | "booking";
 export type SessionRegistrationStatus = "confirmed" | "waitlisted" | "cancelled";
 
 export interface EventSession {
@@ -539,6 +540,68 @@ export interface CancelSessionRegistrationResult {
   alreadyCancelled: boolean;
   /** Inscription promue de la liste d'attente par cette annulation, le cas échéant. */
   promoted: SessionRegistration | null;
+}
+
+/**
+ * Phase 4c (D-C2/D-C6) : lien canonique Avenza↔Booking d'une session
+ * déléguée. Autorité du lien côté Avenza ; aucune copie de disponibilité ni
+ * de réservations. La progression de compensation est persistée pour une
+ * reprise sans répétition aveugle des étapes réussies.
+ */
+export type CommitmentStatus = "suspended" | "active" | "release_pending" | "released";
+
+export interface CommitmentReleaseSteps {
+  resourceSuspended: boolean;
+  slotCancelled: boolean;
+  reservationsCancelled: boolean;
+  resourceWithdrawn: boolean;
+}
+
+export interface EventResourceCommitment {
+  id: string;
+  sessionId: string;
+  eventId: string;
+  resourceId: string;
+  slotId: string;
+  authority: "booking";
+  status: CommitmentStatus;
+  providerId: string;
+  spaceId?: string;
+  releaseSteps: CommitmentReleaseSteps;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BookingCompensationKind = "session_release" | "participation_cancel";
+export type BookingCompensationStatus = "pending" | "done" | "failed";
+
+/** Trace durable d'une compensation Booking à exécuter/reprendre (P4c.3). */
+export interface BookingCompensation {
+  id: string;
+  kind: BookingCompensationKind;
+  sessionId: string;
+  eventId: string;
+  commitmentId?: string;
+  bookingReservationId?: string;
+  actorKey: string;
+  status: BookingCompensationStatus;
+  attempts: number;
+  lastError?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DelegateSessionInput {
+  /** Fournisseur Booking explicite (jamais déduit du propriétaire) — validé par Booking. */
+  providerId: string;
+  spaceId?: string;
+  /** Capacité du slot délégué ; requise si la session interne est illimitée (capacity null). */
+  slotCapacity?: number;
+}
+
+export interface DelegateSessionResult {
+  session: EventSession;
+  commitment: EventResourceCommitment;
 }
 
 export interface AuditRecord {

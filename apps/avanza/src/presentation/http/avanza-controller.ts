@@ -27,6 +27,7 @@ import type {
   CreateEventInput,
   CreateSeriesInput,
   CreateSessionInput,
+  DelegateSessionInput,
   Intention,
   Presence,
 } from "../../domain/avanza.model.js";
@@ -346,6 +347,19 @@ export class AvanzaController extends Controller {
         alreadyCancelled: result.alreadyCancelled,
         promotedRegistration: result.promoted,
       });
+    });
+  }
+
+  /** Délégation d'une session à Booking (P4c.1) : organisateur, event:manage. */
+  async delegateSession(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const sessionId = req.params?.["sessionId"];
+      if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
+      const body = bodyOf<DelegateSessionInput>(req);
+      const result = await this.service.delegateSession(sessionId, body as DelegateSessionInput, {
+        actor: actorOf(req),
+      });
+      return this.json({ success: true, session: result.session, commitment: result.commitment }, 201);
     });
   }
 
@@ -716,6 +730,7 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.post(`${base}/:id/sessions/:sessionId/publish`, (req) => controller.publishSession(req));
     router.post(`${base}/:id/sessions/:sessionId/cancel`, (req) => controller.cancelSession(req));
     router.post(`${base}/:id/sessions/:sessionId/reschedule`, (req) => controller.rescheduleSession(req));
+    router.post(`${base}/:id/sessions/:sessionId/delegate`, (req) => controller.delegateSession(req));
     router.post(`${base}/:id/sessions/:sessionId/registrations`, (req) => controller.registerForSession(req));
     router.post(`${base}/:id/sessions/:sessionId/registrations/:registrationId/cancel`, (req) =>
       controller.cancelSessionRegistration(req),

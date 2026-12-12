@@ -2,7 +2,9 @@ import type { AvanzaRepository } from "../application/ports/avanza-repository.po
 import type {
   AuditRecord,
   AvanzaEvent,
+  BookingCompensation,
   EventFollow,
+  EventResourceCommitment,
   EventSeries,
   EventSession,
   Invitation,
@@ -38,6 +40,8 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
   private series = new Map<string, EventSeries>();
   private sessions = new Map<string, EventSession>();
   private sessionRegistrations = new Map<string, SessionRegistration>();
+  private commitmentsBySession = new Map<string, EventResourceCommitment>();
+  private compensations = new Map<string, BookingCompensation>();
   private audit: AuditRecord[] = [];
 
   async saveEvent(event: AvanzaEvent): Promise<void> {
@@ -717,6 +721,39 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
       details: { sessionId: session.id, startsAt: args.newStartsAt, endsAt: args.newEndsAt },
     });
     return moved;
+  }
+
+  async saveDelegationTx(
+    session: EventSession,
+    commitment: EventResourceCommitment,
+    audit: AuditRecord,
+  ): Promise<void> {
+    if (this.commitmentsBySession.has(commitment.sessionId)) {
+      throw new SessionAlreadyExistsError(commitment.sessionId);
+    }
+    this.sessions.set(session.id, structuredClone(session));
+    this.commitmentsBySession.set(commitment.sessionId, structuredClone(commitment));
+    this.audit.push(structuredClone(audit));
+  }
+
+  async getCommitmentBySession(sessionId: string): Promise<EventResourceCommitment | null> {
+    const found = this.commitmentsBySession.get(sessionId);
+    return found ? structuredClone(found) : null;
+  }
+
+  async saveCommitment(commitment: EventResourceCommitment): Promise<void> {
+    this.commitmentsBySession.set(commitment.sessionId, structuredClone(commitment));
+  }
+
+  async saveCompensation(compensation: BookingCompensation): Promise<void> {
+    this.compensations.set(compensation.id, structuredClone(compensation));
+  }
+
+  async listCompensationsBySession(sessionId: string): Promise<BookingCompensation[]> {
+    return [...this.compensations.values()]
+      .filter((c) => c.sessionId === sessionId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .map((c) => structuredClone(c));
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

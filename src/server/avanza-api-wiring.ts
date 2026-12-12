@@ -10,6 +10,7 @@
 import type { DatabasePort } from "@mosaix/ports-database";
 import { Router } from "@mosaix/http";
 import { mountAvanzaWiredRoutes } from "../../apps/avanza/src/composition-root.js";
+import { createBookingSessionPort } from "./booking-session-wiring.js";
 
 export interface AvanzaApiServices {
   router: Router;
@@ -21,7 +22,7 @@ export function buildAvanzaServices(db: DatabasePort): AvanzaApiServices {
   let services = cache.get(db);
   if (!services) {
     const router = new Router();
-    mountAvanzaWiredRoutes(router, db);
+    mountAvanzaWiredRoutes(router, db, createBookingSessionPort(db));
     services = { router };
   }
   return services;

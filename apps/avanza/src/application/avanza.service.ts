@@ -29,6 +29,9 @@ import type {
   CancelSessionResult,
   CancelSessionRegistrationResult,
   CreateSessionInput,
+  DelegateSessionInput,
+  DelegateSessionResult,
+  EventResourceCommitment,
   EventSession,
   GetSeriesResult,
   RegisterSessionResult,
@@ -37,6 +40,7 @@ import type {
   ViewerAgendaQuery,
 } from "../domain/avanza.model.js";
 import type { SpaceMembershipReader } from "@mosaix/contracts";
+import type { BookingSessionPort } from "./ports/booking-session.port.js";
 import {
   NOOP_AVANZA_PUBLICATION_READER,
   type AvanzaPublicationReaderPort,
@@ -95,6 +99,12 @@ export interface AvanzaServiceOptions {
    * vérifiée est refusé. L'implémentation appartient à Spaces.
    */
   spaceMembershipReader?: SpaceMembershipReader;
+  /**
+   * Phase 4c : port Booking typé pour les sessions déléguées (implémenté au
+   * wiring Shell). Absent ⇒ délégation refusée (fail-closed), sessions
+   * internes inchangées.
+   */
+  bookingSessionPort?: BookingSessionPort;
 }
 
 /**
@@ -110,12 +120,25 @@ export class AvanzaService {
   private eventPublisher: AvanzaEventPublisherPort = NOOP_AVANZA_EVENT_PUBLISHER;
   private eventLocks = new Map<string, Promise<void>>();
 
+  private readonly bookingSessionPort?: BookingSessionPort;
+  /** Horloge monotone d'inscription : garantit un `createdAt` strictement
+   *  croissant par instance pour un FIFO déterministe (les collisions à la
+   *  milliseconde départagées par UUID casseraient l'ordre d'arrivée). */
+  private lastRegistrationNowMs = 0;
+
+  private nextRegistrationNow(): string {
+    const nowMs = Math.max(Date.now(), this.lastRegistrationNowMs + 1);
+    this.lastRegistrationNowMs = nowMs;
+    return new Date(nowMs).toISOString();
+  }
+
   constructor(
     private readonly repository: AvanzaRepository,
     private readonly options: AvanzaServiceOptions = {},
   ) {
     this.publicationReader =
       this.options.publicationReader ?? NOOP_AVANZA_PUBLICATION_READER;
+    this.bookingSessionPort = options.bookingSessionPort;
   }
 
   /** Câblage post-composition du publisher (convention commerce/solidarity). */
@@ -523,6 +546,7 @@ export class AvanzaService {
         now,
       });
       if (!result.alreadyCancelled) {
+        await this.markDelegatedSessionsReleasePending(result.cancelledSessions, actor);
         for (const session of result.cancelledSessions) {
           await this.recordEvent("avanza.session.cancelled", session.id, actor, {
             eventId,
@@ -1578,6 +1602,10 @@ export class AvanzaService {
         audits,
       );
 
+      // Sessions déléguées annulées en cascade : marquage durable release_pending
+      // (+ compensation persistée) avant les faits — traitement Booking en P4c.3.
+      await this.markDelegatedSessionsReleasePending(effective.cancelledSessions, actor);
+
       // Faits post-commit sur les seuls effets réels de la transaction :
       // sessions annulées (par occurrence), inscriptions retirées, puis les
       // faits d'occurrence, enfin le fait synthétique de série.
@@ -1745,6 +1773,76 @@ export class AvanzaService {
       const session = await this.requireSession(sessionId);
       const event = await this.requireEvent(session.eventId);
       await this.assertOrganizer(event, actor);
+      // Phase 4c : session déléguée — la ressource Booking est (re)publiée AVANT
+      // la transaction Avenza (le hook d'éligibilité Booking refuse toute
+      // réservation tant que la session Avenza n'est pas publiée : fail-closed
+      // dans les deux sens). Rejeu sur session déjà publiée + commitment
+      // suspended ⇒ complétion idempotente de la publication déléguée.
+      if (session.capacityAuthority === "booking") {
+        const commitment = await this.repository.getCommitmentBySession(session.id);
+        if (!commitment) {
+          throw new AvanzaValidationError("Commitment introuvable pour cette session déléguée.");
+        }
+        if (!this.bookingSessionPort) {
+          throw new AvanzaValidationError(
+            "Port Booking indisponible sur cet hôte : publication refusée (fail-closed).",
+          );
+        }
+        const port = this.bookingSessionPort;
+        const declarePublished = () =>
+          port.declareSessionResource({
+            providerId: commitment.providerId,
+            spaceId: commitment.spaceId,
+            sessionId: session.id,
+            title: session.title,
+            locationText: session.locationText,
+            startsAt: session.startsAt,
+            endsAt: session.endsAt,
+            timezone: event.timezone,
+            actorId: actor.actorId,
+          });
+        if (session.status === "published") {
+          if (commitment.status === "suspended") {
+            await declarePublished();
+            await this.repository.saveCommitment({
+              ...commitment,
+              status: "active",
+              updatedAt: new Date().toISOString(),
+            });
+          }
+          return session;
+        }
+        if (session.status !== "draft") {
+          throw new AvanzaValidationError(`Session non publiable (statut "${session.status}").`);
+        }
+        await declarePublished();
+        let published: EventSession;
+        try {
+          published = await this.repository.publishSessionTx({
+            sessionId,
+            actor,
+            now: new Date().toISOString(),
+          });
+        } catch (err) {
+          // Rollback best-effort côté Booking : la ressource republiquée est
+          // resuspendue (la session reste draft ; rejeu possible).
+          try {
+            await port.suspendResource(commitment.resourceId, actor.actorId);
+          } catch {
+            // Ignoré : l'erreur d'origine fait foi pour l'appelant.
+          }
+          throw err;
+        }
+        await this.repository.saveCommitment({
+          ...commitment,
+          status: "active",
+          updatedAt: new Date().toISOString(),
+        });
+        await this.recordEvent("avanza.session.published", session.id, actor, {
+          eventId: session.eventId,
+        });
+        return published;
+      }
       // Décision autoritative dans la transaction (verrous occurrence→session,
       // relectures fraîches) ; fait émis après commit seulement.
       const published = await this.repository.publishSessionTx({
@@ -1777,6 +1875,9 @@ export class AvanzaService {
         actor,
         now: new Date().toISOString(),
       });
+      if (!result.alreadyCancelled && result.session.capacityAuthority === "booking") {
+        await this.markDelegatedSessionsReleasePending([result.session], actor);
+      }
       if (!result.alreadyCancelled) {
         await this.recordEvent("avanza.session.cancelled", session.id, actor, {
           eventId: session.eventId,
@@ -1835,7 +1936,7 @@ export class AvanzaService {
     const probe = await this.repository.getSession(sessionId);
     if (!probe || probe.eventId !== eventId) throw new SessionNotFoundError(sessionId);
     return this.withEventLock(sessionId, async () => {
-      const now = new Date().toISOString();
+      const now = this.nextRegistrationNow();
       const result = await this.repository.registerForSessionTx({
         sessionId,
         actor,
@@ -1938,6 +2039,186 @@ export class AvanzaService {
         actorKey: actorKey(promoted.actor),
       });
     }
+  }
+
+  /**
+   * Éligibilité d'un acteur à réserver une session déléguée (P4c, consommée
+   * par le hook Booking au point de réservation via le wiring Shell) :
+   * session publiée + occurrence publiée/en cours + participation confirmée.
+   * Lecture seule, aucune écriture ; false dans tous les autres cas.
+   */
+  async checkSessionEligibility(sessionId: string, actorId: string): Promise<boolean> {
+    const session = await this.repository.getSession(sessionId);
+    if (!session || session.status !== "published") return false;
+    const event = await this.repository.getEvent(session.eventId);
+    if (!event || (event.status !== "published" && event.status !== "ongoing")) return false;
+    const participation = await this.repository.getParticipationByActor(
+      event.id,
+      `individual:${actorId}`,
+    );
+    return !!participation && participation.registration === "confirmed";
+  }
+
+  /**
+   * Marquage durable d'une session déléguée annulée (P4c.1) : commitment en
+   * `release_pending` + compensation `session_release` persistée — l'état
+   * visible fait foi jusqu'à confirmation Booking (traitement P4c.3, sous HOLD).
+   */
+  private async markDelegatedSessionsReleasePending(
+    sessions: EventSession[],
+    actor: ActorReference,
+  ): Promise<void> {
+    for (const session of sessions) {
+      if (session.capacityAuthority !== "booking") continue;
+      const commitment = await this.repository.getCommitmentBySession(session.id);
+      if (!commitment || commitment.status === "released" || commitment.status === "release_pending") {
+        continue;
+      }
+      const now = new Date().toISOString();
+      await this.repository.saveCommitment({
+        ...commitment,
+        status: "release_pending",
+        updatedAt: now,
+      });
+      await this.repository.saveCompensation({
+        id: crypto.randomUUID(),
+        kind: "session_release",
+        sessionId: session.id,
+        eventId: session.eventId,
+        commitmentId: commitment.id,
+        actorKey: actorKey(actor),
+        status: "pending",
+        attempts: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+
+  /**
+   * Délégation d'une session à Booking (P4c.1, D-C1..D-C3) : organisateur de
+   * l'occurrence uniquement ; `providerId` EXPLICITE validé par Booking
+   * (jamais déduit du propriétaire — l'organisateur n'est pas le fournisseur
+   * par construction) ; session brouillon sans aucune inscription interne
+   * jamais créée ; capacité Avenza imposée `null` (autorité unique = slot).
+   * Ordre : déclaration Booking (upsert versionné) → slot unique réutilisé/
+   * créé → suspension (session draft invisible) → transaction locale
+   * (session basculée + commitment + audit). Un échec local après les appels
+   * Booking laisse une ressource/slot orphelins réutilisables au rejeu
+   * (idempotence des deux côtés), jamais de demi-état Avenza.
+   */
+  async delegateSession(
+    sessionId: string,
+    input: DelegateSessionInput,
+    context: ActorContext,
+  ): Promise<DelegateSessionResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.requireSession(sessionId);
+    return this.withEventLock(probe.eventId, async () => {
+      const session = await this.requireSession(sessionId);
+      const event = await this.requireEvent(session.eventId);
+      await this.assertOrganizer(event, actor);
+      if (session.status === "cancelled") {
+        throw new AvanzaValidationError("Session annulée non déléguable.");
+      }
+      if (session.capacityAuthority !== "internal") {
+        throw new AvanzaValidationError("Session déjà déléguée à Booking.");
+      }
+      if (session.status !== "draft") {
+        throw new AvanzaValidationError(
+          "Délégation seulement sur une session brouillon en v1 (aucune migration d'autorité après publication).",
+        );
+      }
+      const internalRegistrations = await this.repository.listSessionRegistrationsBySession(session.id);
+      if (internalRegistrations.length > 0) {
+        throw new AvanzaValidationError(
+          "Délégation impossible : des inscriptions internes ont déjà été créées pour cette session.",
+        );
+      }
+      if (!input.providerId?.trim()) {
+        throw new AvanzaValidationError(
+          "providerId explicite requis pour la délégation (jamais déduit du propriétaire).",
+        );
+      }
+      if (!this.bookingSessionPort) {
+        throw new AvanzaValidationError(
+          "Port Booking indisponible sur cet hôte : délégation refusée (fail-closed).",
+        );
+      }
+      const slotCapacity = session.capacity ?? input.slotCapacity;
+      if (slotCapacity === undefined || slotCapacity === null || !Number.isInteger(slotCapacity) || slotCapacity <= 0) {
+        throw new AvanzaValidationError(
+          "Capacité déléguée requise : entier > 0 (la session interne est illimitée).",
+        );
+      }
+      const port = this.bookingSessionPort;
+      const resource = await port.declareSessionResource({
+        providerId: input.providerId,
+        spaceId: input.spaceId,
+        sessionId: session.id,
+        title: session.title,
+        locationText: session.locationText,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        timezone: event.timezone,
+        actorId: actor.actorId,
+      });
+      const slot = await port.ensureSessionSlot({
+        resourceId: resource.resourceId,
+        providerId: input.providerId,
+        spaceId: input.spaceId,
+        serviceName: session.title,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+        timezone: event.timezone,
+        capacity: slotCapacity,
+        actorId: actor.actorId,
+      });
+      await port.suspendResource(resource.resourceId, actor.actorId);
+
+      const now = new Date().toISOString();
+      const updatedSession: EventSession = {
+        ...session,
+        capacityAuthority: "booking",
+        capacity: null,
+        updatedAt: now,
+      };
+      const commitment: EventResourceCommitment = {
+        id: crypto.randomUUID(),
+        sessionId: session.id,
+        eventId: session.eventId,
+        resourceId: resource.resourceId,
+        slotId: slot.slotId,
+        authority: "booking",
+        status: "suspended",
+        providerId: input.providerId,
+        spaceId: input.spaceId,
+        releaseSteps: {
+          resourceSuspended: true,
+          slotCancelled: false,
+          reservationsCancelled: false,
+          resourceWithdrawn: false,
+        },
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.repository.saveDelegationTx(updatedSession, commitment, {
+        id: crypto.randomUUID(),
+        eventId: session.eventId,
+        actor,
+        action: "session.delegated",
+        at: now,
+        details: {
+          sessionId: session.id,
+          resourceId: resource.resourceId,
+          slotId: slot.slotId,
+          providerId: input.providerId,
+        },
+      });
+      return { session: updatedSession, commitment };
+    });
   }
 
   /**

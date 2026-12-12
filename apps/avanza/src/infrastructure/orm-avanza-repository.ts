@@ -19,7 +19,9 @@ import type {
   ActorReference,
   AuditRecord,
   AvanzaEvent,
+  BookingCompensation,
   EventFollow,
+  EventResourceCommitment,
   EventSeries,
   EventSession,
   Invitation,
@@ -121,6 +123,24 @@ class AvanzaSessionRegistrationRow extends Model {
   declare data?: unknown;
 }
 
+class AvanzaCommitmentRow extends Model {
+  static override tableName = "avanza_resource_commitments";
+  static override jsonFields = ["data"] as const;
+
+  declare sessionId: string;
+  declare status: string;
+  declare data?: unknown;
+}
+
+class AvanzaCompensationRow extends Model {
+  static override tableName = "avanza_booking_compensations";
+  static override jsonFields = ["data"] as const;
+
+  declare sessionId: string;
+  declare status: string;
+  declare data?: unknown;
+}
+
 class AvanzaAuditRow extends Model {
   static override tableName = "avanza_audit_log";
   static override jsonFields = ["data"] as const;
@@ -147,6 +167,8 @@ export class OrmAvanzaRepository
   private readonly seriesRepo: Repository<AvanzaSeriesRow>;
   private readonly sessionRepo: Repository<AvanzaSessionRow>;
   private readonly sessionRegistrationRepo: Repository<AvanzaSessionRegistrationRow>;
+  private readonly commitmentRepo: Repository<AvanzaCommitmentRow>;
+  private readonly compensationRepo: Repository<AvanzaCompensationRow>;
   /** Stratégie de concurrence par adaptateur (ADR-0006) : advisory locks
    *  consultatifs seulement sous PostgreSQL ; SQLite/dev = mono-processus
    *  documenté (verrou service), jamais de fausse garantie multi-instance. */
@@ -187,7 +209,37 @@ export class OrmAvanzaRepository
       "avanza_session_registrations",
       "id",
     );
+    this.commitmentRepo = new Repository<AvanzaCommitmentRow>(
+      db,
+      AvanzaCommitmentRow,
+      "avanza_resource_commitments",
+      "id",
+    );
+    this.compensationRepo = new Repository<AvanzaCompensationRow>(
+      db,
+      AvanzaCompensationRow,
+      "avanza_booking_compensations",
+      "id",
+    );
     this.dialect = db.capabilities.dialect;
+  }
+
+  private commitmentRow(commitment: EventResourceCommitment): Record<string, unknown> {
+    return {
+      id: commitment.id,
+      sessionId: commitment.sessionId,
+      status: commitment.status,
+      data: JSON.stringify(commitment),
+    };
+  }
+
+  private compensationRow(compensation: BookingCompensation): Record<string, unknown> {
+    return {
+      id: compensation.id,
+      sessionId: compensation.sessionId,
+      status: compensation.status,
+      data: JSON.stringify(compensation),
+    };
   }
 
   /** Verrou consultatif transactionnel par session (PostgreSQL uniquement). */
@@ -1429,6 +1481,71 @@ export class OrmAvanzaRepository
       );
       return moved;
     });
+  }
+
+  async saveDelegationTx(
+    session: EventSession,
+    commitment: EventResourceCommitment,
+    audit: AuditRecord,
+  ): Promise<void> {
+    try {
+      await this.transactionWith(async (repoFor, tx) => {
+        await this.lockOccurrenceTx(tx, session.eventId);
+        const sessionsRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+        const commitmentsRepo = repoFor(AvanzaCommitmentRow, "avanza_resource_commitments", "id");
+        const auditRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+        const existing = await commitmentsRepo.executeQuery(
+          commitmentsRepo.query().select("id").where("sessionId", "=", session.id).limit(1),
+        );
+        if (existing.length > 0) throw new SessionAlreadyExistsError(session.id);
+        await sessionsRepo.upsert(this.sessionRow(session), {
+          conflictColumns: ["id"],
+          updateColumns: ["eventId", "status", "startsAt", "data"],
+        });
+        await commitmentsRepo.create(this.commitmentRow(commitment));
+        await auditRepo.create(this.auditRow(audit));
+      });
+    } catch (err) {
+      if (err instanceof SessionAlreadyExistsError) throw err;
+      if (this.isUniqueViolation(err)) throw new SessionAlreadyExistsError(session.id);
+      throw err;
+    }
+  }
+
+  async getCommitmentBySession(sessionId: string): Promise<EventResourceCommitment | null> {
+    const rows = await this.commitmentRepo.executeQuery(
+      this.commitmentRepo.query().select("data").where("sessionId", "=", sessionId).limit(1),
+    );
+    return parseData<EventResourceCommitment>(rows[0]?.data);
+  }
+
+  async saveCommitment(commitment: EventResourceCommitment): Promise<void> {
+    await this.commitmentRepo.upsert(this.commitmentRow(commitment), {
+      conflictColumns: ["id"],
+      updateColumns: ["sessionId", "status", "data"],
+    });
+  }
+
+  async saveCompensation(compensation: BookingCompensation): Promise<void> {
+    await this.compensationRepo.upsert(this.compensationRow(compensation), {
+      conflictColumns: ["id"],
+      updateColumns: ["sessionId", "status", "data"],
+    });
+  }
+
+  async listCompensationsBySession(sessionId: string): Promise<BookingCompensation[]> {
+    const rows = await this.compensationRepo.executeQuery(
+      this.compensationRepo
+        .query()
+        .select("data")
+        .where("sessionId", "=", sessionId)
+        .orderByExpression("data->>'createdAt' ASC")
+        .orderBy("id", "ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<BookingCompensation>(r.data))
+      .filter((c): c is BookingCompensation => c !== null);
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

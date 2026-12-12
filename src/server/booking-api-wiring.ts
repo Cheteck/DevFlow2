@@ -10,6 +10,7 @@
 import type { DatabasePort } from "@mosaix/ports-database";
 import { Router } from "@mosaix/http";
 import { mountBookingWiredRoutes } from "../../apps/booking/src/composition-root.js";
+import { createSessionEligibilityPort } from "./booking-session-wiring.js";
 
 export interface BookingApiServices {
   router: Router;
@@ -21,7 +22,11 @@ export function buildBookingServices(db: DatabasePort): BookingApiServices {
   let services = cache.get(db);
   if (!services) {
     const router = new Router();
-    mountBookingWiredRoutes(router, db);
+    // Phase 4c : hook d'éligibilité Avenza injecté dans le service Booking
+    // (fail-closed pour les créneaux event.session, voir booking-session-wiring).
+    mountBookingWiredRoutes(router, db, {
+      sessionEligibility: createSessionEligibilityPort(db),
+    });
     services = { router };
     cache.set(db, services);
   }
