@@ -45,6 +45,10 @@ import type {
   BookingReservationView,
   BookingSessionPort,
 } from "./ports/booking-session.port.js";
+import type {
+  GeonPlacePort,
+  GeonPlaceSummary,
+} from "./ports/geon-place.port.js";
 import {
   NOOP_AVANZA_PUBLICATION_READER,
   type AvanzaPublicationReaderPort,
@@ -113,6 +117,8 @@ export interface AvanzaServiceOptions {
   bookingSessionPort?: BookingSessionPort;
   /** Phase 4c.2b : borne temporelle des lectures déléguées Booking (défaut 5 s). */
   delegationReadTimeoutMs?: number;
+  /** Phase 5 P5.2 : résolution/validation des lieux Geon référencés (absent = dégradé explicite en lecture, refus en écriture). */
+  geonPlacePort?: GeonPlacePort;
 }
 
 /**
@@ -129,6 +135,7 @@ export class AvanzaService {
   private eventLocks = new Map<string, Promise<void>>();
 
   private readonly bookingSessionPort?: BookingSessionPort;
+  private readonly geonPlacePort?: GeonPlacePort;
   private readonly delegationReadTimeoutMs: number;
   /** Horloge monotone d'inscription : garantit un `createdAt` strictement
    *  croissant par instance pour un FIFO déterministe (les collisions à la
@@ -148,7 +155,48 @@ export class AvanzaService {
     this.publicationReader =
       this.options.publicationReader ?? NOOP_AVANZA_PUBLICATION_READER;
     this.bookingSessionPort = options.bookingSessionPort;
+    this.geonPlacePort = options.geonPlacePort;
     this.delegationReadTimeoutMs = options.delegationReadTimeoutMs ?? 5000;
+  }
+
+  /**
+   * Validation fail-closed d'une référence Geon à l'écriture (P5.2) : port
+   * absent ou lieu inutilisable ⇒ rejet typé, jamais de référence devinée.
+   */
+  private async assertUsableLocationRef(
+    locationRef: { geonPlaceId: string } | undefined,
+    actor: ActorReference,
+  ): Promise<void> {
+    if (!locationRef) return;
+    if (!locationRef.geonPlaceId?.trim()) {
+      throw new AvanzaValidationError("locationRef.geonPlaceId est requis.");
+    }
+    if (!this.geonPlacePort) {
+      throw new AvanzaValidationError(
+        "Port Geon indisponible sur cet hôte : référence de lieu refusée (fail-closed).",
+      );
+    }
+    const usable = await this.geonPlacePort.assertPlaceUsable(locationRef.geonPlaceId, actor);
+    if (!usable) {
+      throw new AvanzaValidationError(
+        "Lieu Geon introuvable ou non autorisé pour cet acteur.",
+      );
+    }
+  }
+
+  /**
+   * Résolution lecture d'un lieu référencé (P5.2) : filtrée par la visibilité
+   * Geon pour l'acteur ; port absent ⇒ `degraded: true` explicite (repli
+   * locationText seul par l'appelant), panne du port ⇒ erreur propagée.
+   */
+  async resolveEventLocation(
+    event: AvanzaEvent,
+    actor?: ActorReference | null,
+  ): Promise<{ summary: GeonPlaceSummary | null; degraded: boolean }> {
+    if (!event.locationRef?.geonPlaceId) return { summary: null, degraded: false };
+    if (!this.geonPlacePort || !actor) return { summary: null, degraded: true };
+    const summary = await this.geonPlacePort.getPlaceForActor(event.locationRef.geonPlaceId, actor);
+    return { summary, degraded: false };
   }
 
   /**
@@ -434,6 +482,7 @@ export class AvanzaService {
     // Profil gouverné (D-P5-6) : défauts du profil sous la surcharge explicite,
     // bornes validées serveur — immutable après création en v1.
     const { profile, policy: accessPolicy } = resolveProfiledAccessPolicy(input.profile, input.accessPolicy);
+    await this.assertUsableLocationRef(input.locationRef, actor);
     const now = new Date().toISOString();
     const event: AvanzaEvent = {
       id: crypto.randomUUID(),
@@ -1442,6 +1491,7 @@ export class AvanzaService {
     const organizers = input.organizers?.length ? input.organizers : [owner];
     for (const o of organizers) assertRegisteredActor(o);
     const { profile, policy: accessPolicy } = resolveProfiledAccessPolicy(input.profile, input.accessPolicy);
+    await this.assertUsableLocationRef(input.locationRef, actor);
     const capacity = input.capacity ?? null;
     const publish = input.publishOccurrences ?? false;
     const slots = expandRecurrence(
@@ -1501,6 +1551,7 @@ export class AvanzaService {
           owner,
           organizers,
           profile: profile.id,
+          locationRef: input.locationRef,
         },
         createdBy: actor,
         createdAt: now,
@@ -1517,6 +1568,7 @@ export class AvanzaService {
         endsAt: slot.endsAt,
         timezone: input.timezone,
         locationText: input.locationText,
+        locationRef: input.locationRef,
         coverImageUrl: input.coverImageUrl,
         language: input.language,
         seriesId,
@@ -1795,6 +1847,7 @@ export class AvanzaService {
       const event = await this.requireEvent(eventId);
       await this.assertOrganizer(event, actor);
       if (!input.title?.trim()) throw new AvanzaValidationError("title requis.");
+      await this.assertUsableLocationRef(input.locationRef, actor);
       this.validateSessionWindow(event, input.startsAt, input.endsAt);
       if (
         input.capacity !== undefined &&

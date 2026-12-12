@@ -8,6 +8,7 @@
 export {
   AvanzaValidationError,
   BookingUnavailableError,
+  GeonUnavailableError,
   CollaborationNotFoundError,
   DelegationRequiredError,
   EventNotFoundError,

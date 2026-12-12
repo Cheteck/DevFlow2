@@ -396,6 +396,8 @@ export interface SeriesDefaults {
   organizers: ActorReference[];
   /** Profil gouverné de la série (hérité par les occurrences). */
   profile?: string;
+  /** Référence Geon structurée héritée par les occurrences (optionnelle). */
+  locationRef?: { geonPlaceId: string };
 }
 
 export interface EventSeries {
@@ -436,6 +438,7 @@ export interface CreateSeriesInput {
   publishOccurrences?: boolean;
   /** Profil gouverné de la série (défaut community) : défauts appliqués aux occurrences, surcharge bornée. */
   profile?: string;
+  locationRef?: { geonPlaceId: string };
   title: string;
   description?: string;
   category: string;

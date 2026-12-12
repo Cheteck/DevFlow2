@@ -132,6 +132,14 @@ export class BookingUnavailableError extends Error {
   }
 }
 
+/** Indisponibilité Geon en résolution de lieu (P5.2) — 503 explicite, jamais de résolution inventée. */
+export class GeonUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GeonUnavailableError";
+  }
+}
+
 export class DelegationRequiredError extends Error {
   constructor(message: string) {
     super(message);

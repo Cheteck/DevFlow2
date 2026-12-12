@@ -44,6 +44,7 @@ import {
   SeriesIdempotencyConflictError,
   SeriesNotFoundError,
   BookingUnavailableError,
+  GeonUnavailableError,
   SessionAlreadyExistsError,
   SessionNotFoundError,
   SessionRegistrationNotFoundError,
@@ -122,6 +123,7 @@ export class AvanzaController extends Controller {
     if (err instanceof SeriesIdempotencyConflictError) return this.json({ error: err.message }, 409);
     if (err instanceof SessionAlreadyExistsError) return this.json({ error: err.message }, 409);
     if (err instanceof BookingUnavailableError) return this.json({ error: err.message }, 503);
+    if (err instanceof GeonUnavailableError) return this.json({ error: err.message }, 503);
     if (err instanceof AvanzaValidationError) return this.badRequest(err.message);
     if (err instanceof ForbiddenEventActionError || err instanceof DelegationRequiredError) {
       return this.json({ error: err.message }, 403);
@@ -176,11 +178,15 @@ export class AvanzaController extends Controller {
     return this.unguarded(async () => {
       const id = req.params?.["id"];
       if (!id) return this.badRequest("Paramètre id manquant");
-      const event = await this.service.getEventVisible(
-        id,
-        req.principal ? actorOf(req) : null,
-      );
-      return this.json({ success: true, event });
+      const actor = req.principal ? actorOf(req) : null;
+      const event = await this.service.getEventVisible(id, actor);
+      const location = await this.service.resolveEventLocation(event, actor);
+      return this.json({
+        success: true,
+        event,
+        location: location.summary,
+        locationDegraded: location.degraded,
+      });
     });
   }
 
