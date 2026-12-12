@@ -177,6 +177,24 @@ function bodyOf<T>(req: HttpRequest): Partial<T> {
   return (body ?? {}) as Partial<T>;
 }
 
+/**
+ * Décodage sûr d'un segment de chemin : le routeur (@mosaix/http) ne
+ * décode pas les paramètres capturés, or les identifiants d'occurrence
+ * de série contiennent ':' (ex. `serie:0`) que les clients envoient
+ * légitimement encodés (`%3A` via encodeURIComponent). Décodage unique :
+ * sans '%' c'est un no-op (UUID, ':' brut déjà fonctionnels) ; sur
+ * séquence malformée, repli sur le segment brut (404 métier, pas 500).
+ */
+function pathParam(req: HttpRequest, name: string): string | undefined {
+  const raw = req.params?.[name];
+  if (raw === undefined) return undefined;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export class AvanzaController extends Controller {
   private readonly guard = new Guard();
 
@@ -257,7 +275,7 @@ export class AvanzaController extends Controller {
 
   async getEvent(req: HttpRequest): Promise<HttpResponse> {
     return this.unguarded(async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const actor = req.principal ? actorOf(req) : null;
       const event = await this.service.getEventVisible(id, actor);
@@ -273,7 +291,7 @@ export class AvanzaController extends Controller {
 
   async listParticipants(req: HttpRequest): Promise<HttpResponse> {
     return this.unguarded(async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const participants = await this.service.listParticipants(
         id,
@@ -319,7 +337,7 @@ export class AvanzaController extends Controller {
    */
   async getSeries(req: HttpRequest): Promise<HttpResponse> {
     return this.unguarded(async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const result = await this.service.getSeriesVisible(
         id,
@@ -332,7 +350,7 @@ export class AvanzaController extends Controller {
   /** Annulation de série (P4.2) : autorité de série, permission event:manage. */
   async cancelSeries(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const result = await this.service.cancelSeries(id, { actor: actorOf(req) });
       return this.json({
@@ -347,7 +365,7 @@ export class AvanzaController extends Controller {
   /** Création de session sous une occurrence (P4b.1) : organisateur, event:manage. */
   async createSession(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const input = bodyOf<CreateSessionInput>(req);
       const session = await this.service.createSession(id, input as CreateSessionInput, {
@@ -360,7 +378,7 @@ export class AvanzaController extends Controller {
   /** Lecture des sessions d'une occurrence (P4b.1) : filtrée par visibilité, patron découverte. */
   async listSessions(req: HttpRequest): Promise<HttpResponse> {
     return this.unguarded(async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const sessions = await this.service.listSessionsVisible(
         id,
@@ -373,7 +391,7 @@ export class AvanzaController extends Controller {
   /** Publication d'une session (P4b.1) : organisateur, event:manage. */
   async publishSession(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const sessionId = req.params?.["sessionId"];
+      const sessionId = pathParam(req, "sessionId");
       if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
       const session = await this.service.publishSession(sessionId, { actor: actorOf(req) });
       return this.json({ success: true, session });
@@ -383,7 +401,7 @@ export class AvanzaController extends Controller {
   /** Annulation d'une session (P4b.1) : organisateur, event:manage, idempotente. */
   async cancelSession(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const sessionId = req.params?.["sessionId"];
+      const sessionId = pathParam(req, "sessionId");
       if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
       const result = await this.service.cancelSession(sessionId, { actor: actorOf(req) });
       return this.json({ success: true, session: result.session, alreadyCancelled: result.alreadyCancelled });
@@ -393,7 +411,7 @@ export class AvanzaController extends Controller {
   /** Replanification d'une session bornée à la fenêtre de l'occurrence (P4b.1). */
   async rescheduleSession(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const sessionId = req.params?.["sessionId"];
+      const sessionId = pathParam(req, "sessionId");
       if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
       const body = bodyOf<{ startsAt?: string; endsAt?: string }>(req);
       if (!body.startsAt || !body.endsAt) return this.badRequest("startsAt et endsAt requis");
@@ -407,8 +425,8 @@ export class AvanzaController extends Controller {
   /** Inscription à une session (P4b.2) : participation:register ; rejeu ⇒ 200. */
   async registerForSession(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
-      const sessionId = req.params?.["sessionId"];
+      const id = pathParam(req, "id");
+      const sessionId = pathParam(req, "sessionId");
       if (!id || !sessionId) return this.badRequest("Paramètres id/sessionId manquants");
       const result = await this.service.registerForSession(id, sessionId, { actor: actorOf(req) });
       return this.json(
@@ -421,9 +439,9 @@ export class AvanzaController extends Controller {
   /** Annulation d'inscription de session (P4b.2) : soi-même ou organisateur (vérifié au service). */
   async cancelSessionRegistration(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
-      const sessionId = req.params?.["sessionId"];
-      const registrationId = req.params?.["registrationId"];
+      const id = pathParam(req, "id");
+      const sessionId = pathParam(req, "sessionId");
+      const registrationId = pathParam(req, "registrationId");
       if (!id || !sessionId || !registrationId) {
         return this.badRequest("Paramètres id/sessionId/registrationId manquants");
       }
@@ -442,7 +460,7 @@ export class AvanzaController extends Controller {
   /** Délégation d'une session à Booking (P4c.1) : organisateur, event:manage. */
   async delegateSession(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const sessionId = req.params?.["sessionId"];
+      const sessionId = pathParam(req, "sessionId");
       if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
       const body = bodyOf<DelegateSessionInput>(req);
       const result = await this.service.delegateSession(sessionId, body as DelegateSessionInput, {
@@ -455,8 +473,8 @@ export class AvanzaController extends Controller {
   /** Lecture des inscriptions d'une session (P4c.2a) : gardée event:read, filtrage au service. */
   async listSessionRegistrations(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_READ, async () => {
-      const id = req.params?.["id"];
-      const sessionId = req.params?.["sessionId"];
+      const id = pathParam(req, "id");
+      const sessionId = pathParam(req, "sessionId");
       if (!id || !sessionId) return this.badRequest("Paramètres id/sessionId manquants");
       const result = await this.service.listSessionRegistrations(id, sessionId, actorOf(req));
       return this.json({ success: true, session: result.session, source: result.source, registrations: result.registrations });
@@ -478,7 +496,7 @@ export class AvanzaController extends Controller {
   /** Rapport organisateur d'une occurrence (P5.1) : event:read au bord, droits organisateur au service. */
   async getEventReport(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_READ, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const report = await this.service.getEventReport(id, { actor: actorOf(req) });
       return this.json({ success: true, report });
@@ -492,7 +510,7 @@ export class AvanzaController extends Controller {
    */
   async createIncidentLink(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const input = bodyOf<CreateIncidentLinkInput>(req);
       if (!input.incidentRef?.trim()) return this.badRequest("incidentRef requis");
@@ -515,7 +533,7 @@ export class AvanzaController extends Controller {
    */
   async listIncidentLinks(req: HttpRequest): Promise<HttpResponse> {
     return this.unguarded(async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const result = await this.service.listIncidentLinks(
         id,
@@ -528,8 +546,8 @@ export class AvanzaController extends Controller {
   /** Désassociation d'un incident (P5.4) : organisateur vérifié au service, scope événement contrôlé. */
   async unlinkIncidentLink(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
-      const linkId = req.params?.["linkId"];
+      const id = pathParam(req, "id");
+      const linkId = pathParam(req, "linkId");
       if (!id || !linkId) return this.badRequest("Paramètres id/linkId manquants");
       await this.service.unlinkIncidentLink(id, linkId, { actor: actorOf(req) });
       return this.json({ success: true, unlinked: true });
@@ -539,7 +557,7 @@ export class AvanzaController extends Controller {
   /** Rapport organisateur de série (P5.1) : autorité de série vérifiée au service. */
   async getSeriesReport(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_READ, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const report = await this.service.getSeriesReport(id, { actor: actorOf(req) });
       return this.json({ success: true, report });
@@ -549,7 +567,7 @@ export class AvanzaController extends Controller {
   private transition(to: string) {
     return async (req: HttpRequest): Promise<HttpResponse> =>
       this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-        const id = req.params?.["id"];
+        const id = pathParam(req, "id");
         if (!id) return this.badRequest("Paramètre id manquant");
         const body = bodyOf<{ newStartsAt?: string; newEndsAt?: string }>(req);
         const context = { actor: actorOf(req) };
@@ -590,7 +608,7 @@ export class AvanzaController extends Controller {
 
   async transferOwnership(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const body = bodyOf<{ newOwner?: ActorReference }>(req);
       if (!body.newOwner?.actorType || !body.newOwner?.actorId) {
@@ -603,7 +621,7 @@ export class AvanzaController extends Controller {
 
   async acceptTransferOwnership(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const event = await this.service.acceptOwnershipTransfer(id, { actor: actorOf(req) });
       return this.json({ success: true, event });
@@ -612,7 +630,7 @@ export class AvanzaController extends Controller {
 
   async setIntention(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const body = bodyOf<{ intention?: Intention }>(req);
       if (!body.intention) return this.badRequest("intention requise");
@@ -623,7 +641,7 @@ export class AvanzaController extends Controller {
 
   async register(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const participation = await this.service.register(id, { actor: actorOf(req) });
       return this.json({ success: true, participation }, 201);
@@ -632,8 +650,8 @@ export class AvanzaController extends Controller {
 
   async confirmRegistration(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
-      const id = req.params?.["id"];
-      const participantId = req.params?.["participantId"];
+      const id = pathParam(req, "id");
+      const participantId = pathParam(req, "participantId");
       if (!id || !participantId) return this.badRequest("Paramètres id/participantId manquants");
       const participation = await this.service.confirmRegistration(id, participantId, {
         actor: actorOf(req),
@@ -644,8 +662,8 @@ export class AvanzaController extends Controller {
 
   async cancelParticipation(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
-      const participantId = req.params?.["participantId"];
+      const id = pathParam(req, "id");
+      const participantId = pathParam(req, "participantId");
       if (!id || !participantId) return this.badRequest("Paramètres id/participantId manquants");
       const participation = await this.service.cancelParticipation(id, participantId, {
         actor: actorOf(req),
@@ -656,7 +674,7 @@ export class AvanzaController extends Controller {
 
   async markAttendance(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const body = bodyOf<{ participantId?: string; presence?: Presence }>(req);
       if (!body.participantId || !body.presence) {
@@ -674,7 +692,7 @@ export class AvanzaController extends Controller {
 
   async inviteParticipant(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const body = bodyOf<{ invitee?: ActorReference; message?: string; expiresAt?: string }>(req);
       if (!body.invitee?.actorType || !body.invitee?.actorId) {
@@ -691,7 +709,7 @@ export class AvanzaController extends Controller {
 
   async listInvitations(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const invitations = await this.service.listInvitations(id, actorOf(req));
       return this.json({ success: true, invitations });
@@ -700,7 +718,7 @@ export class AvanzaController extends Controller {
 
   async respondToInvitation(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const invitationId = req.params?.["invitationId"];
+      const invitationId = pathParam(req, "invitationId");
       if (!invitationId) return this.badRequest("Paramètre invitationId manquant");
       const body = bodyOf<{ accept?: boolean }>(req);
       if (typeof body.accept !== "boolean") return this.badRequest("accept (boolean) requis");
@@ -711,7 +729,7 @@ export class AvanzaController extends Controller {
 
   async revokeInvitation(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
-      const invitationId = req.params?.["invitationId"];
+      const invitationId = pathParam(req, "invitationId");
       if (!invitationId) return this.badRequest("Paramètre invitationId manquant");
       const invitation = await this.service.revokeInvitation(invitationId, { actor: actorOf(req) });
       return this.json({ success: true, invitation });
@@ -720,7 +738,7 @@ export class AvanzaController extends Controller {
 
   async followEvent(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const follow = await this.service.followEvent(id, { actor: actorOf(req) });
       return this.json({ success: true, follow }, 201);
@@ -729,7 +747,7 @@ export class AvanzaController extends Controller {
 
   async unfollowEvent(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const following = await this.service.unfollowEvent(id, { actor: actorOf(req) });
       return this.json({ success: true, following });
@@ -762,7 +780,7 @@ export class AvanzaController extends Controller {
    */
   async publishOfficialAnnouncement(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const result = await this.service.publishOfficialAnnouncement(
         id,
@@ -787,7 +805,7 @@ export class AvanzaController extends Controller {
       body: html,
     });
     try {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) {
         return wantsHtml
           ? htmlResponse(renderPublicationsErrorPage("Paramètre id manquant"), 400)
@@ -848,7 +866,7 @@ export class AvanzaController extends Controller {
 
   async inviteSpace(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const body = bodyOf<{ space?: ActorReference; kind?: "co_organizer" | "partner" }>(req);
       if (!body.space?.actorType || !body.space?.actorId || !body.kind) {
@@ -864,7 +882,7 @@ export class AvanzaController extends Controller {
 
   async requestCollaboration(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const body = bodyOf<{ space?: ActorReference; kind?: "co_organizer" | "partner" }>(req);
       if (!body.space?.actorType || !body.space?.actorId || !body.kind) {
@@ -880,7 +898,7 @@ export class AvanzaController extends Controller {
 
   async listCollaborations(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const id = req.params?.["id"];
+      const id = pathParam(req, "id");
       if (!id) return this.badRequest("Paramètre id manquant");
       const collaborations = await this.service.listCollaborations(id, actorOf(req));
       return this.json({ success: true, collaborations });
@@ -889,7 +907,7 @@ export class AvanzaController extends Controller {
 
   async respondToCollaboration(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const collaborationId = req.params?.["collaborationId"];
+      const collaborationId = pathParam(req, "collaborationId");
       if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
       const body = bodyOf<{ accept?: boolean; representatives?: ActorReference[] }>(req);
       if (typeof body.accept !== "boolean") return this.badRequest("accept (boolean) requis");
@@ -905,7 +923,7 @@ export class AvanzaController extends Controller {
 
   async revokeCollaboration(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
-      const collaborationId = req.params?.["collaborationId"];
+      const collaborationId = pathParam(req, "collaborationId");
       if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
       const collaboration = await this.service.revokeCollaboration(collaborationId, { actor: actorOf(req) });
       return this.json({ success: true, collaboration });
@@ -914,7 +932,7 @@ export class AvanzaController extends Controller {
 
   async addRepresentative(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const collaborationId = req.params?.["collaborationId"];
+      const collaborationId = pathParam(req, "collaborationId");
       if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
       const body = bodyOf<{ representative?: ActorReference }>(req);
       if (!body.representative?.actorType || !body.representative?.actorId) {
@@ -931,7 +949,7 @@ export class AvanzaController extends Controller {
 
   async removeRepresentative(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
-      const collaborationId = req.params?.["collaborationId"];
+      const collaborationId = pathParam(req, "collaborationId");
       if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
       const body = bodyOf<{ representativeKey?: string }>(req);
       if (!body.representativeKey) return this.badRequest("representativeKey requis");
