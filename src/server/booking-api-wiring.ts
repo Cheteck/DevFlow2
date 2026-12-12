@@ -1,0 +1,29 @@
+/**
+ * @server - Booking API wiring (composition root helper).
+ *
+ * `/api/booking/*` sert le contrôleur du BAC (même repository Postgres que
+ * le descriptor SSR) via le factory public du BAC. Même patron que
+ * booking/solara : mémoïsé par DatabasePort dans le composition root du BAC ;
+ * le dispatcher ne connaît que `buildBookingServices` injecté (OCP).
+ */
+
+import type { DatabasePort } from "@mosaix/ports-database";
+import { Router } from "@mosaix/http";
+import { mountBookingWiredRoutes } from "../../apps/booking/src/composition-root.js";
+
+export interface BookingApiServices {
+  router: Router;
+}
+
+const cache = new WeakMap<DatabasePort, BookingApiServices>();
+
+export function buildBookingServices(db: DatabasePort): BookingApiServices {
+  let services = cache.get(db);
+  if (!services) {
+    const router = new Router();
+    mountBookingWiredRoutes(router, db);
+    services = { router };
+    cache.set(db, services);
+  }
+  return services;
+}

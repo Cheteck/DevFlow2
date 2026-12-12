@@ -22,6 +22,18 @@ import type {
 } from "../application/ports/geon-ports.js";
 import type { GeonAdapters } from "./geon-adapters.js";
 import { GeonDomainService, type AuthorizationContext } from "../application/geon.service.js";
+import {
+  parseCreateAddressInput,
+  parseCreateAreaInput,
+  parseCreateLocationInput,
+  parseCreatePlaceInput,
+} from "../application/geon-schemas.js";
+import type {
+  CreateAddressInput,
+  CreateAreaInput,
+  CreateLocationInput,
+  CreatePlaceInput,
+} from "../domain/types.js";
 import { PostgresGeonRepository } from "./postgres-repository.js";
 
 export interface GeonServiceProviderOptions {
@@ -42,9 +54,39 @@ interface ResolvedOptions {
   eventPort?: DomainEventPort;
 }
 
-interface CommandPayload {
-  input: unknown;
-  auth: AuthorizationContext;
+interface CommandPayload<TInput> {
+  readonly input: TInput;
+  readonly auth: AuthorizationContext;
+}
+
+/** Événement abandonné par le NOOP tracé (trace inspectable en test/exploitation). */
+export interface DroppedGeonEvent {
+  readonly type: string;
+  readonly payload: Record<string, unknown>;
+}
+
+/**
+ * NOOP tracé (G3) : port d'événements de repli quand aucun bus n'est
+ * disponible (composition directe sans boot `MosaixApp`, cf. index.ts qui
+ * branche le bus réel au boot). Les publications ne partent nulle part,
+ * mais elles sont consignées dans `dropped` — exposé via le conteneur
+ * sous `geonEventPort` — au lieu d'être silencieusement perdues.
+ */
+export interface TracedNoopEventPort extends DomainEventPort {
+  readonly dropped: DroppedGeonEvent[];
+}
+
+export function createTracedNoopEventPort(): TracedNoopEventPort {
+  const dropped: DroppedGeonEvent[] = [];
+  return {
+    dropped,
+    async publish<T extends Record<string, unknown>>(eventType: string, payload: T): Promise<void> {
+      dropped.push({ type: eventType, payload: { ...payload } });
+    },
+    async subscribe(): Promise<() => void> {
+      return () => undefined;
+    },
+  };
 }
 
 export class GeonServiceProvider implements ServiceProvider {
@@ -98,6 +140,10 @@ export class GeonServiceProvider implements ServiceProvider {
     container.instance("geonRoutingProviders", routingProviders);
 
     // ─── Domain service ───
+    // G3 : eventPort injecté, sinon NOOP tracé (remplacé au boot par le
+    // bus réel via setEventPort quand le boot MosaixApp a lieu — index.ts).
+    const eventPort = this.options.eventPort ?? createTracedNoopEventPort();
+    container.instance("geonEventPort", eventPort);
     const geonService = new GeonDomainService(
       repo as PlaceRepositoryPort,
       repo as AddressRepositoryPort,
@@ -108,7 +154,7 @@ export class GeonServiceProvider implements ServiceProvider {
       routingProviders,
       this.options.defaultGeocodingProvider,
       this.options.defaultRoutingProvider,
-      this.options.eventPort,
+      eventPort,
     );
 
     container.instance("geonService", geonService);
@@ -119,21 +165,21 @@ export class GeonServiceProvider implements ServiceProvider {
     }
     const commandBus = container.resolve<CommandBus>(CommandBus);
 
-    commandBus.register<Command<CommandPayload>, unknown>("CreatePlace", {
+    commandBus.register<Command<CommandPayload<CreatePlaceInput>>, unknown>("CreatePlace", {
       handle: async (command) =>
-        geonService.createPlace(command.payload.input as never, command.payload.auth),
+        geonService.createPlace(parseCreatePlaceInput(command.payload.input), command.payload.auth),
     });
-    commandBus.register<Command<CommandPayload>, unknown>("CreateAddress", {
+    commandBus.register<Command<CommandPayload<CreateAddressInput>>, unknown>("CreateAddress", {
       handle: async (command) =>
-        geonService.createAddress(command.payload.input as never, command.payload.auth),
+        geonService.createAddress(parseCreateAddressInput(command.payload.input), command.payload.auth),
     });
-    commandBus.register<Command<CommandPayload>, unknown>("CreateArea", {
+    commandBus.register<Command<CommandPayload<CreateAreaInput>>, unknown>("CreateArea", {
       handle: async (command) =>
-        geonService.createArea(command.payload.input as never, command.payload.auth),
+        geonService.createArea(parseCreateAreaInput(command.payload.input), command.payload.auth),
     });
-    commandBus.register<Command<CommandPayload>, unknown>("CreateLocation", {
+    commandBus.register<Command<CommandPayload<CreateLocationInput>>, unknown>("CreateLocation", {
       handle: async (command) =>
-        geonService.createLocation(command.payload.input as never, command.payload.auth),
+        geonService.createLocation(parseCreateLocationInput(command.payload.input), command.payload.auth),
     });
   }
 

@@ -82,6 +82,7 @@ import {
   canManageInSpace,
   canReadPlace,
   canReadArea,
+  canReadLocation as canReadLocationByRule,
   type AuthorizationContext,
 } from "../domain/authorization.js";
 import {
@@ -103,6 +104,18 @@ function filterByTags<T extends { readonly tags?: readonly string[] }>(
 }
 
 /**
+ * Pruning de confidentialité G1 : ne conserve que les lieux que l'acteur
+ * peut lire (`canReadPlace` : public, propriétaire, ou même Space selon la
+ * visibilité). Appliqué en post-filtre dans la fenêtre de page retournée
+ * par le repository — même patron que le post-filtre tags ci-dessus ; un
+ * lieu `private`/`unlisted` d'un autre propriétaire (ou d'un autre Space)
+ * ne peut donc jamais apparaître dans une liste/recherche.
+ */
+function filterReadablePlaces<T extends Place>(places: readonly T[], auth: AuthorizationContext): T[] {
+  return places.filter((place) => canReadPlace(place, auth));
+}
+
+/**
  * Service applicatif principal pour Geon.
  */
 export class GeonDomainService {
@@ -116,8 +129,23 @@ export class GeonDomainService {
     private readonly routingProviders: Map<string, RoutingProviderPort>,
     private readonly defaultGeocodingProvider: string,
     private readonly defaultRoutingProvider: string,
-    private readonly eventPort?: DomainEventPort,
-  ) {}
+    eventPort?: DomainEventPort,
+  ) {
+    this.eventPort = eventPort;
+  }
+
+  private eventPort?: DomainEventPort;
+
+  /**
+   * Branche (ou remplace) le port d'événements après construction (G3,
+   * patron commerce/solidarity) : le provider racine dispose le service
+   * avant que le bus du boot (`app.publish`) n'existe ; il appelle ce
+   * setter une fois le bus disponible. Sans appel, les publications
+   * restent sans effet (le provider installe un NOOP tracé par défaut).
+   */
+  setEventPort(eventPort: DomainEventPort): void {
+    this.eventPort = eventPort;
+  }
 
   // ============================================================
   // PLACES
@@ -347,7 +375,13 @@ export class GeonDomainService {
     if (!hasPermission(auth, "geon:place:read:tenant") && auth.spaceId) {
       searchParams.spaceId = auth.spaceId;
     }
-    return this.placeRepo.listPlaces(searchParams);
+    const result = await this.placeRepo.listPlaces(searchParams);
+    const places = filterReadablePlaces(result.places, auth);
+    // Le total du repository inclut des lieux que l'acteur ne peut pas
+    // lire : ne pas le divulguer quand le pruning a retiré des éléments
+    // de la fenêtre (le filtre s'applique dans la page, cf. helper).
+    if (places.length === result.places.length) return result;
+    return { ...result, places, total: places.length, hasMore: false };
   }
 
   async searchNearby(
@@ -371,7 +405,8 @@ export class GeonDomainService {
         ? { spaceId: auth.spaceId }
         : {}),
     };
-    return this.placeRepo.searchNearby(center, radius, searchParams);
+    const places = await this.placeRepo.searchNearby(center, radius, searchParams);
+    return filterReadablePlaces(places, auth);
   }
 
   async searchInArea(areaId: UUID, params: Partial<SpatialSearchParams> = {}, auth: AuthorizationContext): Promise<PlaceWithDistance[]> {
@@ -388,8 +423,9 @@ export class GeonDomainService {
     };
     const places = await this.placeRepo.searchInArea(areaId, searchParams);
     // Tags post-filter (application policy): applied within the SQL page,
-    // exactly as the repository did before this tranche.
-    return filterByTags(places, params.tags);
+    // exactly as the repository did before this tranche. G1 : même pruning
+    // de confidentialité que listPlaces/searchNearby.
+    return filterReadablePlaces(filterByTags(places, params.tags), auth);
   }
 
   async searchInGeometry(
@@ -414,7 +450,8 @@ export class GeonDomainService {
     // the tags post-filter then the [offset, offset+limit) window are
     // application policy (same window as the former in-repo slice).
     const places = await this.placeRepo.searchInGeometry(geometry, searchParams);
-    return filterByTags(places, params.tags).slice(offset, offset + limit);
+    // G1 : pruning de confidentialité avant la fenêtre [offset, offset+limit).
+    return filterReadablePlaces(filterByTags(places, params.tags), auth).slice(offset, offset + limit);
   }
 
   private async enrichPlace(place: Place): Promise<Place> {
@@ -495,7 +532,17 @@ export class GeonDomainService {
     if (!hasPermission(auth, "geon:address:read:tenant")) {
       throw new PermissionDeniedError("address", "read");
     }
-    return this.addressRepo.getAddress(id);
+    const address = await this.addressRepo.getAddress(id);
+    if (!address) return undefined;
+    // G1 : la permission seule ne suffit pas — l'adresse hérite de la
+    // confidentialité de son lieu parent. Adresse sans lieu : pas de
+    // parent à vérifier (permission ci-dessus). Parent introuvable ou
+    // illisible par l'acteur → refus (404 uniforme, aucun oracle).
+    if (address.placeId) {
+      const place = await this.placeRepo.getPlace(address.placeId);
+      if (!place || !canReadPlace(place, auth)) return undefined;
+    }
+    return address;
   }
 
   async updateAddress(id: UUID, patch: UpdateAddressInput, auth: AuthorizationContext): Promise<Address> {
@@ -521,12 +568,14 @@ export class GeonDomainService {
     const verified = await this.addressRepo.verifyAddress(id, verifiedBy, confidence, providerId);
     if (!verified) throw new AddressNotFoundError(id);
 
+    const place = verified.placeId ? await this.placeRepo.getPlace(verified.placeId) : null;
     await this.publishEvent("geon.address.verified", {
       addressId: id,
       placeId: verified.placeId,
+      spaceId: place?.spaceId,
       confidence,
       provider: providerId,
-    }, { spaceId: verified.placeId ? undefined : undefined }); // TODO: récupérer spaceId via place
+    }, { spaceId: place?.spaceId });
 
     return verified;
   }
@@ -618,30 +667,40 @@ export class GeonDomainService {
     if (!hasPermission(auth, "geon:location:read:tenant")) {
       throw new PermissionDeniedError("location", "read");
     }
-    return this.locationRepo.searchLocationsNearby(center, radius, {
+    const locations = await this.locationRepo.searchLocationsNearby(center, radius, {
       ...options,
       limit: resolveClampedLimit(options.limit),
     });
+    // G1 : pruning par position — `private`/`ephemeral` (et `space` hors
+    // contexte) ne sortent que pour le propriétaire du lieu parent ou un
+    // acteur du Space du parent (cf. canReadLocationByRule). Le filtre
+    // `privacyLevel` demandé est transmis au repository ci-dessus, mais ne
+    // confère aucun droit à lui seul : le pruning reste souverain.
+    const readable: GeoLocation[] = [];
+    const placeCache = new Map<UUID, Place | undefined>();
+    for (const location of locations) {
+      if (await this.canReadLocation(location, auth, placeCache)) {
+        readable.push(location);
+      }
+    }
+    return readable;
   }
 
-  private async canReadLocation(location: GeoLocation, auth: AuthorizationContext): Promise<boolean> {
-    switch (location.privacyLevel) {
-      case "public":
-        return true;
-      case "space":
-        // Vérifier si le lieu associé est dans le même space
-        if (location.placeId) {
-          const place = await this.placeRepo.getPlace(location.placeId);
-          return place?.spaceId === auth.spaceId || hasPermission(auth, "geon:location:read:tenant");
-        }
-        return hasPermission(auth, "geon:location:read:tenant");
-      case "private":
-        return location.consentId !== undefined || hasPermission(auth, "geon:location:read:tenant");
-      case "ephemeral":
-        return hasPermission(auth, "geon:location:read:tenant");
-      default:
-        return hasPermission(auth, "geon:location:read:tenant");
+  private async canReadLocation(
+    location: GeoLocation,
+    auth: AuthorizationContext,
+    placeCache?: Map<UUID, Place | undefined>,
+  ): Promise<boolean> {
+    let place: Place | undefined;
+    if (location.placeId) {
+      if (placeCache?.has(location.placeId)) {
+        place = placeCache.get(location.placeId);
+      } else {
+        place = await this.placeRepo.getPlace(location.placeId);
+        placeCache?.set(location.placeId, place);
+      }
     }
+    return canReadLocationByRule(location, auth, place);
   }
 
   // ============================================================
@@ -821,6 +880,41 @@ export class GeonDomainService {
 
   async findAreasByEntity(entityType: string, entityId: UUID): Promise<UUID[]> {
     return this.extRefRepo.findAreasByEntity(entityType, entityId);
+  }
+
+  /**
+   * G2 — résolution entité → lieux, exposable en capability/route.
+   * Résout les identifiants par les références externes puis relit chaque
+   * lieu via `getPlace` : les gardes de `getPlace` (permission +
+   * `canReadPlace`, G1) s'appliquent donc à l'identique, et un lieu
+   * illisible par l'acteur est simplement absent du résultat (404-style
+   * silencieux de `getPlace`, aucun oracle d'existence).
+   */
+  async listPlacesByEntity(entityType: string, entityId: UUID, auth: AuthorizationContext): Promise<Place[]> {
+    if (!hasPermission(auth, "geon:place:read:tenant")) {
+      throw new PermissionDeniedError("place", "read");
+    }
+    const placeIds = [...new Set(await this.extRefRepo.findPlacesByEntity(entityType, entityId))];
+    const places: Place[] = [];
+    for (const placeId of placeIds) {
+      const place = await this.getPlace(placeId, auth);
+      if (place) places.push(place);
+    }
+    return places;
+  }
+
+  /** G2 — pendant zones de `listPlacesByEntity` (gardes de `getArea`). */
+  async listAreasByEntity(entityType: string, entityId: UUID, auth: AuthorizationContext): Promise<GeoArea[]> {
+    if (!hasPermission(auth, "geon:area:read:tenant")) {
+      throw new PermissionDeniedError("area", "read");
+    }
+    const areaIds = [...new Set(await this.extRefRepo.findAreasByEntity(entityType, entityId))];
+    const areas: GeoArea[] = [];
+    for (const areaId of areaIds) {
+      const area = await this.getArea(areaId, auth);
+      if (area) areas.push(area);
+    }
+    return areas;
   }
 
   // ============================================================

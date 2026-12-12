@@ -5,20 +5,36 @@
  * (hexagonal Phase 2): route registration/handlers live in the
  * presentation layer and only call the application service.
  * The composition root (src/index.ts, app-public) registers them.
+ *
+ * Lot 8.4 : l'authentification lit `req.principal` (posé par le
+ * dispatcher/gateway — `AuthenticatedPrincipal` de @mosaix/http), jamais un
+ * champ ad-hoc ; entrées body/query parsées par les schémas 8.1 avant tout
+ * appel au service (400 sur entrée invalide, plus aucun cast).
  */
 
 import type { Router, HttpRequest } from "@mosaix/sdk";
 import type { GeonDomainService, AuthorizationContext } from "../../application/geon.service.js";
-import type { UUID, Coordinates, StructuredAddress } from "../../domain/types.js";
-
-/** Contexte d'authentification porté par la requête HTTP. */
-interface RequestAuth {
-  userId: string;
-  permissions?: string[];
-  roles?: string[];
-  spaceId?: string;
-  tenantId?: string;
-}
+import {
+  parseCreatePlaceInput,
+  parseCreateAddressInput,
+  parseCreateLocationInput,
+  parseCreateAreaInput,
+  parseUpdatePlaceInput,
+  parseUpdateAddressInput,
+  parseUpdateAreaInput,
+  parseSpatialSearchParams,
+  parseSearchNearbyInput,
+  parseCoordinates,
+  parseNormalizeAddressInput,
+  parseForwardGeocodeInput,
+  parseReverseGeocodeInput,
+  parseSuggestAddressesInput,
+  parseCalculateDistanceInput,
+  parseGetRouteInput,
+  parseCalculateMatrixInput,
+  parseSearchLocationsNearbyOptions,
+  parseByEntityInput,
+} from "../../application/geon-schemas.js";
 
 const unauthorized = () => ({ statusCode: 401, body: { error: "auth_required" } });
 const badRequest = (err: unknown) => ({
@@ -26,21 +42,100 @@ const badRequest = (err: unknown) => ({
   body: { error: err instanceof Error ? err.message : String(err) },
 });
 
+/**
+ * Principal HTTP (`req.principal`, posé par le dispatcher) → contexte
+ * d'autorisation du domaine. Fail-closed : `sub` ou `tenantId` absent/vide
+ * → `undefined` (les routes répondent 401) — aucun tenant de repli.
+ * `spaceId` n'est pas porté par le principal HTTP : les contrôles du
+ * service se rabattent alors sur les permissions tenant-wide.
+ */
 function authOf(req: HttpRequest): AuthorizationContext | undefined {
-  const raw = (req as unknown as { auth?: RequestAuth }).auth;
-  if (!raw) return undefined;
+  const userId = req.principal?.sub?.trim() ?? "";
+  if (!userId) return undefined;
+  const tenantId = req.principal?.tenantId?.trim() ?? "";
+  if (!tenantId) return undefined;
   return {
-    userId: raw.userId,
-    roles: raw.roles ?? [],
-    permissions: raw.permissions ?? [],
-    spaceId: raw.spaceId,
-    tenantId: raw.tenantId ?? "default",
+    userId,
+    roles: [...(req.principal?.roles ?? [])],
+    permissions: [...(req.principal?.permissions ?? [])],
+    tenantId,
   };
 }
 
-function numeric(value: string | undefined, fallback: number): number {
+/** Paramètre de route requis (chaîne non vide) — sinon erreur → 400. */
+function requireParam(req: HttpRequest, name: string): string {
+  const value = req.params?.[name]?.trim() ?? "";
+  if (!value) throw new Error(`missing param: ${name}`);
+  return value;
+}
+
+function requiredNumber(value: string | undefined, name: string): number {
+  if (value === undefined || value.trim() === "") throw new Error(`missing query param: ${name}`);
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
+  if (!Number.isFinite(parsed)) throw new Error(`invalid query param: ${name}`);
+  return parsed;
+}
+
+function optionalNumber(value: string | undefined, name: string): number | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) throw new Error(`invalid query param: ${name}`);
+  return parsed;
+}
+
+function optionalInt(value: string | undefined, name: string): number | undefined {
+  const parsed = optionalNumber(value, name);
+  if (parsed === undefined) return undefined;
+  if (!Number.isInteger(parsed)) throw new Error(`invalid query param: ${name}`);
+  return parsed;
+}
+
+/** Liste séparée par virgules (`tags=a,b`) ; absente/vide → `undefined`. */
+function listParam(value: string | undefined): string[] | undefined {
+  if (!value) return undefined;
+  const parts = value.split(",").map((part) => part.trim()).filter(Boolean);
+  return parts.length > 0 ? parts : undefined;
+}
+
+/** Centre requis depuis `lon`/`lat` (plages validées par les schémas 8.1). */
+function centerFromQuery(query: Record<string, string> | undefined): { longitude: number; latitude: number } {
+  return {
+    longitude: requiredNumber(query?.lon, "lon"),
+    latitude: requiredNumber(query?.lat, "lat"),
+  };
+}
+
+/**
+ * Query → objet brut passé au schéma `SpatialSearchParams` (validation des
+ * enums/nombres par le schéma). `includeCenter` reproduit le comportement
+ * de `/places` (centre optionnel) ; les routes nearby l'excluent (centre
+ * déjà extrait et validé séparément).
+ */
+function spatialParamsRaw(
+  query: Record<string, string> | undefined,
+  includeCenter: boolean,
+): Record<string, unknown> {
+  const raw: Record<string, unknown> = {};
+  if (includeCenter && (query?.lon !== undefined || query?.lat !== undefined)) {
+    raw.center = centerFromQuery(query);
+  }
+  const radius = optionalNumber(query?.radius, "radius");
+  if (radius !== undefined) raw.radius = radius;
+  if (query?.areaId) raw.areaId = query.areaId;
+  const placeTypes = listParam(query?.placeTypes);
+  if (placeTypes) raw.placeTypes = placeTypes;
+  const tags = listParam(query?.tags);
+  if (tags) raw.tags = tags;
+  if (query?.spaceId) raw.spaceId = query.spaceId;
+  const visibility = listParam(query?.visibility);
+  if (visibility) raw.visibility = visibility;
+  const limit = optionalInt(query?.limit, "limit");
+  if (limit !== undefined) raw.limit = limit;
+  const offset = optionalInt(query?.offset, "offset");
+  if (offset !== undefined) raw.offset = offset;
+  if (query?.sortBy) raw.sortBy = query.sortBy;
+  if (query?.sortOrder) raw.sortOrder = query.sortOrder;
+  return raw;
 }
 
 export function registerGeonRoutes(router: Router, svc: GeonDomainService): void {
@@ -51,7 +146,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const place = await svc.getPlace(req.params?.id as UUID, auth);
+        const place = await svc.getPlace(requireParam(req, "id"), auth);
         if (!place) return { statusCode: 404, body: { error: "place_not_found" } };
         return { statusCode: 200, body: place };
       } catch (err) {
@@ -63,7 +158,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const result = await svc.listPlaces((req.query ?? {}) as never, auth);
+        const result = await svc.listPlaces(parseSpatialSearchParams(spatialParamsRaw(req.query, true)), auth);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);
@@ -74,7 +169,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const place = await svc.createPlace(req.body as never, auth);
+        const place = await svc.createPlace(parseCreatePlaceInput(req.body), auth);
         return { statusCode: 201, body: place };
       } catch (err) {
         return badRequest(err);
@@ -85,7 +180,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const place = await svc.updatePlace(req.params?.id as UUID, req.body as never, auth);
+        const envelope = parseUpdatePlaceInput({ id: requireParam(req, "id"), patch: req.body });
+        const place = await svc.updatePlace(envelope.id, envelope.patch, auth);
         return { statusCode: 200, body: place };
       } catch (err) {
         return badRequest(err);
@@ -96,7 +192,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const place = await svc.archivePlace(req.params?.id as UUID, auth);
+        const place = await svc.archivePlace(requireParam(req, "id"), auth);
         return { statusCode: 200, body: place };
       } catch (err) {
         return badRequest(err);
@@ -107,13 +203,31 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const center: Coordinates = {
-          longitude: numeric(req.query?.lon, 0),
-          latitude: numeric(req.query?.lat, 0),
-        };
-        const radius = numeric(req.query?.radius, 1000);
-        const results = await svc.searchNearby(center, radius, (req.query ?? {}) as never, auth);
+        const nearby = parseSearchNearbyInput({
+          center: centerFromQuery(req.query),
+          radius: optionalNumber(req.query?.radius, "radius"),
+        });
+        const params = parseSpatialSearchParams(spatialParamsRaw(req.query, false));
+        const results = await svc.searchNearby(nearby.center, nearby.radius, params, auth);
         return { statusCode: 200, body: results };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    // G2 — lien entité → lieux (patron by-slug ci-dessous) : résolution
+    // par références externes, gardes de visibilité de getPlace dans le
+    // service. Les lieux illisibles sont absents du résultat.
+    router.get("/places/by-entity/:entityType/:entityId", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const envelope = parseByEntityInput({
+          entityType: requireParam(req, "entityType"),
+          entityId: requireParam(req, "entityId"),
+        });
+        const places = await svc.listPlacesByEntity(envelope.entityType, envelope.entityId, auth);
+        return { statusCode: 200, body: places };
       } catch (err) {
         return badRequest(err);
       }
@@ -124,8 +238,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       if (!auth) return unauthorized();
       try {
         const place = await svc.getPlaceBySlug(
-          req.params?.slug as string,
-          req.query?.spaceId as UUID | undefined,
+          requireParam(req, "slug"),
+          req.query?.spaceId?.trim() || undefined,
           auth,
         );
         if (!place) return { statusCode: 404, body: { error: "place_not_found" } };
@@ -142,7 +256,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const address = await svc.createAddress(req.body as never, auth);
+        const address = await svc.createAddress(parseCreateAddressInput(req.body), auth);
         return { statusCode: 201, body: address };
       } catch (err) {
         return badRequest(err);
@@ -153,7 +267,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const address = await svc.getAddress(req.params?.id as UUID, auth);
+        const address = await svc.getAddress(requireParam(req, "id"), auth);
         if (!address) return { statusCode: 404, body: { error: "address_not_found" } };
         return { statusCode: 200, body: address };
       } catch (err) {
@@ -165,7 +279,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const address = await svc.updateAddress(req.params?.id as UUID, req.body as never, auth);
+        const envelope = parseUpdateAddressInput({ id: requireParam(req, "id"), patch: req.body });
+        const address = await svc.updateAddress(envelope.id, envelope.patch, auth);
         return { statusCode: 200, body: address };
       } catch (err) {
         return badRequest(err);
@@ -176,12 +291,18 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { confidence, providerId } = (req.body ?? {}) as { confidence?: number; providerId?: string };
+        const body = (req.body ?? {}) as { confidence?: unknown; providerId?: unknown };
+        if (body.confidence !== undefined && (typeof body.confidence !== "number" || !Number.isFinite(body.confidence))) {
+          throw new Error("invalid confidence");
+        }
+        if (body.providerId !== undefined && typeof body.providerId !== "string") {
+          throw new Error("invalid providerId");
+        }
         const address = await svc.verifyAddress(
-          req.params?.id as UUID,
+          requireParam(req, "id"),
           auth.userId,
-          confidence ?? 1,
-          providerId ?? "manual",
+          body.confidence ?? 1,
+          body.providerId ?? "manual",
           auth,
         );
         return { statusCode: 200, body: address };
@@ -194,8 +315,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { address, providerId } = (req.body ?? {}) as { address?: unknown; providerId?: string };
-        const result = await svc.normalizeAddress(address as StructuredAddress, providerId);
+        const envelope = parseNormalizeAddressInput(req.body);
+        const result = await svc.normalizeAddress(envelope.address, envelope.providerId);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);
@@ -209,7 +330,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const location = await svc.createLocation(req.body as never, auth);
+        const location = await svc.createLocation(parseCreateLocationInput(req.body), auth);
         return { statusCode: 201, body: location };
       } catch (err) {
         return badRequest(err);
@@ -220,7 +341,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const location = await svc.getLocation(req.params?.id as UUID, auth);
+        const location = await svc.getLocation(requireParam(req, "id"), auth);
         if (!location) return { statusCode: 404, body: { error: "location_not_found" } };
         return { statusCode: 200, body: location };
       } catch (err) {
@@ -232,12 +353,15 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const center: Coordinates = {
-          longitude: numeric(req.query?.lon, 0),
-          latitude: numeric(req.query?.lat, 0),
-        };
-        const radius = numeric(req.query?.radius, 1000);
-        const locations = await svc.searchLocationsNearby(center, radius, (req.query ?? {}) as never, auth);
+        const nearby = parseSearchNearbyInput({
+          center: centerFromQuery(req.query),
+          radius: optionalNumber(req.query?.radius, "radius"),
+        });
+        const options = parseSearchLocationsNearbyOptions({
+          privacyLevel: listParam(req.query?.privacyLevel),
+          limit: optionalInt(req.query?.limit, "limit"),
+        });
+        const locations = await svc.searchLocationsNearby(nearby.center, nearby.radius, options, auth);
         return { statusCode: 200, body: locations };
       } catch (err) {
         return badRequest(err);
@@ -251,7 +375,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const area = await svc.createArea(req.body as never, auth);
+        const area = await svc.createArea(parseCreateAreaInput(req.body), auth);
         return { statusCode: 201, body: area };
       } catch (err) {
         return badRequest(err);
@@ -262,7 +386,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const area = await svc.getArea(req.params?.id as UUID, auth);
+        const area = await svc.getArea(requireParam(req, "id"), auth);
         if (!area) return { statusCode: 404, body: { error: "area_not_found" } };
         return { statusCode: 200, body: area };
       } catch (err) {
@@ -274,7 +398,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const area = await svc.updateArea(req.params?.id as UUID, req.body as never, auth);
+        const envelope = parseUpdateAreaInput({ id: requireParam(req, "id"), patch: req.body });
+        const area = await svc.updateArea(envelope.id, envelope.patch, auth);
         return { statusCode: 200, body: area };
       } catch (err) {
         return badRequest(err);
@@ -285,7 +410,7 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const deleted = await svc.deleteArea(req.params?.id as UUID, auth);
+        const deleted = await svc.deleteArea(requireParam(req, "id"), auth);
         return { statusCode: 200, body: { deleted } };
       } catch (err) {
         return badRequest(err);
@@ -296,11 +421,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const point: Coordinates = {
-          longitude: numeric(req.query?.lon, 0),
-          latitude: numeric(req.query?.lat, 0),
-        };
-        const contains = await svc.containsPoint(req.params?.id as UUID, point, auth);
+        const point = parseCoordinates(centerFromQuery(req.query));
+        const contains = await svc.containsPoint(requireParam(req, "id"), point, auth);
         return { statusCode: 200, body: { contains } };
       } catch (err) {
         return badRequest(err);
@@ -311,11 +433,24 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const point: Coordinates = {
-          longitude: numeric(req.query?.lon, 0),
-          latitude: numeric(req.query?.lat, 0),
-        };
+        const point = parseCoordinates(centerFromQuery(req.query));
         const areas = await svc.findContainingAreas(point, {}, auth);
+        return { statusCode: 200, body: areas };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    // G2 — lien entité → zones : gardes de getArea dans le service.
+    router.get("/areas/by-entity/:entityType/:entityId", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const envelope = parseByEntityInput({
+          entityType: requireParam(req, "entityType"),
+          entityId: requireParam(req, "entityId"),
+        });
+        const areas = await svc.listAreasByEntity(envelope.entityType, envelope.entityId, auth);
         return { statusCode: 200, body: areas };
       } catch (err) {
         return badRequest(err);
@@ -329,12 +464,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { address, options, providerId } = (req.body ?? {}) as {
-          address?: unknown;
-          options?: unknown;
-          providerId?: string;
-        };
-        const result = await svc.forwardGeocode(address as StructuredAddress, options as never, providerId);
+        const envelope = parseForwardGeocodeInput(req.body);
+        const result = await svc.forwardGeocode(envelope.address, envelope.options, envelope.providerId);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);
@@ -345,12 +476,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { coordinates, options, providerId } = (req.body ?? {}) as {
-          coordinates?: unknown;
-          options?: unknown;
-          providerId?: string;
-        };
-        const result = await svc.reverseGeocode(coordinates as Coordinates, options as never, providerId);
+        const envelope = parseReverseGeocodeInput(req.body);
+        const result = await svc.reverseGeocode(envelope.coordinates, envelope.options, envelope.providerId);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);
@@ -361,12 +488,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { query, options, providerId } = (req.body ?? {}) as {
-          query?: string;
-          options?: unknown;
-          providerId?: string;
-        };
-        const suggestions = await svc.suggestAddresses(query ?? "", options as never, providerId);
+        const envelope = parseSuggestAddressesInput(req.body);
+        const suggestions = await svc.suggestAddresses(envelope.query, envelope.options, envelope.providerId);
         return { statusCode: 200, body: suggestions };
       } catch (err) {
         return badRequest(err);
@@ -380,8 +503,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { params, providerId } = (req.body ?? {}) as { params?: unknown; providerId?: string };
-        const result = await svc.calculateDistance(params as never, providerId);
+        const envelope = parseCalculateDistanceInput(req.body);
+        const result = await svc.calculateDistance(envelope.params, envelope.providerId);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);
@@ -392,8 +515,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { params, providerId } = (req.body ?? {}) as { params?: unknown; providerId?: string };
-        const result = await svc.getRoute(params as never, providerId);
+        const envelope = parseGetRouteInput(req.body);
+        const result = await svc.getRoute(envelope.params, envelope.providerId);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);
@@ -404,8 +527,8 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       const auth = authOf(req);
       if (!auth) return unauthorized();
       try {
-        const { params, providerId } = (req.body ?? {}) as { params?: unknown; providerId?: string };
-        const result = await svc.calculateMatrix(params as never, providerId);
+        const envelope = parseCalculateMatrixInput(req.body);
+        const result = await svc.calculateMatrix(envelope.params, envelope.providerId);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);

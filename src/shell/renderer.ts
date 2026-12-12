@@ -716,6 +716,7 @@ export function renderSecondarySidebar(
  */
 export function renderAppsLauncher(
   primaryNav?: ShellPrimaryNavViewModel,
+  user?: UserProfile,
 ): string {
   const items = (primaryNav?.items ?? []).filter(
     (item) => item.visible && item.route,
@@ -772,6 +773,10 @@ export function renderAppsLauncher(
           <span class="material-symbols-outlined text-sm" aria-hidden="true">search</span>
           Rechercher une application
         </a>
+        ${user && !isGuestProfile(user) ? `<a href="/agenda" role="menuitem" class="flex items-center justify-center gap-1.5 rounded-xl border border-outline-variant/30 px-3 py-2 text-[11px] font-semibold text-on-surface-variant transition hover:bg-surface-variant/40 hover:text-on-surface">
+          <span class="material-symbols-outlined text-sm" aria-hidden="true">event</span>
+          Mon agenda
+        </a>` : ""}
       </div>
     </div>`;
 }

@@ -60,6 +60,7 @@ import { wirePortfolioCapabilityHttpSurface } from "./capability-http-wiring.js"
 import { wireSolaraCapabilityHttpSurface } from "./solara-capability-wiring.js";
 import { wireSpacesCapabilityHttpSurface } from "./spaces-capability-wiring.js";
 import { createSpacesPublicationsReader } from "./spaces-publications-wiring.js";
+import { createSpacesBookingsReader } from "./spaces-bookings-wiring.js";
 import { createSolaraSuggestionsReader } from "./solara-suggestions-wiring.js";
 import { buildTrustServices } from "./trust-api-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
@@ -247,6 +248,11 @@ export async function buildBacDescriptorWiringContext(
   const publicationsReader = wanted.has("spaces")
     ? await createSpacesPublicationsReader(db, logger)
     : undefined;
+  // Reader réservations Booking du dashboard Spaces (tranche 4) : même
+  // patron fail-closed — échec d'assemblage = widget « Données indisponibles ».
+  const bookingsReader = wanted.has("spaces")
+    ? await createSpacesBookingsReader(db, logger)
+    : undefined;
   // Dogfooding Spaces : port consommateur des Spaces suggérables,
   // assemblé sur la capability `spaces.space.read` (échec =
   // repli sur les acteurs Space du feed, jamais de blocage du boot).
@@ -259,6 +265,7 @@ export async function buildBacDescriptorWiringContext(
     actorResolver: createActorResolverPort(db),
     ...(trustService ? { trustService } : {}),
     ...(publicationsReader ? { publicationsReader } : {}),
+    ...(bookingsReader ? { bookingsReader } : {}),
     ...(suggestionsReader ? { suggestionsReader } : {}),
   };
 }

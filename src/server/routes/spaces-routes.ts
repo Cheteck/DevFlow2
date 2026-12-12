@@ -225,6 +225,11 @@ export const SPACE_TEMPLATES = [
   "organization",
   "project",
   "community",
+  "institution",
+  "association",
+  "beach",
+  "medical",
+  "government",
   "custom",
 ] as const;
 export type SpaceCreationTemplate = (typeof SPACE_TEMPLATES)[number];
@@ -707,6 +712,12 @@ export async function handleSpacesModuleToggleRoutes(
     json(res, 200, { id: updated.id, enabledCapabilities: updated.enabledCapabilities });
     return true;
   } catch (err) {
+    // Registre gouverné (use-case) : un Feature ID hors catalogue est une
+    // entrée invalide (400), pas une panne interne. Pattern `err.name`
+    // déjà utilisé dans ce fichier pour les erreurs typées du domaine.
+    if (err instanceof Error && err.name === "UnknownSpaceCapabilityError") {
+      return fail(400, "invalid_capability", err.message);
+    }
     json(res, 500, {
       error: err instanceof Error ? err.message : "Module toggle failed.",
     });

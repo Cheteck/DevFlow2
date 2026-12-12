@@ -1,0 +1,1527 @@
+import * as crypto from "node:crypto";
+import type { AvanzaRepository } from "./ports/avanza-repository.port.js";
+import {
+  AVANZA_EVENT_VERSION,
+  NOOP_AVANZA_EVENT_PUBLISHER,
+  type AvanzaEventPublisherPort,
+} from "./ports/avanza-event-publisher.port.js";
+import type {
+  ActorContext,
+  ActorReference,
+  AvanzaDomainEvent,
+  AvanzaDomainEventType,
+  AvanzaEvent,
+  CreateEventInput,
+  DiscoveryQuery,
+  DiscoveryResult,
+  EventFollow,
+  Intention,
+  CollaborationKind,
+  Invitation,
+  Participation,
+  Presence,
+  SpaceCollaboration,
+  ViewerAgendaEntry,
+  ViewerAgendaQuery,
+} from "../domain/avanza.model.js";
+import type { SpaceMembershipReader } from "@mosaix/contracts";
+import {
+  NOOP_AVANZA_PUBLICATION_READER,
+  type AvanzaPublicationReaderPort,
+} from "./ports/avanza-publication-reader.port.js";
+import { actorEquals, actorKey } from "../domain/avanza.model.js";
+import {
+  assertCanCreateEvent,
+  assertRegisteredActor,
+} from "../domain/actor-registry.js";
+import { assertEventTransition } from "../domain/event-lifecycle.js";
+import {
+  canDiscover,
+  canSeeGuestList,
+  canViewContent,
+  isOrganizerOf,
+  resolveAccessPolicy,
+  type ViewerRelation,
+} from "../domain/access-policy.js";
+import {
+  AvanzaValidationError,
+  DelegationRequiredError,
+  EventNotFoundError,
+  EventNotVisibleError,
+  CollaborationNotFoundError,
+  ForbiddenEventActionError,
+  InvitationNotFoundError,
+  ParticipationNotFoundError,
+} from "../domain/avanza.errors.js";
+
+export interface AvanzaServiceOptions {
+  /**
+   * Vérification des délégations (acteur représenté). Fail-closed :
+   * sans vérificateur, toute commande avec acteur représenté est refusée.
+   * La Phase 3 branche le registre réel (gouvernance plateforme/Spaces).
+   */
+  delegationChecker?: (actor: ActorReference) => Promise<boolean>;
+  /**
+   * Lecteur des publications Solara de l'événement (dogfooding Phase 2).
+   * Absent ⇒ NOOP (liste vide explicite) ; jamais de copie locale.
+   */
+  publicationReader?: AvanzaPublicationReaderPort;
+  /**
+   * Lecture d'appartenance Space (contrat @mosaix/contracts, dogfoodé).
+   * Requise (fail-closed) pour accepter une collaboration et déclarer
+   * des représentants : un représentant déclaré sans appartenance active
+   * vérifiée est refusé. L'implémentation appartient à Spaces.
+   */
+  spaceMembershipReader?: SpaceMembershipReader;
+}
+
+/**
+ * Service applicatif Avenza — Phase 1 Event Core.
+ * Frontière : dépend du port AvanzaRepository uniquement ; publie les
+ * faits métier dans `domainEvents` (schémas enregistrés au boot, index.ts).
+ * Capacité + liste d'attente : verrou applicatif par événement (processus
+ * unique) ; en PostgreSQL multi-instances, transaction requise en sus.
+ */
+export class AvanzaService {
+  private domainEvents: AvanzaDomainEvent[] = [];
+  private publicationFailures: Array<{ type: string; error: string }> = [];
+  private eventPublisher: AvanzaEventPublisherPort = NOOP_AVANZA_EVENT_PUBLISHER;
+  private eventLocks = new Map<string, Promise<void>>();
+
+  constructor(
+    private readonly repository: AvanzaRepository,
+    private readonly options: AvanzaServiceOptions = {},
+  ) {
+    this.publicationReader =
+      this.options.publicationReader ?? NOOP_AVANZA_PUBLICATION_READER;
+  }
+
+  /** Câblage post-composition du publisher (convention commerce/solidarity). */
+  setEventPublisher(publisher: AvanzaEventPublisherPort): void {
+    this.eventPublisher = publisher;
+  }
+
+  /** Câblage post-composition du lecteur de publications Solara. */
+  setPublicationReader(reader: AvanzaPublicationReaderPort): void {
+    this.publicationReader = reader;
+  }
+
+  private publicationReader: AvanzaPublicationReaderPort;
+
+  getRecordedEvents(): readonly AvanzaDomainEvent[] {
+    return [...this.domainEvents];
+  }
+
+  getPublicationFailures(): readonly { type: string; error: string }[] {
+    return [...this.publicationFailures];
+  }
+
+  /**
+   * Enregistre puis publie le fait (post-commit, best-effort) sur le bus
+   * MosaiX via le port injecté. Un échec de publication est tracé, jamais
+   * propagé à la commande déjà persistée.
+   */
+  private async recordEvent(
+    type: AvanzaDomainEventType,
+    aggregateId: string,
+    actor: ActorReference,
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    const event: AvanzaDomainEvent = {
+      id: crypto.randomUUID(),
+      type,
+      aggregateId,
+      actor,
+      payload,
+      occurredAt: new Date().toISOString(),
+    };
+    this.domainEvents.push(event);
+    try {
+      await this.eventPublisher.publish(type, AVANZA_EVENT_VERSION, {
+        aggregateId,
+        actor,
+        occurredAt: event.occurredAt,
+        ...payload,
+      });
+    } catch (err) {
+      this.publicationFailures.push({ type, error: String(err) });
+    }
+  }
+
+  private async audit(
+    actor: ActorReference,
+    action: string,
+    eventId?: string,
+    details?: Record<string, unknown>,
+  ): Promise<void> {
+    await this.repository.appendAudit({
+      id: crypto.randomUUID(),
+      eventId,
+      actor,
+      action,
+      at: new Date().toISOString(),
+      details,
+    });
+  }
+
+  private async withEventLock<T>(eventId: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.eventLocks.get(eventId) ?? Promise.resolve();
+    let release!: () => void;
+    const locked = new Promise<void>((resolve) => (release = resolve));
+    this.eventLocks.set(eventId, previous.then(() => locked));
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
+
+  private async assertDelegation(actor: ActorReference): Promise<void> {
+    if (!actor.representedActor) return;
+    const ok = this.options.delegationChecker
+      ? await this.options.delegationChecker(actor)
+      : false;
+    if (!ok) {
+      throw new DelegationRequiredError(
+        "Délégation absente ou non vérifiable : aucun vérificateur configuré ou délégation refusée (fail-closed).",
+      );
+    }
+  }
+
+  private async requireEvent(eventId: string): Promise<AvanzaEvent> {
+    const event = await this.repository.getEvent(eventId);
+    if (!event) throw new EventNotFoundError(eventId);
+    return event;
+  }
+
+  private static matchesSpace(actor: ActorReference, space: ActorReference): boolean {
+    if (actorEquals(actor, space)) return true;
+    const represented = actor.representedActor;
+    return (
+      !!represented &&
+      represented.actorType === space.actorType &&
+      represented.actorId === space.actorId
+    );
+  }
+
+  /** Représentant d'une collaboration co_organizer acceptée ? (droits de gestion contextuels) */
+  private isAcceptedCoOrganizer(
+    collaborations: readonly SpaceCollaboration[],
+    actor: ActorReference,
+  ): boolean {
+    return collaborations.some(
+      (c) =>
+        c.status === "accepted" &&
+        c.kind === "co_organizer" &&
+        (c.representatives.some((r) => actorEquals(r, actor)) ||
+          AvanzaService.matchesSpace(actor, c.space)),
+    );
+  }
+
+  private async isOrganizerExtended(
+    event: AvanzaEvent,
+    actor: ActorReference | null,
+  ): Promise<boolean> {
+    if (!actor) return false;
+    if (isOrganizerOf(event.organizers, event.owner, actor)) return true;
+    const collaborations = await this.repository.listCollaborations(event.id);
+    return this.isAcceptedCoOrganizer(collaborations, actor);
+  }
+
+  private async assertOrganizer(event: AvanzaEvent, actor: ActorReference): Promise<void> {
+    if (!(await this.isOrganizerExtended(event, actor))) {
+      throw new ForbiddenEventActionError(
+        "Action réservée au propriétaire, à un organisateur ou à un représentant co-organisateur accepté.",
+      );
+    }
+    // operationalAccess est une politique appliquée, pas seulement stockée :
+    // "none" verrouille les opérations aux non-propriétaires (le propriétaire
+    // conserve un accès de secours pour débloquer la situation).
+    if (
+      event.accessPolicy.operationalAccess === "none" &&
+      !actorEquals(event.owner, actor)
+    ) {
+      throw new ForbiddenEventActionError(
+        "Accès opérationnel désactivé pour cet événement (operationalAccess=none).",
+      );
+    }
+  }
+
+  private async viewerRelation(
+    event: AvanzaEvent,
+    actor?: ActorReference | null,
+  ): Promise<ViewerRelation> {
+    const isOrganizer = await this.isOrganizerExtended(event, actor ?? null);
+    let isParticipant = false;
+    if (actor && !isOrganizer) {
+      const p = await this.repository.getParticipationByActor(event.id, actorKey(actor));
+      // Une inscription annulée/rejetée ne conserve pas les accès participants.
+      isParticipant =
+        !!p &&
+        p.registration !== "cancelled" &&
+        p.registration !== "rejected" &&
+        (p.registration !== "none" || p.intention !== "none");
+    }
+    return { actor: actor ?? null, isOrganizer, isParticipant };
+  }
+
+  private validateEventDates(input: CreateEventInput): string {
+    const timezone = input.timezone ?? "UTC";
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone: timezone });
+    } catch {
+      throw new AvanzaValidationError(`Fuseau horaire IANA invalide : "${timezone}".`);
+    }
+    const start = new Date(input.startsAt);
+    const end = new Date(input.endsAt);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new AvanzaValidationError("startsAt/endsAt doivent être des dates ISO valides.");
+    }
+    if (start.getTime() >= end.getTime()) {
+      throw new AvanzaValidationError("endsAt doit être strictement postérieur à startsAt.");
+    }
+    return timezone;
+  }
+
+  async createEvent(input: CreateEventInput, context: ActorContext): Promise<AvanzaEvent> {
+    const actor = context.actor;
+    assertCanCreateEvent(actor);
+    await this.assertDelegation(actor);
+    if (!input.title?.trim()) throw new AvanzaValidationError("title requis.");
+    if (!input.category?.trim()) throw new AvanzaValidationError("category requise.");
+    if (!["in_person", "online", "hybrid"].includes(input.format)) {
+      throw new AvanzaValidationError("format invalide : in_person | online | hybrid.");
+    }
+    if (
+      input.capacity !== undefined &&
+      input.capacity !== null &&
+      (!Number.isInteger(input.capacity) || input.capacity <= 0)
+    ) {
+      throw new AvanzaValidationError("capacity doit être un entier > 0 ou null (illimitée).");
+    }
+    const timezone = this.validateEventDates(input);
+    const owner = input.owner ?? {
+      actorType: actor.representedActor?.actorType ?? actor.actorType,
+      actorId: actor.representedActor?.actorId ?? actor.actorId,
+    };
+    // Anti-spoofing : le propriétaire déclaré doit être l'acteur effectif
+    // ou l'acteur représenté vérifié — jamais un tiers arbitraire.
+    const effectiveOwnerKey = `${owner.actorType}:${owner.actorId}`;
+    const allowedOwnerKeys = new Set([
+      `${actor.actorType}:${actor.actorId}`,
+      ...(actor.representedActor
+        ? [`${actor.representedActor.actorType}:${actor.representedActor.actorId}`]
+        : []),
+    ]);
+    if (!allowedOwnerKeys.has(effectiveOwnerKey)) {
+      throw new AvanzaValidationError(
+        "owner doit être l'acteur effectif ou l'acteur représenté délégué.",
+      );
+    }
+    assertRegisteredActor(owner);
+    const organizers = input.organizers?.length ? input.organizers : [owner];
+    for (const o of organizers) assertRegisteredActor(o);
+    const now = new Date().toISOString();
+    const event: AvanzaEvent = {
+      id: crypto.randomUUID(),
+      title: input.title,
+      description: input.description,
+      category: input.category,
+      format: input.format,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      timezone,
+      locationText: input.locationText,
+      coverImageUrl: input.coverImageUrl,
+      language: input.language,
+      seriesId: null,
+      createdBy: actor,
+      owner,
+      organizers,
+      status: "draft",
+      accessPolicy: resolveAccessPolicy(input.accessPolicy),
+      capacity: input.capacity ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.repository.saveEvent(event);
+    await this.recordEvent("avanza.event.created", event.id, actor, { title: event.title });
+    await this.audit(actor, "event.created", event.id);
+    return event;
+  }
+
+  async getEventVisible(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<AvanzaEvent> {
+    const event = await this.requireEvent(eventId);
+    const viewer = await this.viewerRelation(event, actor);
+    // Brouillons et archivés : organisateurs uniquement, quel que soit
+    // le statut de visibilité par défaut (jamais lisibles anonymement).
+    const organizerOnlyStatus =
+      event.status === "draft" || event.status === "archived";
+    if (organizerOnlyStatus && !viewer.isOrganizer) {
+      throw new EventNotVisibleError(eventId);
+    }
+    if (!canViewContent(event.accessPolicy, viewer)) throw new EventNotVisibleError(eventId);
+    return event;
+  }
+
+  async listDiscoverable(options?: {
+    actor?: ActorReference | null;
+    category?: string;
+  }): Promise<AvanzaEvent[]> {
+    const result = await this.listDiscoverablePage(options ?? {});
+    return result.events;
+  }
+
+  /**
+   * Découverte complète (Phase 2) : toujours filtrée par discoverability.
+   * Filtres temporels = comparaisons d'instants ISO (startsAt), fuseau de
+   * l'événement conservé dans la donnée. Tri stable : critère + id.
+   * Pagination : limit plafonné à 100 (défaut 20), offset ≥ 0.
+   */
+  async listDiscoverablePage(query: DiscoveryQuery = {}): Promise<DiscoveryResult> {
+    const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 20) || 20));
+    const offset = Math.max(0, Math.trunc(query.offset ?? 0) || 0);
+    const needle = query.query?.trim().toLowerCase();
+    const fromMs = query.from ? new Date(query.from).getTime() : undefined;
+    const toMs = query.to ? new Date(query.to).getTime() : undefined;
+    if ((query.from && fromMs === undefined) || Number.isNaN(fromMs) || Number.isNaN(toMs)) {
+      throw new AvanzaValidationError("Filtres from/to doivent être des dates ISO valides.");
+    }
+    const events = await this.repository.listEvents();
+    const visible: AvanzaEvent[] = [];
+    for (const event of events) {
+      if (event.status !== "published" && event.status !== "ongoing") continue;
+      if (query.category && event.category !== query.category) continue;
+      if (query.format && event.format !== query.format) continue;
+      if (
+        query.organizerActorKey &&
+        ![event.owner, ...event.organizers].some((o) => actorKey(o) === query.organizerActorKey)
+      ) {
+        continue;
+      }
+      const startMs = new Date(event.startsAt).getTime();
+      if (fromMs !== undefined && startMs < fromMs) continue;
+      if (toMs !== undefined && startMs > toMs) continue;
+      if (
+        needle &&
+        !`${event.title} ${event.description ?? ""}`.toLowerCase().includes(needle)
+      ) {
+        continue;
+      }
+      const viewer = await this.viewerRelation(event, query.actor ?? null);
+      if (canDiscover(event.accessPolicy, viewer)) visible.push(event);
+    }
+    const byId = (a: AvanzaEvent, b: AvanzaEvent) => a.id.localeCompare(b.id);
+    visible.sort((a, b) =>
+      query.sort === "recentlyPublished"
+        ? (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") || byId(a, b)
+        : a.startsAt.localeCompare(b.startsAt) || byId(a, b),
+    );
+    return {
+      events: visible.slice(offset, offset + limit),
+      total: visible.length,
+      limit,
+      offset,
+    };
+  }
+
+  private async transition(
+    eventId: string,
+    context: ActorContext,
+    to: AvanzaEvent["status"],
+    apply?: (event: AvanzaEvent) => void,
+  ): Promise<AvanzaEvent> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      assertEventTransition(event.status, to);
+      apply?.(event);
+      event.status = to;
+      event.updatedAt = new Date().toISOString();
+      await this.repository.saveEvent(event);
+      const typeMap: Partial<Record<AvanzaEvent["status"], AvanzaDomainEventType>> = {
+        published: "avanza.event.published",
+        ongoing: "avanza.event.started",
+        completed: "avanza.event.completed",
+        cancelled: "avanza.event.cancelled",
+        postponed: "avanza.event.postponed",
+        archived: "avanza.event.archived",
+      };
+      const type = typeMap[to];
+      if (type) await this.recordEvent(type, event.id, actor, { status: to });
+      await this.audit(actor, `event.${to}`, event.id);
+      return event;
+    });
+  }
+
+  async publishEvent(eventId: string, context: ActorContext): Promise<AvanzaEvent> {
+    return this.transition(eventId, context, "published", (e) => {
+      if (!e.title?.trim() || !e.startsAt || !e.endsAt) {
+        throw new AvanzaValidationError("Champs obligatoires manquants pour la publication.");
+      }
+      e.publishedAt = new Date().toISOString();
+    });
+  }
+
+  async startEvent(eventId: string, context: ActorContext): Promise<AvanzaEvent> {
+    return this.transition(eventId, context, "ongoing");
+  }
+
+  async completeEvent(eventId: string, context: ActorContext): Promise<AvanzaEvent> {
+    return this.transition(eventId, context, "completed");
+  }
+
+  async cancelEvent(eventId: string, context: ActorContext): Promise<AvanzaEvent> {
+    return this.transition(eventId, context, "cancelled", (e) => {
+      e.cancelledAt = new Date().toISOString();
+    });
+  }
+
+  async postponeEvent(
+    eventId: string,
+    context: ActorContext,
+    newStartsAt?: string,
+    newEndsAt?: string,
+  ): Promise<AvanzaEvent> {
+    return this.transition(eventId, context, "postponed", (e) => {
+      if (newStartsAt || newEndsAt) {
+        // Dates effectives validées comme à la création (fin > début, ISO).
+        this.validateEventDates({
+          startsAt: newStartsAt ?? e.startsAt,
+          endsAt: newEndsAt ?? e.endsAt,
+          timezone: e.timezone,
+        } as CreateEventInput);
+        if (newStartsAt) e.startsAt = newStartsAt;
+        if (newEndsAt) e.endsAt = newEndsAt;
+      }
+      e.postponedAt = new Date().toISOString();
+    });
+  }
+
+  async archiveEvent(eventId: string, context: ActorContext): Promise<AvanzaEvent> {
+    return this.transition(eventId, context, "archived");
+  }
+
+  /**
+   * Demande de transfert de propriété : seul le propriétaire actuel peut
+   * l'initier ; elle ne prend effet qu'à l'acceptation du nouveau
+   * propriétaire (acceptOwnershipTransfer). Jamais implicite.
+   */
+  async transferOwnership(
+    eventId: string,
+    context: ActorContext,
+    newOwner: ActorReference,
+  ): Promise<AvanzaEvent> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    assertRegisteredActor(newOwner);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      if (!actorEquals(event.owner, actor)) {
+        throw new ForbiddenEventActionError("Seul le propriétaire peut transférer la propriété.");
+      }
+      if (event.pendingOwnerTransfer) {
+        throw new AvanzaValidationError(
+          "Un transfert de propriété est déjà en attente d'acceptation.",
+        );
+      }
+      event.pendingOwnerTransfer = {
+        newOwner,
+        requestedBy: actor,
+        requestedAt: new Date().toISOString(),
+      };
+      event.updatedAt = new Date().toISOString();
+      await this.repository.saveEvent(event);
+      await this.audit(actor, "event.transfer_requested", event.id, {
+        newOwner: actorKey(newOwner),
+      });
+      return event;
+    });
+  }
+
+  /** Acceptation du transfert par le nouveau propriétaire désigné. */
+  async acceptOwnershipTransfer(
+    eventId: string,
+    context: ActorContext,
+  ): Promise<AvanzaEvent> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      const pending = event.pendingOwnerTransfer;
+      if (!pending) {
+        throw new AvanzaValidationError("Aucun transfert de propriété en attente.");
+      }
+      if (!actorEquals(pending.newOwner, actor)) {
+        throw new ForbiddenEventActionError(
+          "Seul le nouveau propriétaire désigné peut accepter le transfert.",
+        );
+      }
+      const previousOwner = event.owner;
+      event.owner = pending.newOwner;
+      event.pendingOwnerTransfer = null;
+      if (!event.organizers.some((o) => actorEquals(o, pending.newOwner))) {
+        event.organizers = [...event.organizers, pending.newOwner];
+      }
+      event.updatedAt = new Date().toISOString();
+      await this.repository.saveEvent(event);
+      await this.recordEvent("avanza.event.owner_transferred", event.id, actor, {
+        previousOwner: actorKey(previousOwner),
+        newOwner: actorKey(pending.newOwner),
+      });
+      await this.audit(actor, "event.owner_transferred", event.id, {
+        previousOwner: actorKey(previousOwner),
+        newOwner: actorKey(pending.newOwner),
+      });
+      return event;
+    });
+  }
+
+  private async upsertParticipation(
+    eventId: string,
+    actor: ActorReference,
+  ): Promise<{ participation: Participation; created: boolean }> {
+    const existing = await this.repository.getParticipationByActor(eventId, actorKey(actor));
+    if (existing) return { participation: existing, created: false };
+    const now = new Date().toISOString();
+    const participation: Participation = {
+      id: crypto.randomUUID(),
+      eventId,
+      actor,
+      intention: "none",
+      registration: "none",
+      presence: "unknown",
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.repository.saveParticipation(participation);
+    return { participation, created: true };
+  }
+
+  /** Intention seule : ne réserve aucune place (≠ inscription). */
+  async setIntention(
+    eventId: string,
+    context: ActorContext,
+    intention: Intention,
+  ): Promise<Participation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    if (!["none", "interested", "going", "not_interested"].includes(intention)) {
+      throw new AvanzaValidationError(`Intention invalide : "${intention}".`);
+    }
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      const viewer = await this.viewerRelation(event, actor);
+      if (!canViewContent(event.accessPolicy, viewer)) throw new EventNotVisibleError(eventId);
+      const { participation } = await this.upsertParticipation(eventId, actor);
+      participation.intention = intention;
+      participation.updatedAt = new Date().toISOString();
+      await this.repository.saveParticipation(participation);
+      if (intention === "interested" || intention === "going") {
+        await this.recordEvent("avanza.participation.interest_declared", participation.id, actor, {
+          eventId,
+          intention,
+        });
+      }
+      await this.audit(actor, "participation.intention", eventId, { intention });
+      return participation;
+    });
+  }
+
+  private async confirmedCount(eventId: string): Promise<number> {
+    const all = await this.repository.listParticipations(eventId);
+    return all.filter((p) => p.registration === "confirmed").length;
+  }
+
+  private async promoteFirstWaitlisted(
+    event: AvanzaEvent,
+    actor: ActorReference,
+  ): Promise<void> {
+    const all = await this.repository.listParticipations(event.id);
+    const waiting = all
+      .filter((p) => p.registration === "waitlisted")
+      .sort((a, b) => (a.registeredAt ?? a.createdAt).localeCompare(b.registeredAt ?? b.createdAt));
+    const first = waiting[0];
+    if (!first) return;
+    first.registration = "confirmed";
+    first.updatedAt = new Date().toISOString();
+    await this.repository.saveParticipation(first);
+    await this.recordEvent("avanza.participation.promoted", first.id, actor, { eventId: event.id });
+    await this.recordEvent("avanza.participation.confirmed", first.id, actor, { eventId: event.id });
+    await this.audit(actor, "participation.promoted", event.id, {
+      participationId: first.id,
+    });
+  }
+
+  /**
+   * Inscription selon la politique de l'événement. `open` reste soumis à
+   * la capacité : place libre → confirmed, sinon waitlisted (FIFO).
+   * `upon_validation` → pending, aucun place consommée.
+   */
+  async register(eventId: string, context: ActorContext): Promise<Participation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      return this.applyRegistration(event, actor);
+    });
+  }
+
+  /**
+   * Chemin unique d'inscription (register + acceptation d'invitation) :
+   * mêmes validations de statut, visibilité, politique et capacité.
+   * Prérequis : verrou par événement déjà tenu par l'appelant.
+   * L'acceptation d'invitation ne garantit jamais une place.
+   */
+  private async applyRegistration(
+    event: AvanzaEvent,
+    actor: ActorReference,
+    options: { viaInvitation?: boolean } = {},
+  ): Promise<Participation> {
+    const eventId = event.id;
+    if (event.status !== "published" && event.status !== "ongoing") {
+      throw new ForbiddenEventActionError(
+        `Inscription impossible : événement au statut "${event.status}".`,
+      );
+    }
+    const viewer = await this.viewerRelation(event, actor);
+    if (!canViewContent(event.accessPolicy, viewer) && !options.viaInvitation) {
+      throw new EventNotVisibleError(eventId);
+    }
+    // `viaInvitation` est une preuve interne, jamais contrôlée par le client :
+    // seul `respondToInvitation` la transmet, après vérification (sous le
+    // verrou par événement) de l'identité de l'invité, du statut pending et
+    // de la non-expiration. Elle ouvre l'inscription sur contenu restreint —
+    // pas la consultation : le statut participant reste requis ensuite.
+    // Le chemin `register` direct ne la reçoit jamais (revue ChatGPT
+    // clôture agenda, P1 : pas de droit général déduit d'une invitation).
+    const { participation } = await this.upsertParticipation(eventId, actor);
+    if (
+      participation.registration === "confirmed" ||
+      participation.registration === "waitlisted" ||
+      participation.registration === "pending"
+    ) {
+      return participation; // idempotent : déjà inscrit
+    }
+    const now = new Date().toISOString();
+    participation.registeredAt = participation.registeredAt ?? now;
+    participation.updatedAt = now;
+    if (participation.intention === "none") participation.intention = "going";
+    const policy = event.accessPolicy.participationPolicy;
+    if (policy === "upon_validation") {
+      participation.registration = "pending";
+      await this.repository.saveParticipation(participation);
+      await this.recordEvent("avanza.participation.registered", participation.id, actor, {
+        eventId,
+        registration: "pending",
+      });
+    } else {
+      const confirmed = await this.confirmedCount(eventId);
+      const hasPlace = event.capacity === null || confirmed < event.capacity;
+      participation.registration = hasPlace ? "confirmed" : "waitlisted";
+      await this.repository.saveParticipation(participation);
+      await this.recordEvent("avanza.participation.registered", participation.id, actor, {
+        eventId,
+        registration: participation.registration,
+      });
+      await this.recordEvent(
+        hasPlace
+          ? "avanza.participation.confirmed"
+          : "avanza.participation.waitlisted",
+        participation.id,
+        actor,
+        { eventId },
+      );
+    }
+    await this.audit(actor, "participation.registered", eventId, {
+      participationId: participation.id,
+      registration: participation.registration,
+    });
+    return participation;
+  }
+
+  /** Confirmation organisateur d'une inscription en attente de validation. */
+  async confirmRegistration(
+    eventId: string,
+    participationId: string,
+    context: ActorContext,
+  ): Promise<Participation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      const participation = await this.repository.getParticipation(participationId);
+      if (!participation || participation.eventId !== eventId) {
+        throw new ParticipationNotFoundError(participationId);
+      }
+      if (participation.registration !== "pending") {
+        throw new AvanzaValidationError(
+          `Confirmation impossible depuis le statut "${participation.registration}".`,
+        );
+      }
+      const confirmed = await this.confirmedCount(eventId);
+      const hasPlace = event.capacity === null || confirmed < event.capacity;
+      participation.registration = hasPlace ? "confirmed" : "waitlisted";
+      participation.updatedAt = new Date().toISOString();
+      await this.repository.saveParticipation(participation);
+      await this.recordEvent(
+        hasPlace ? "avanza.participation.confirmed" : "avanza.participation.waitlisted",
+        participation.id,
+        actor,
+        { eventId },
+      );
+      await this.audit(actor, "participation.confirmed", eventId, { participationId });
+      return participation;
+    });
+  }
+
+  /** Annulation (soi-même ou organisateur) + promotion FIFO atomique si place libérée. */
+  async cancelParticipation(
+    eventId: string,
+    participationId: string,
+    context: ActorContext,
+  ): Promise<Participation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      const participation = await this.repository.getParticipation(participationId);
+      if (!participation || participation.eventId !== eventId) {
+        throw new ParticipationNotFoundError(participationId);
+      }
+      const isSelf = actorEquals(participation.actor, actor);
+      if (!isSelf && !(await this.isOrganizerExtended(event, actor))) {
+        throw new ForbiddenEventActionError(
+          "Annulation réservée au participant concerné ou à un organisateur.",
+        );
+      }
+      const wasConfirmed = participation.registration === "confirmed";
+      participation.registration = "cancelled";
+      participation.updatedAt = new Date().toISOString();
+      await this.repository.saveParticipation(participation);
+      await this.recordEvent("avanza.participation.cancelled", participation.id, actor, { eventId });
+      await this.audit(actor, "participation.cancelled", eventId, { participationId });
+      if (wasConfirmed) await this.promoteFirstWaitlisted(event, actor);
+      return participation;
+    });
+  }
+
+  async markAttendance(
+    eventId: string,
+    participationId: string,
+    context: ActorContext,
+    presence: Presence,
+  ): Promise<Participation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    if (!["unknown", "present", "absent", "excused"].includes(presence)) {
+      throw new AvanzaValidationError(`Présence invalide : "${presence}".`);
+    }
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      const participation = await this.repository.getParticipation(participationId);
+      if (!participation || participation.eventId !== eventId) {
+        throw new ParticipationNotFoundError(participationId);
+      }
+      participation.presence = presence;
+      participation.updatedAt = new Date().toISOString();
+      await this.repository.saveParticipation(participation);
+      await this.audit(actor, "participation.attendance", eventId, {
+        participationId,
+        presence,
+      });
+      return participation;
+    });
+  }
+
+  /**
+   * Invitation individuelle (Phase 2) : organisateurs uniquement.
+   * Le destinataire doit être un type d'acteur enregistré (registre
+   * gouverné) ; unicité d'invitation active `pending` par destinataire
+   * (recréation idempotente si elle existe déjà).
+   */
+  async inviteParticipant(
+    eventId: string,
+    context: ActorContext,
+    input: { invitee: ActorReference; message?: string; expiresAt?: string },
+  ): Promise<Invitation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    assertRegisteredActor(input.invitee);
+    if (input.expiresAt && Number.isNaN(new Date(input.expiresAt).getTime())) {
+      throw new AvanzaValidationError("expiresAt doit être une date ISO valide.");
+    }
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      const existing = await this.repository.listInvitations(eventId);
+      const pending = existing.find(
+        (i) => i.status === "pending" && actorKey(i.invitee) === actorKey(input.invitee),
+      );
+      if (pending) return pending;
+      const now = new Date().toISOString();
+      const invitation: Invitation = {
+        id: crypto.randomUUID(),
+        eventId,
+        inviter: actor,
+        invitee: input.invitee,
+        status: "pending",
+        message: input.message,
+        expiresAt: input.expiresAt,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.repository.saveInvitation(invitation);
+      await this.recordEvent("avanza.invitation.created", invitation.id, actor, {
+        eventId,
+        invitee: actorKey(input.invitee),
+      });
+      await this.audit(actor, "invitation.created", eventId, { invitationId: invitation.id });
+      return invitation;
+    });
+  }
+
+  /**
+   * Réponse de l'invité seul. Acceptation = inscription par le chemin
+   * unique register (politique/capacité/liste d'attente incluses, jamais
+   * de place garantie) ; invitation et participation restent distinctes.
+   * Idempotent si déjà acceptée ; déclinée/révoquée/expirée = erreur
+   * (jamais réactivable implicitement).
+   */
+  async respondToInvitation(
+    invitationId: string,
+    context: ActorContext,
+    accept: boolean,
+  ): Promise<Invitation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.repository.getInvitation(invitationId);
+    if (!probe) throw new InvitationNotFoundError(invitationId);
+    return this.withEventLock(probe.eventId, async () => {
+      const invitation = await this.repository.getInvitation(invitationId);
+      if (!invitation) throw new InvitationNotFoundError(invitationId);
+      if (!actorEquals(invitation.invitee, actor)) {
+        throw new ForbiddenEventActionError("Seul l'invité peut répondre à l'invitation.");
+      }
+      if (invitation.status === "accepted" && accept) return invitation; // idempotent
+      if (invitation.status !== "pending") {
+        throw new AvanzaValidationError(
+          `Invitation non répondable (statut "${invitation.status}").`,
+        );
+      }
+      const now = new Date().toISOString();
+      if (invitation.expiresAt && invitation.expiresAt < now) {
+        invitation.status = "expired";
+        invitation.updatedAt = now;
+        await this.repository.saveInvitation(invitation);
+        await this.audit(actor, "invitation.expired", invitation.eventId, { invitationId });
+        throw new AvanzaValidationError("Invitation expirée.");
+      }
+      if (!accept) {
+        invitation.status = "declined";
+        invitation.respondedAt = now;
+        invitation.updatedAt = now;
+        await this.repository.saveInvitation(invitation);
+        await this.recordEvent("avanza.invitation.declined", invitation.id, actor, {
+          eventId: invitation.eventId,
+        });
+        await this.audit(actor, "invitation.declined", invitation.eventId, { invitationId });
+        return invitation;
+      }
+      const event = await this.requireEvent(invitation.eventId);
+      // Preuve interne : invité vérifié + pending non expirée (contrôles
+      // ci-dessus, sous verrou) — seule porte d'inscription sur contenu restreint.
+      await this.applyRegistration(event, actor, { viaInvitation: true });
+      invitation.status = "accepted";
+      invitation.respondedAt = now;
+      invitation.updatedAt = now;
+      await this.repository.saveInvitation(invitation);
+      await this.recordEvent("avanza.invitation.accepted", invitation.id, actor, {
+        eventId: invitation.eventId,
+      });
+      await this.audit(actor, "invitation.accepted", invitation.eventId, { invitationId });
+      return invitation;
+    });
+  }
+
+  /** Révocation organisateur d'une invitation en attente (idempotente si déjà révoquée). */
+  async revokeInvitation(invitationId: string, context: ActorContext): Promise<Invitation> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.repository.getInvitation(invitationId);
+    if (!probe) throw new InvitationNotFoundError(invitationId);
+    return this.withEventLock(probe.eventId, async () => {
+      const invitation = await this.repository.getInvitation(invitationId);
+      if (!invitation) throw new InvitationNotFoundError(invitationId);
+      const event = await this.requireEvent(invitation.eventId);
+      await this.assertOrganizer(event, actor);
+      if (invitation.status === "revoked") return invitation;
+      if (invitation.status !== "pending") {
+        throw new AvanzaValidationError(
+          `Révocation impossible (statut "${invitation.status}").`,
+        );
+      }
+      invitation.status = "revoked";
+      invitation.updatedAt = new Date().toISOString();
+      await this.repository.saveInvitation(invitation);
+      await this.recordEvent("avanza.invitation.revoked", invitation.id, actor, {
+        eventId: invitation.eventId,
+      });
+      await this.audit(actor, "invitation.revoked", invitation.eventId, { invitationId });
+      return invitation;
+    });
+  }
+
+  /** Organisateurs : toutes les invitations. Invité : les siennes uniquement. */
+  async listInvitations(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<Invitation[]> {
+    const event = await this.requireEvent(eventId);
+    const all = await this.repository.listInvitations(eventId);
+    if (await this.isOrganizerExtended(event, actor ?? null)) return all;
+    if (!actor) {
+      throw new ForbiddenEventActionError("Liste des invitations réservée aux organisateurs et invités.");
+    }
+    return all.filter((i) => actorEquals(i.invitee, actor));
+  }
+
+  /** Follow : soumis à discoverability (jamais de contournement par l'UUID). Idempotent. */
+  async followEvent(eventId: string, context: ActorContext): Promise<EventFollow> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const event = await this.requireEvent(eventId);
+    const viewer = await this.viewerRelation(event, actor);
+    if (!canDiscover(event.accessPolicy, viewer)) throw new EventNotVisibleError(eventId);
+    const id = `${eventId}:${actorKey(actor)}`;
+    const existing = await this.repository.getFollow(eventId, actorKey(actor));
+    if (existing) return existing;
+    const follow: EventFollow = {
+      id,
+      eventId,
+      actor,
+      createdAt: new Date().toISOString(),
+    };
+    await this.repository.saveFollow(follow);
+    await this.recordEvent("avanza.event.followed", eventId, actor, {});
+    await this.audit(actor, "event.followed", eventId);
+    return follow;
+  }
+
+  /** Unfollow explicite (idempotent). Un événement annulé/archivé reste suivi jusqu'ici. */
+  async unfollowEvent(eventId: string, context: ActorContext): Promise<boolean> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const existing = await this.repository.getFollow(eventId, actorKey(actor));
+    if (!existing) return false;
+    await this.repository.deleteFollow(existing.id);
+    await this.recordEvent("avanza.event.unfollowed", eventId, actor, {});
+    await this.audit(actor, "event.unfollowed", eventId);
+    return true;
+  }
+
+  async listFollowedEvents(actor: ActorReference): Promise<AvanzaEvent[]> {
+    assertRegisteredActor(actor);
+    const follows = await this.repository.listFollowsByActor(actorKey(actor));
+    const events: AvanzaEvent[] = [];
+    for (const follow of follows) {
+      const event = await this.repository.getEvent(follow.eventId);
+      if (event) events.push(event);
+    }
+    return events.sort(
+      (a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id),
+    );
+  }
+
+  /**
+   * Agenda personnel du viewer (« Mon agenda », lecture seule) : événements
+   * où l'acteur est propriétaire, organisateur (y compris co-organisateur
+   * accepté), participant (intention ou inscription non annulée/rejetée) ou
+   * suiveur — évalués chez le propriétaire par les AccessPolicy, jamais via
+   * la découverte publique : un événement `restricted` consultable par le
+   * viewer y figure, un événement dont le droit de consultation a été
+   * retiré n'y figure plus (même suivi). Statuts retenus : draft
+   * (organisateurs uniquement), published, ongoing, postponed ; les
+   * événements annulés/terminés/archivés sont exclus (engagement éteint).
+   * Fenêtre temporelle bornée (défaut : −24 h → +90 jours), tri startsAt.
+   */
+  async listViewerAgenda(
+    actor: ActorReference,
+    query: ViewerAgendaQuery = {},
+  ): Promise<ViewerAgendaEntry[]> {
+    assertRegisteredActor(actor);
+    const nowMs = Date.now();
+    const fromMs = query.from ? new Date(query.from).getTime() : nowMs - 24 * 3600_000;
+    const toMs = query.to ? new Date(query.to).getTime() : nowMs + 90 * 24 * 3600_000;
+    if (Number.isNaN(fromMs) || Number.isNaN(toMs)) {
+      throw new AvanzaValidationError("Filtres from/to doivent être des dates ISO valides.");
+    }
+    if (fromMs > toMs) {
+      throw new AvanzaValidationError("Fenêtre d'agenda invalide : from postérieur à to.");
+    }
+    // Même borne que la composition Shell (366 jours) : appliquée ici aussi
+    // pour les consommateurs directs de l'API/du service.
+    if (toMs - fromMs > 366 * 24 * 3600_000) {
+      throw new AvanzaValidationError("Fenêtre d'agenda trop large (366 jours maximum).");
+    }
+    const key = actorKey(actor);
+    const participations = await this.repository.listParticipationsByActor(key);
+    const participationByEvent = new Map(participations.map((p) => [p.eventId, p]));
+    const follows = await this.repository.listFollowsByActor(key);
+    const followedEventIds = new Set(follows.map((f) => f.eventId));
+
+    const entries: ViewerAgendaEntry[] = [];
+    for (const event of await this.repository.listEvents()) {
+      if (
+        event.status !== "draft" &&
+        event.status !== "published" &&
+        event.status !== "ongoing" &&
+        event.status !== "postponed"
+      ) {
+        continue;
+      }
+      const startMs = new Date(event.startsAt).getTime();
+      if (Number.isNaN(startMs) || startMs < fromMs || startMs > toMs) continue;
+      const viewer = await this.viewerRelation(event, actor);
+      // Brouillon : organisateurs uniquement (même règle que getEventVisible).
+      if (event.status === "draft" && !viewer.isOrganizer) continue;
+      if (viewer.isOrganizer) {
+        entries.push({
+          event,
+          relation: actorEquals(event.owner, actor) ? "owner" : "organizer",
+        });
+        continue;
+      }
+      // Participant/suiveur : le droit de consultation doit être conservé
+      // (contenu organizers_only ou retiré ⇒ absent de l'agenda).
+      if (!canViewContent(event.accessPolicy, viewer)) continue;
+      if (viewer.isParticipant) {
+        const participation =
+          participationByEvent.get(event.id) ??
+          (await this.repository.getParticipationByActor(event.id, key)) ??
+          undefined;
+        entries.push({ event, relation: "participant", participation });
+        continue;
+      }
+      if (followedEventIds.has(event.id)) {
+        entries.push({ event, relation: "following" });
+      }
+    }
+    return entries.sort(
+      (a, b) =>
+        a.event.startsAt.localeCompare(b.event.startsAt) || a.event.id.localeCompare(b.event.id),
+    );
+  }
+
+  /**
+   * Publications sociales de l'événement, lues chez Solara via le port
+   * injecté (aucune copie locale). Visibilité = contenu de l'événement.
+   */
+  async listEventPublications(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<readonly unknown[]> {
+    await this.getEventVisible(eventId, actor);
+    return this.publicationReader.listPublicationsForEvent(eventId);
+  }
+
+  /**
+   * Vérifie qu'un acteur peut représenter/agir pour un Space dans une
+   * collaboration : cas représenté = délégation vérifiée (fail-closed) +
+   * appartenance active vérifiée par SpaceMembershipReader ; cas acteur
+   * Space direct = contexte authentifié acting-as (confiance du Gateway,
+   * documentée). Aucun droit n'est inféré d'une simple déclaration.
+   */
+  private async assertSpaceRepresentative(
+    actor: ActorReference,
+    space: ActorReference,
+    options?: { requireMembershipReader?: boolean },
+  ): Promise<void> {
+    assertRegisteredActor(actor);
+    const represented = actor.representedActor;
+    const isRepresented =
+      !!represented &&
+      represented.actorType === space.actorType &&
+      represented.actorId === space.actorId;
+    if (isRepresented) {
+      await this.assertDelegation(actor);
+      await this.assertActiveMembership(space, actor.actorId);
+      return;
+    }
+    if (actorEquals(actor, space)) {
+      // Acteur Space direct : contexte acting-as authentifié établi par le
+      // Gateway/Spaces (frontière de confiance documentée) ; le lecteur
+      // d'appartenance vérifie les représentants individuels déclarés.
+      void options;
+      return;
+    }
+    throw new ForbiddenEventActionError(
+      "Acteur non habilité à représenter ce Space dans une collaboration.",
+    );
+  }
+
+  private async assertActiveMembership(
+    space: ActorReference,
+    subjectId: string,
+  ): Promise<void> {
+    const reader = this.options.spaceMembershipReader;
+    if (!reader) {
+      throw new ForbiddenEventActionError(
+        "SpaceMembershipReader requis (fail-closed) : appartenance Space non vérifiable.",
+      );
+    }
+    const result = await reader.checkMembership({ spaceId: space.actorId, subjectId });
+    if (result.state !== "active") {
+      throw new ForbiddenEventActionError(
+        `Appartenance Space non active pour ${subjectId} (état : ${result.state}).`,
+      );
+    }
+  }
+
+  /** Chaque représentant déclaré doit être un acteur enregistré ET membre actif vérifié. */
+  private async assertRepresentativesVerified(
+    space: ActorReference,
+    representatives: readonly ActorReference[],
+  ): Promise<void> {
+    for (const representative of representatives) {
+      assertRegisteredActor(representative);
+      if (
+        representative.representedActor &&
+        !(
+          representative.representedActor.actorType === space.actorType &&
+          representative.representedActor.actorId === space.actorId
+        )
+      ) {
+        throw new AvanzaValidationError(
+          "Un représentant ne peut représenter que le Space de la collaboration.",
+        );
+      }
+      await this.assertActiveMembership(space, representative.actorId);
+    }
+  }
+
+  private static isActiveCollaboration(c: SpaceCollaboration): boolean {
+    return (
+      c.status === "pending_invitation" ||
+      c.status === "pending_request" ||
+      c.status === "accepted"
+    );
+  }
+
+  private validateCollaborationKind(kind: CollaborationKind): void {
+    if (kind !== "co_organizer" && kind !== "partner") {
+      throw new AvanzaValidationError('kind invalide : "co_organizer" | "partner".');
+    }
+  }
+
+  /** Invitation d'un Space par l'organisateur (-> pending_invitation). Idempotente si active déjà. */
+  async inviteSpace(
+    eventId: string,
+    context: ActorContext,
+    input: { space: ActorReference; kind: CollaborationKind },
+  ): Promise<SpaceCollaboration> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    assertRegisteredActor(input.space);
+    this.validateCollaborationKind(input.kind);
+    if (input.space.actorType !== "space") {
+      throw new AvanzaValidationError('Le Space invité doit être un acteur de type "space".');
+    }
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      const existing = (await this.repository.listCollaborations(eventId)).find(
+        (c) => actorEquals(c.space, input.space) && AvanzaService.isActiveCollaboration(c),
+      );
+      if (existing) return existing;
+      const now = new Date().toISOString();
+      const collaboration: SpaceCollaboration = {
+        id: crypto.randomUUID(),
+        eventId,
+        space: input.space,
+        kind: input.kind,
+        status: "pending_invitation",
+        invitedBy: actor,
+        representatives: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.repository.saveCollaboration(collaboration);
+      await this.recordEvent("avanza.collaboration.invited", collaboration.id, actor, {
+        eventId,
+        space: actorKey(input.space),
+        kind: input.kind,
+      });
+      await this.audit(actor, "collaboration.invited", eventId, { collaborationId: collaboration.id });
+      return collaboration;
+    });
+  }
+
+  /** Demande spontanée d'un Space (-> pending_request). Aucun droit avant acceptation. */
+  async requestCollaboration(
+    eventId: string,
+    context: ActorContext,
+    input: { space: ActorReference; kind: CollaborationKind },
+  ): Promise<SpaceCollaboration> {
+    const actor = context.actor;
+    assertRegisteredActor(input.space);
+    this.validateCollaborationKind(input.kind);
+    if (input.space.actorType !== "space") {
+      throw new AvanzaValidationError('Le Space demandeur doit être un acteur de type "space".');
+    }
+    await this.assertSpaceRepresentative(actor, input.space, { requireMembershipReader: true });
+    return this.withEventLock(eventId, async () => {
+      await this.requireEvent(eventId);
+      const existing = (await this.repository.listCollaborations(eventId)).find(
+        (c) => actorEquals(c.space, input.space) && AvanzaService.isActiveCollaboration(c),
+      );
+      if (existing) return existing;
+      const now = new Date().toISOString();
+      const collaboration: SpaceCollaboration = {
+        id: crypto.randomUUID(),
+        eventId,
+        space: input.space,
+        kind: input.kind,
+        status: "pending_request",
+        requestedBy: actor,
+        representatives: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.repository.saveCollaboration(collaboration);
+      await this.recordEvent("avanza.collaboration.requested", collaboration.id, actor, {
+        eventId,
+        space: actorKey(input.space),
+        kind: input.kind,
+      });
+      await this.audit(actor, "collaboration.requested", eventId, { collaborationId: collaboration.id });
+      return collaboration;
+    });
+  }
+
+  /**
+   * Réponse du Space par représentant habilité vérifié uniquement.
+   * Acceptation : représentants déclarés vérifiés membre par membre
+   * (SpaceMembershipReader, fail-closed). Idempotente si déjà acceptée.
+   */
+  async respondToCollaboration(
+    collaborationId: string,
+    context: ActorContext,
+    accept: boolean,
+    representatives?: readonly ActorReference[],
+  ): Promise<SpaceCollaboration> {
+    const actor = context.actor;
+    const probe = await this.repository.getCollaboration(collaborationId);
+    if (!probe) throw new CollaborationNotFoundError(collaborationId);
+    return this.withEventLock(probe.eventId, async () => {
+      const collaboration = await this.repository.getCollaboration(collaborationId);
+      if (!collaboration) throw new CollaborationNotFoundError(collaborationId);
+      await this.assertSpaceRepresentative(actor, collaboration.space, {
+        requireMembershipReader: true,
+      });
+      if (collaboration.status === "accepted" && accept) return collaboration;
+      if (collaboration.status !== "pending_invitation" && collaboration.status !== "pending_request") {
+        throw new AvanzaValidationError(
+          `Collaboration non répondable (statut "${collaboration.status}").`,
+        );
+      }
+      const now = new Date().toISOString();
+      if (!accept) {
+        collaboration.status = "declined";
+        collaboration.respondedAt = now;
+        collaboration.updatedAt = now;
+        await this.repository.saveCollaboration(collaboration);
+        await this.recordEvent("avanza.collaboration.declined", collaboration.id, actor, {
+          eventId: collaboration.eventId,
+        });
+        await this.audit(actor, "collaboration.declined", collaboration.eventId, { collaborationId });
+        return collaboration;
+      }
+      const declared =
+        representatives && representatives.length > 0
+          ? representatives
+          : actor.representedActor
+            ? [{ actorType: actor.actorType, actorId: actor.actorId }]
+            : [];
+      if (declared.length === 0) {
+        throw new AvanzaValidationError(
+          "Au moins un représentant vérifié doit être déclaré à l'acceptation.",
+        );
+      }
+      await this.assertRepresentativesVerified(collaboration.space, declared);
+      collaboration.status = "accepted";
+      collaboration.respondedAt = now;
+      collaboration.updatedAt = now;
+      collaboration.representatives = declared.map((r) => ({ ...r }));
+      await this.repository.saveCollaboration(collaboration);
+      await this.recordEvent("avanza.collaboration.accepted", collaboration.id, actor, {
+        eventId: collaboration.eventId,
+        kind: collaboration.kind,
+      });
+      for (const representative of declared) {
+        await this.recordEvent("avanza.collaboration.representative_added", collaboration.id, actor, {
+          eventId: collaboration.eventId,
+          representative: actorKey(representative),
+        });
+      }
+      await this.audit(actor, "collaboration.accepted", collaboration.eventId, { collaborationId });
+      return collaboration;
+    });
+  }
+
+  /** Révocation organisateur (pending ou acceptée). Idempotente si déjà révoquée. */
+  async revokeCollaboration(collaborationId: string, context: ActorContext): Promise<SpaceCollaboration> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.repository.getCollaboration(collaborationId);
+    if (!probe) throw new CollaborationNotFoundError(collaborationId);
+    return this.withEventLock(probe.eventId, async () => {
+      const collaboration = await this.repository.getCollaboration(collaborationId);
+      if (!collaboration) throw new CollaborationNotFoundError(collaborationId);
+      const event = await this.requireEvent(collaboration.eventId);
+      await this.assertOrganizer(event, actor);
+      if (collaboration.status === "revoked") return collaboration;
+      if (collaboration.status === "declined") {
+        throw new AvanzaValidationError("Collaboration déjà déclinée : révocation impossible.");
+      }
+      collaboration.status = "revoked";
+      collaboration.updatedAt = new Date().toISOString();
+      await this.repository.saveCollaboration(collaboration);
+      await this.recordEvent("avanza.collaboration.revoked", collaboration.id, actor, {
+        eventId: collaboration.eventId,
+      });
+      await this.audit(actor, "collaboration.revoked", collaboration.eventId, { collaborationId });
+      return collaboration;
+    });
+  }
+
+  private async assertCanManageRepresentatives(
+    collaboration: SpaceCollaboration,
+    actor: ActorReference,
+  ): Promise<void> {
+    const event = await this.requireEvent(collaboration.eventId);
+    if (await this.isOrganizerExtended(event, actor)) return;
+    await this.assertSpaceRepresentative(actor, collaboration.space, {
+      requireMembershipReader: true,
+    });
+  }
+
+  /** Ajout d'un représentant vérifié (organisateur, ou représentant habilité du Space). */
+  async addRepresentative(
+    collaborationId: string,
+    context: ActorContext,
+    representative: ActorReference,
+  ): Promise<SpaceCollaboration> {
+    const actor = context.actor;
+    const probe = await this.repository.getCollaboration(collaborationId);
+    if (!probe) throw new CollaborationNotFoundError(collaborationId);
+    return this.withEventLock(probe.eventId, async () => {
+      const collaboration = await this.repository.getCollaboration(collaborationId);
+      if (!collaboration) throw new CollaborationNotFoundError(collaborationId);
+      await this.assertCanManageRepresentatives(collaboration, actor);
+      if (collaboration.status !== "accepted") {
+        throw new AvanzaValidationError(
+          `Représentants gérables uniquement sur collaboration acceptée (statut "${collaboration.status}").`,
+        );
+      }
+      await this.assertRepresentativesVerified(collaboration.space, [representative]);
+      if (collaboration.representatives.some((r) => actorEquals(r, representative))) {
+        return collaboration;
+      }
+      collaboration.representatives = [...collaboration.representatives, { ...representative }];
+      collaboration.updatedAt = new Date().toISOString();
+      await this.repository.saveCollaboration(collaboration);
+      await this.recordEvent("avanza.collaboration.representative_added", collaboration.id, actor, {
+        eventId: collaboration.eventId,
+        representative: actorKey(representative),
+      });
+      await this.audit(actor, "collaboration.representative_added", collaboration.eventId, {
+        collaborationId,
+        representative: actorKey(representative),
+      });
+      return collaboration;
+    });
+  }
+
+  /** Retrait immédiat des droits effectifs (historique des actions conservé). */
+  async removeRepresentative(
+    collaborationId: string,
+    context: ActorContext,
+    representativeKey: string,
+  ): Promise<SpaceCollaboration> {
+    const actor = context.actor;
+    const probe = await this.repository.getCollaboration(collaborationId);
+    if (!probe) throw new CollaborationNotFoundError(collaborationId);
+    return this.withEventLock(probe.eventId, async () => {
+      const collaboration = await this.repository.getCollaboration(collaborationId);
+      if (!collaboration) throw new CollaborationNotFoundError(collaborationId);
+      await this.assertCanManageRepresentatives(collaboration, actor);
+      const before = collaboration.representatives.length;
+      collaboration.representatives = collaboration.representatives.filter(
+        (r) => actorKey(r) !== representativeKey,
+      );
+      if (collaboration.representatives.length === before) return collaboration;
+      collaboration.updatedAt = new Date().toISOString();
+      await this.repository.saveCollaboration(collaboration);
+      await this.recordEvent("avanza.collaboration.representative_removed", collaboration.id, actor, {
+        eventId: collaboration.eventId,
+        representative: representativeKey,
+      });
+      await this.audit(actor, "collaboration.representative_removed", collaboration.eventId, {
+        collaborationId,
+        representative: representativeKey,
+      });
+      return collaboration;
+    });
+  }
+
+  /** Organisateurs : toutes les collaborations. Space partie : la sienne. */
+  async listCollaborations(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<SpaceCollaboration[]> {
+    const event = await this.requireEvent(eventId);
+    const all = await this.repository.listCollaborations(eventId);
+    if (await this.isOrganizerExtended(event, actor ?? null)) return all;
+    if (!actor) return [];
+    return all.filter((c) => AvanzaService.matchesSpace(actor, c.space));
+  }
+
+  async listParticipants(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<Participation[]> {
+    const event = await this.requireEvent(eventId);
+    const viewer = await this.viewerRelation(event, actor);
+    if (!canSeeGuestList(event.accessPolicy, viewer)) {
+      throw new ForbiddenEventActionError(
+        "Liste des participants non visible selon la politique de l'événement.",
+      );
+    }
+    const all = await this.repository.listParticipations(eventId);
+    return all.filter((p) => p.registration !== "none" || p.intention !== "none");
+  }
+}

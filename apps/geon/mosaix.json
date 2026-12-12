@@ -18,7 +18,8 @@
       "id": "geon.places.create",
       "version": "1.0.0",
       "permissions": [
-        "geon:place:create:tenant"
+        "geon:place:create:tenant",
+        "geon:place:manage:tenant"
       ]
     },
     {
@@ -32,14 +33,16 @@
       "id": "geon.places.update",
       "version": "1.0.0",
       "permissions": [
-        "geon:place:update:tenant"
+        "geon:place:update:tenant",
+        "geon:place:manage:tenant"
       ]
     },
     {
       "id": "geon.places.archive",
       "version": "1.0.0",
       "permissions": [
-        "geon:place:archive:tenant"
+        "geon:place:archive:tenant",
+        "geon:place:manage:tenant"
       ]
     },
     {
@@ -50,10 +53,18 @@
       ]
     },
     {
+      "id": "geon.places.listByEntity",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:place:read:tenant"
+      ]
+    },
+    {
       "id": "geon.addresses.create",
       "version": "1.0.0",
       "permissions": [
-        "geon:address:create:tenant"
+        "geon:address:create:tenant",
+        "geon:place:manage:tenant"
       ]
     },
     {
@@ -81,7 +92,8 @@
       "id": "geon.locations.create",
       "version": "1.0.0",
       "permissions": [
-        "geon:location:create:tenant"
+        "geon:location:create:tenant",
+        "geon:place:manage:tenant"
       ]
     },
     {
@@ -102,7 +114,8 @@
       "id": "geon.areas.create",
       "version": "1.0.0",
       "permissions": [
-        "geon:area:create:tenant"
+        "geon:area:create:tenant",
+        "geon:place:manage:tenant"
       ]
     },
     {
@@ -114,6 +127,13 @@
     },
     {
       "id": "geon.areas.contains",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:area:read:tenant"
+      ]
+    },
+    {
+      "id": "geon.areas.listByEntity",
       "version": "1.0.0",
       "permissions": [
         "geon:area:read:tenant"
@@ -180,7 +200,7 @@
   },
   "experience": {
     "appCard": {
-      "title": "Geon",
+      "title": "MosaiX Geon",
       "icon": "🌍",
       "description": "Infrastructure géospatiale commune — lieux, adresses, positions, zones, géocodage, recherche spatiale, routage"
     }

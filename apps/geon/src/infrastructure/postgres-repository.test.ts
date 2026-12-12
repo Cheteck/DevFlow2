@@ -294,7 +294,10 @@ const AUTH: AuthorizationContext = {
 };
 
 function stubPlace(id: string, tags: string[] = []): Place {
-  return { id, tags } as Place;
+  // G1 : le service prunes les lieux illisibles (canReadPlace) — un lieu
+  // du domaine porte toujours une visibilité ; ces fixtures de pagination
+  // sont des lieux publics ordinaires.
+  return { id, tags, visibility: "public", ownerId: "user-1" } as Place;
 }
 
 function makeService(overrides: {

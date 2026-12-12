@@ -39,7 +39,10 @@ import type { IdentityStore } from "@mosaix/ports-identity-store";
 import type { SessionStore } from "@mosaix/ports-session-store";
 import type { CredentialStore } from "@mosaix/ports-credential-store";
 import type { TokenStore } from "@mosaix/ports-token-store";
-import { getSharedAuthComposition } from "../../bootstrap/auth-composition.js";
+import {
+  getSharedAuthComposition,
+  type MfaLoginPort,
+} from "../../bootstrap/auth-composition.js";
 import { SQLiteSessionStoreAdapter } from "@mosaix/adapter-session-store-sqlite";
 import { SQLiteTokenStoreAdapter } from "@mosaix/adapter-token-store-sqlite";
 import { SQLiteCredentialStoreAdapter } from "@mosaix/adapter-credential-store-sqlite";
@@ -79,6 +82,7 @@ import {
   normalizeSearchTab,
   renderSearchView,
 } from "./pages/search-page.js";
+import { renderAgendaView } from "./pages/agenda-page.js";
 import {
   standardRateLimiter,
   strictRateLimiter,
@@ -303,6 +307,14 @@ import { buildCitadelleServices } from "../server/citadelle-api-wiring.js";
 import { buildImperiaServices } from "../server/imperia-api-wiring.js";
 import { buildSolaraServices } from "../server/solara-api-wiring.js";
 import { buildCommerceServices } from "../server/commerce-api-wiring.js";
+import { buildBookingServices } from "../server/booking-api-wiring.js";
+import { buildAvanzaServices } from "../server/avanza-api-wiring.js";
+import {
+  AgendaValidationError,
+  buildViewerAgenda,
+  resolveAgendaWindow,
+} from "../server/agenda-composition.js";
+import { createAgendaPorts } from "../server/agenda-wiring.js";
 import { buildSolidarityServices } from "../server/solidarity-api-wiring.js";
 import { buildPortfolioServices } from "../server/portfolio-api-wiring.js";
 import { buildTrustServices } from "../server/trust-api-wiring.js";
@@ -353,6 +365,8 @@ let compositionOverrideManager!: Awaited<
 >["compositionOverrideManager"];
 let identityStore!: IdentityStore;
 let platformSettingsService!: ReturnType<typeof createPlatformSettingsService>;
+/** Worker de rappels Booking (tranche rappels) : démarré au boot si Booking activé, arrêté par shutdownHost. */
+let reminderWorker: { start(): void; stop(): Promise<void> } | undefined;
 let persistedPlatformThemeId: string | null = null;
 
 /**
@@ -418,12 +432,36 @@ export function initializeShell(): Promise<ShellConfiguration> {
     const credentialStore: CredentialStore = new SQLiteCredentialStoreAdapter(app.dbAdapter);
     const tokenStore: TokenStore = new SQLiteTokenStoreAdapter(app.dbAdapter);
 
+    // Port MFA du challenge login (groupe B) : assemblé depuis le
+    // DatabasePort du Shell avec les mêmes constructions que le provider
+    // Citadelle ; secrets = EnvSecretsAdapter déjà utilisé ci-dessous pour
+    // LocalPasswordProvider (même variable citadelle.mfa.encryption.key que
+    // le défaut provider, qui retombe sur process.env). Import dynamique
+    // (patron bac-wiring) : aucun bootstrap à l'import de ce module, et un
+    // échec d'assemblage est journalisé sans bloquer le boot — les routes
+    // login restent alors fail-closed (503) pour les comptes enrôlés MFA.
+    let mfaLogin: MfaLoginPort | undefined;
+    try {
+      const { createCitadelleMfaLoginPort } = await import(
+        "../../apps/citadelle/src/composition-root.js"
+      );
+      mfaLogin = createCitadelleMfaLoginPort(app.dbAdapter, {
+        secrets: new EnvSecretsAdapter(),
+      });
+    } catch (err) {
+      logger.warn(
+        "[auth] port MFA Citadelle indisponible au boot — comptes enrôlés MFA en 503 fail-closed au login :",
+        { message: err instanceof Error ? err.message : String(err) },
+      );
+    }
+
     const authContainer = getSharedAuthComposition({
       sessionStore,
       identityStore,
       credentialStore,
       tokenStore,
       providers: new Map(),
+      ...(mfaLogin ? { mfaLogin } : {}),
     });
 
     // Register the local password provider. The Shell routes call
@@ -479,6 +517,28 @@ export function initializeShell(): Promise<ShellConfiguration> {
     await wireBacDescriptors(app.dbAdapter, readResult.activatedIds, undefined, {
       bacLabels: buildBacLabels(configResult.config.bacContributions),
     });
+
+    // Worker de rappels Booking (ADR-0048 réouvert sur besoin réel) :
+    // claim atomique existant consommé par une boucle bornée démarrée au
+    // boot, arrêtée par shutdownHost. Uniquement si Booking est activé ;
+    // échec d'assemblage journalisé sans bloquer le boot (les rappels
+    // restent simplement non délivrés, jamais simulés).
+    if (readResult.activatedIds.includes("booking")) {
+      try {
+        const { createReminderWorkerFromDatabase } = await import(
+          "../server/reminder-worker.js"
+        );
+        reminderWorker = createReminderWorkerFromDatabase(app.dbAdapter);
+        reminderWorker.start();
+        logger.info("Boot: reminder worker démarré (Booking activé)");
+      } catch (err) {
+        reminderWorker = undefined;
+        logger.warn(
+          "[reminders] worker indisponible au boot — rappels non délivrés :",
+          { message: err instanceof Error ? err.message : String(err) },
+        );
+      }
+    }
 
     // M-006 T1 Lot A : service d'activation BAC persistant, construit sur le
     // platformSettingsService déjà assemblé ci-dessus et semé depuis la
@@ -1317,6 +1377,10 @@ async function handleRequest(
         buildSolaraServices,
         // Commerce : commandes (GET/POST /api/commerce/*).
         buildCommerceServices,
+        // Booking : réservations (POST /api/booking/reservations).
+        buildBookingServices,
+        // Avenza : événements (GET/POST /api/avanza/events/*).
+        buildAvanzaServices,
         // Solidarity : coordination de crise (GET/POST /api/solidarity/*).
         buildSolidarityServices,
         // Portfolio media (ADR-0054 Media-1) : handlers média uniquement.
@@ -1412,6 +1476,88 @@ async function handleRequest(
           navProfile,
           primaryNav,
           secondaryNav: searchSecondaryNav,
+        });
+        sendHtml(res, html);
+        return true;
+      }
+
+      // 4d. « Mon agenda » : composition Shell lecture seule des engagements
+      // du viewer (événements Avenza + réservations Booking), fusionnés en
+      // mémoire par `buildViewerAgenda` — aucune copie, aucun droit élargi :
+      // chaque source évalue le viewer chez son propriétaire. Les BAC
+      // désactivés sont exclus et reportés « Données indisponibles ».
+      if (pathname === "/agenda") {
+        if (req.method !== "GET") {
+          res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("Method not allowed");
+          return true;
+        }
+        if (ssrAuth.kind === "anonymous") {
+          res.writeHead(302, { Location: "/login?next=%2Fagenda" });
+          res.end();
+          return true;
+        }
+        let agendaWindow: ReturnType<typeof resolveAgendaWindow>;
+        try {
+          agendaWindow = resolveAgendaWindow(
+            parsedUrl.searchParams.get("from"),
+            parsedUrl.searchParams.get("to"),
+          );
+        } catch (err) {
+          if (err instanceof AgendaValidationError) {
+            res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+            res.end(err.message);
+            return true;
+          }
+          throw err;
+        }
+        const allAgendaPorts = createAgendaPorts(app.dbAdapter);
+        const agenda = await buildViewerAgenda(
+          {
+            ...(isBacActivationEnabled("avanza") && allAgendaPorts.avanza
+              ? { avanza: allAgendaPorts.avanza }
+              : {}),
+            ...(isBacActivationEnabled("booking") && allAgendaPorts.booking
+              ? { booking: allAgendaPorts.booking }
+              : {}),
+          },
+          currentUser.id,
+          agendaWindow,
+        );
+        const agendaSecondaryNav = await resolveSecondaryNavViewModel(
+          shellConfiguration,
+          { id: "shell_agenda", name: "Mon agenda", route: "/agenda" },
+          req.url || pathname,
+          surfaceSpaceId,
+          currentUser.permissions,
+          activePrincipalId,
+          experienceState,
+          { availableSpaces, activeSpaceId: activeSpaceProfile?.id },
+        );
+        const html = renderBacPage({
+          activeMode: currentThemeMode,
+          sharedStyles,
+          themeStyle: renderThemeStyleTag(currentThemeMode),
+          matchedApp: {
+            id: "shell_agenda",
+            name: "Mon agenda",
+            route: "/agenda",
+            category: "Personnel",
+          },
+          currentUser,
+          currentSpace: activeSpaceProfile,
+          availableSpaces,
+          renderedContent: renderAgendaView({
+            entries: agenda.entries,
+            from: agenda.from,
+            to: agenda.to,
+            degradedSources: agenda.degradedSources,
+          }),
+          requestUrl: req.url,
+          auth: ssrAuth,
+          navProfile,
+          primaryNav,
+          secondaryNav: agendaSecondaryNav,
         });
         sendHtml(res, html);
         return true;
@@ -1791,5 +1937,15 @@ export async function handleHostRequest(
 
 /** Libère les ressources du Shell (arrêt demandé par le superviseur). */
 export async function shutdownHost(reason = "shutdown"): Promise<void> {
+  if (reminderWorker) {
+    try {
+      await reminderWorker.stop();
+    } catch (err) {
+      logger.warn("[reminders] arrêt du worker en erreur:", {
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+    reminderWorker = undefined;
+  }
   logger.info(`[API] Arrêt demandé : ${reason}`);
 }

@@ -1,0 +1,577 @@
+/**
+ * @ijideals/avanza — HTTP Controller with authorization (présentation).
+ *
+ * Patron dogfoodé sur @ijideals/solidarity : `Controller` de @mosaix/http,
+ * `Guard.authorize` de @mosaix/security sur le principal forwardé par le
+ * Gateway, erreurs métier mappées par classe (404/409/400/403), jamais par
+ * préfixe de message — seuls les refus du Guard restent préfixés (401/403).
+ *
+ * Lectures publiques (découverte/page) non gardées mais filtrées par les
+ * AccessPolicy dans le service : un événement privé n'est jamais exposé.
+ * Toutes les mutations exigent un principal authentifié + permission.
+ * L'identité d'acteur domaine dérive du principal (sub) ; le type
+ * d'acteur et la représentation optionnelle viennent des en-têtes
+ * `x-avanza-actor-type`, `x-avanza-represented-*`, `x-avanza-delegation-id`
+ * (établis par le Gateway en production, surchargeables en dev/test).
+ */
+import {
+  Controller,
+  type HttpRequest,
+  type HttpResponse,
+  type Router,
+} from "@mosaix/http";
+import { Guard, type UserContext } from "@mosaix/security";
+import type { AvanzaService } from "../../application/avanza.service.js";
+import type {
+  ActorReference,
+  CreateEventInput,
+  Intention,
+  Presence,
+} from "../../domain/avanza.model.js";
+import {
+  AvanzaValidationError,
+  CollaborationNotFoundError,
+  DelegationRequiredError,
+  EventNotFoundError,
+  EventNotVisibleError,
+  ForbiddenEventActionError,
+  InvalidEventTransitionError,
+  InvitationNotFoundError,
+  ParticipationNotFoundError,
+} from "../../application/avanza-application-errors.js";
+
+export const AVANZA_EVENT_CREATE = "avanza:event:create:tenant";
+export const AVANZA_EVENT_READ = "avanza:event:read:tenant";
+export const AVANZA_EVENT_MANAGE = "avanza:event:manage:tenant";
+export const AVANZA_PARTICIPATION_REGISTER = "avanza:participation:register:tenant";
+export const AVANZA_PARTICIPATION_MANAGE = "avanza:participation:manage:tenant";
+
+function toUserContext(req: HttpRequest): UserContext | null {
+  const principal = req.principal;
+  if (!principal) return null;
+  return {
+    sub: principal.sub,
+    roles: principal.roles ?? [],
+    permissions: principal.permissions ?? [],
+  };
+}
+
+function header(req: HttpRequest, name: string): string | undefined {
+  const value = req.headers?.[name];
+  return value && value.trim() ? value.trim() : undefined;
+}
+
+function actorOf(req: HttpRequest): ActorReference {
+  const representedType = header(req, "x-avanza-represented-type");
+  const representedId = header(req, "x-avanza-represented-id");
+  return {
+    actorType: header(req, "x-avanza-actor-type") ?? "individual",
+    actorId: req.principal?.sub ?? header(req, "x-avanza-actor-id") ?? "anonymous",
+    actorOrigin: req.principal ? "citadelle" : header(req, "x-avanza-actor-origin"),
+    representedActor:
+      representedType && representedId
+        ? { actorType: representedType, actorId: representedId }
+        : undefined,
+    delegationId: header(req, "x-avanza-delegation-id"),
+  };
+}
+
+function bodyOf<T>(req: HttpRequest): Partial<T> {
+  const body = req.body;
+  if (typeof body === "string") {
+    try {
+      return JSON.parse(body) as Partial<T>;
+    } catch {
+      return {};
+    }
+  }
+  return (body ?? {}) as Partial<T>;
+}
+
+export class AvanzaController extends Controller {
+  private readonly guard = new Guard();
+
+  constructor(private readonly service: AvanzaService) {
+    super();
+  }
+
+  private errorResponse(err: unknown): HttpResponse<{ error: string }> {
+    if (
+      err instanceof EventNotFoundError ||
+      err instanceof ParticipationNotFoundError ||
+      err instanceof CollaborationNotFoundError ||
+      err instanceof InvitationNotFoundError ||
+      err instanceof EventNotVisibleError
+    ) {
+      // EventNotVisible → 404 : ne pas révéler l'existence d'un événement privé.
+      return this.notFound(err instanceof EventNotVisibleError ? "Not Found" : err.message);
+    }
+    if (err instanceof InvalidEventTransitionError) return this.json({ error: err.message }, 409);
+    if (err instanceof AvanzaValidationError) return this.badRequest(err.message);
+    if (err instanceof ForbiddenEventActionError || err instanceof DelegationRequiredError) {
+      return this.json({ error: err.message }, 403);
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.startsWith("Unauthorized")) return this.json({ error: message }, 401);
+    if (message.startsWith("Forbidden")) return this.json({ error: message }, 403);
+    return this.internalError(message);
+  }
+
+  private async guarded(
+    req: HttpRequest,
+    permission: string,
+    fn: () => Promise<HttpResponse>,
+  ): Promise<HttpResponse> {
+    try {
+      await this.guard.authorize(toUserContext(req), permission);
+      return await fn();
+    } catch (err) {
+      return this.errorResponse(err);
+    }
+  }
+
+  private async unguarded(fn: () => Promise<HttpResponse>): Promise<HttpResponse> {
+    try {
+      return await fn();
+    } catch (err) {
+      return this.errorResponse(err);
+    }
+  }
+
+  async listEvents(req: HttpRequest): Promise<HttpResponse> {
+    return this.unguarded(async () => {
+      const q = req.query ?? {};
+      const result = await this.service.listDiscoverablePage({
+        actor: req.principal ? actorOf(req) : null,
+        query: q["q"] || undefined,
+        category: q["category"] || undefined,
+        format: (q["format"] as never) || undefined,
+        organizerActorKey: q["organizer"] || undefined,
+        from: q["from"] || undefined,
+        to: q["to"] || undefined,
+        sort: q["sort"] === "recentlyPublished" ? "recentlyPublished" : "startsAt",
+        limit: q["limit"] ? Number(q["limit"]) : undefined,
+        offset: q["offset"] ? Number(q["offset"]) : undefined,
+      });
+      return this.json({ success: true, ...result });
+    });
+  }
+
+  async getEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.unguarded(async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const event = await this.service.getEventVisible(
+        id,
+        req.principal ? actorOf(req) : null,
+      );
+      return this.json({ success: true, event });
+    });
+  }
+
+  async listParticipants(req: HttpRequest): Promise<HttpResponse> {
+    return this.unguarded(async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const participants = await this.service.listParticipants(
+        id,
+        req.principal ? actorOf(req) : null,
+      );
+      return this.json({ success: true, participants });
+    });
+  }
+
+  async createEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_CREATE, async () => {
+      const input = bodyOf<CreateEventInput>(req);
+      const event = await this.service.createEvent(input as CreateEventInput, {
+        actor: actorOf(req),
+      });
+      return this.json({ success: true, event }, 201);
+    });
+  }
+
+  private transition(to: string) {
+    return async (req: HttpRequest): Promise<HttpResponse> =>
+      this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+        const id = req.params?.["id"];
+        if (!id) return this.badRequest("Paramètre id manquant");
+        const body = bodyOf<{ newStartsAt?: string; newEndsAt?: string }>(req);
+        const context = { actor: actorOf(req) };
+        const event =
+          to === "publish"
+            ? await this.service.publishEvent(id, context)
+            : to === "start"
+              ? await this.service.startEvent(id, context)
+              : to === "complete"
+                ? await this.service.completeEvent(id, context)
+                : to === "cancel"
+                  ? await this.service.cancelEvent(id, context)
+                  : to === "postpone"
+                    ? await this.service.postponeEvent(id, context, body.newStartsAt, body.newEndsAt)
+                    : await this.service.archiveEvent(id, context);
+        return this.json({ success: true, event });
+      });
+  }
+
+  async publishEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.transition("publish")(req);
+  }
+  async startEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.transition("start")(req);
+  }
+  async completeEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.transition("complete")(req);
+  }
+  async cancelEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.transition("cancel")(req);
+  }
+  async postponeEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.transition("postpone")(req);
+  }
+  async archiveEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.transition("archive")(req);
+  }
+
+  async transferOwnership(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const body = bodyOf<{ newOwner?: ActorReference }>(req);
+      if (!body.newOwner?.actorType || !body.newOwner?.actorId) {
+        return this.badRequest("newOwner {actorType, actorId} requis");
+      }
+      const event = await this.service.transferOwnership(id, { actor: actorOf(req) }, body.newOwner);
+      return this.json({ success: true, event });
+    });
+  }
+
+  async acceptTransferOwnership(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const event = await this.service.acceptOwnershipTransfer(id, { actor: actorOf(req) });
+      return this.json({ success: true, event });
+    });
+  }
+
+  async setIntention(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const body = bodyOf<{ intention?: Intention }>(req);
+      if (!body.intention) return this.badRequest("intention requise");
+      const participation = await this.service.setIntention(id, { actor: actorOf(req) }, body.intention);
+      return this.json({ success: true, participation });
+    });
+  }
+
+  async register(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const participation = await this.service.register(id, { actor: actorOf(req) });
+      return this.json({ success: true, participation }, 201);
+    });
+  }
+
+  async confirmRegistration(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
+      const id = req.params?.["id"];
+      const participantId = req.params?.["participantId"];
+      if (!id || !participantId) return this.badRequest("Paramètres id/participantId manquants");
+      const participation = await this.service.confirmRegistration(id, participantId, {
+        actor: actorOf(req),
+      });
+      return this.json({ success: true, participation });
+    });
+  }
+
+  async cancelParticipation(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      const participantId = req.params?.["participantId"];
+      if (!id || !participantId) return this.badRequest("Paramètres id/participantId manquants");
+      const participation = await this.service.cancelParticipation(id, participantId, {
+        actor: actorOf(req),
+      });
+      return this.json({ success: true, participation });
+    });
+  }
+
+  async markAttendance(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const body = bodyOf<{ participantId?: string; presence?: Presence }>(req);
+      if (!body.participantId || !body.presence) {
+        return this.badRequest("participantId et presence requis");
+      }
+      const participation = await this.service.markAttendance(
+        id,
+        body.participantId,
+        { actor: actorOf(req) },
+        body.presence,
+      );
+      return this.json({ success: true, participation });
+    });
+  }
+
+  async inviteParticipant(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const body = bodyOf<{ invitee?: ActorReference; message?: string; expiresAt?: string }>(req);
+      if (!body.invitee?.actorType || !body.invitee?.actorId) {
+        return this.badRequest("invitee {actorType, actorId} requis");
+      }
+      const invitation = await this.service.inviteParticipant(id, { actor: actorOf(req) }, {
+        invitee: body.invitee,
+        message: body.message,
+        expiresAt: body.expiresAt,
+      });
+      return this.json({ success: true, invitation }, 201);
+    });
+  }
+
+  async listInvitations(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const invitations = await this.service.listInvitations(id, actorOf(req));
+      return this.json({ success: true, invitations });
+    });
+  }
+
+  async respondToInvitation(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const invitationId = req.params?.["invitationId"];
+      if (!invitationId) return this.badRequest("Paramètre invitationId manquant");
+      const body = bodyOf<{ accept?: boolean }>(req);
+      if (typeof body.accept !== "boolean") return this.badRequest("accept (boolean) requis");
+      const invitation = await this.service.respondToInvitation(invitationId, { actor: actorOf(req) }, body.accept);
+      return this.json({ success: true, invitation });
+    });
+  }
+
+  async revokeInvitation(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_MANAGE, async () => {
+      const invitationId = req.params?.["invitationId"];
+      if (!invitationId) return this.badRequest("Paramètre invitationId manquant");
+      const invitation = await this.service.revokeInvitation(invitationId, { actor: actorOf(req) });
+      return this.json({ success: true, invitation });
+    });
+  }
+
+  async followEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const follow = await this.service.followEvent(id, { actor: actorOf(req) });
+      return this.json({ success: true, follow }, 201);
+    });
+  }
+
+  async unfollowEvent(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const following = await this.service.unfollowEvent(id, { actor: actorOf(req) });
+      return this.json({ success: true, following });
+    });
+  }
+
+  /** Agenda personnel du viewer (lecture, fenêtre bornée from/to ISO). */
+  async listViewerAgenda(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_READ, async () => {
+      const q = req.query ?? {};
+      const entries = await this.service.listViewerAgenda(actorOf(req), {
+        from: q["from"] || undefined,
+        to: q["to"] || undefined,
+      });
+      return this.json({ success: true, entries });
+    });
+  }
+
+  async listFollowedEvents(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const events = await this.service.listFollowedEvents(actorOf(req));
+      return this.json({ success: true, events });
+    });
+  }
+
+  async listEventPublications(req: HttpRequest): Promise<HttpResponse> {
+    return this.unguarded(async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const publications = await this.service.listEventPublications(
+        id,
+        req.principal ? actorOf(req) : null,
+      );
+      return this.json({ success: true, publications });
+    });
+  }
+
+  async inviteSpace(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const body = bodyOf<{ space?: ActorReference; kind?: "co_organizer" | "partner" }>(req);
+      if (!body.space?.actorType || !body.space?.actorId || !body.kind) {
+        return this.badRequest("space {actorType, actorId} et kind requis");
+      }
+      const collaboration = await this.service.inviteSpace(id, { actor: actorOf(req) }, {
+        space: body.space,
+        kind: body.kind,
+      });
+      return this.json({ success: true, collaboration }, 201);
+    });
+  }
+
+  async requestCollaboration(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const body = bodyOf<{ space?: ActorReference; kind?: "co_organizer" | "partner" }>(req);
+      if (!body.space?.actorType || !body.space?.actorId || !body.kind) {
+        return this.badRequest("space {actorType, actorId} et kind requis");
+      }
+      const collaboration = await this.service.requestCollaboration(id, { actor: actorOf(req) }, {
+        space: body.space,
+        kind: body.kind,
+      });
+      return this.json({ success: true, collaboration }, 201);
+    });
+  }
+
+  async listCollaborations(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const collaborations = await this.service.listCollaborations(id, actorOf(req));
+      return this.json({ success: true, collaborations });
+    });
+  }
+
+  async respondToCollaboration(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const collaborationId = req.params?.["collaborationId"];
+      if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
+      const body = bodyOf<{ accept?: boolean; representatives?: ActorReference[] }>(req);
+      if (typeof body.accept !== "boolean") return this.badRequest("accept (boolean) requis");
+      const collaboration = await this.service.respondToCollaboration(
+        collaborationId,
+        { actor: actorOf(req) },
+        body.accept,
+        body.representatives,
+      );
+      return this.json({ success: true, collaboration });
+    });
+  }
+
+  async revokeCollaboration(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const collaborationId = req.params?.["collaborationId"];
+      if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
+      const collaboration = await this.service.revokeCollaboration(collaborationId, { actor: actorOf(req) });
+      return this.json({ success: true, collaboration });
+    });
+  }
+
+  async addRepresentative(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const collaborationId = req.params?.["collaborationId"];
+      if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
+      const body = bodyOf<{ representative?: ActorReference }>(req);
+      if (!body.representative?.actorType || !body.representative?.actorId) {
+        return this.badRequest("representative {actorType, actorId} requis");
+      }
+      const collaboration = await this.service.addRepresentative(
+        collaborationId,
+        { actor: actorOf(req) },
+        body.representative,
+      );
+      return this.json({ success: true, collaboration });
+    });
+  }
+
+  async removeRepresentative(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_PARTICIPATION_REGISTER, async () => {
+      const collaborationId = req.params?.["collaborationId"];
+      if (!collaborationId) return this.badRequest("Paramètre collaborationId manquant");
+      const body = bodyOf<{ representativeKey?: string }>(req);
+      if (!body.representativeKey) return this.badRequest("representativeKey requis");
+      const collaboration = await this.service.removeRepresentative(
+        collaborationId,
+        { actor: actorOf(req) },
+        body.representativeKey,
+      );
+      return this.json({ success: true, collaboration });
+    });
+  }
+
+  registerRoutes(router: Router): void {
+    mountAvanzaControllerRoutes(router, this);
+  }
+}
+
+/**
+ * Routes uniques du contrôleur (double préfixe "" et "/api", convention
+ * Solidarity : seuls les `/api/*` atteignent le router via le Shell).
+ */
+export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaController): void {
+  for (const prefix of ["", "/api"] as const) {
+    const base = `${prefix}/avanza/events`;
+    router.get(base, (req) => controller.listEvents(req));
+    router.get(`${base}/:id`, (req) => controller.getEvent(req));
+    router.get(`${base}/:id/participants`, (req) => controller.listParticipants(req));
+    router.post(base, (req) => controller.createEvent(req));
+    router.post(`${base}/:id/publish`, (req) => controller.publishEvent(req));
+    router.post(`${base}/:id/start`, (req) => controller.startEvent(req));
+    router.post(`${base}/:id/complete`, (req) => controller.completeEvent(req));
+    router.post(`${base}/:id/cancel`, (req) => controller.cancelEvent(req));
+    router.post(`${base}/:id/postpone`, (req) => controller.postponeEvent(req));
+    router.post(`${base}/:id/archive`, (req) => controller.archiveEvent(req));
+    router.post(`${base}/:id/transfer-ownership`, (req) => controller.transferOwnership(req));
+    router.post(`${base}/:id/transfer-ownership/accept`, (req) =>
+      controller.acceptTransferOwnership(req),
+    );
+    router.post(`${base}/:id/intention`, (req) => controller.setIntention(req));
+    router.post(`${base}/:id/registrations`, (req) => controller.register(req));
+    router.post(`${base}/:id/registrations/:participantId/confirm`, (req) =>
+      controller.confirmRegistration(req),
+    );
+    router.post(`${base}/:id/registrations/:participantId/cancel`, (req) =>
+      controller.cancelParticipation(req),
+    );
+    router.post(`${base}/:id/attendance`, (req) => controller.markAttendance(req));
+    router.post(`${base}/:id/invitations`, (req) => controller.inviteParticipant(req));
+    router.get(`${base}/:id/invitations`, (req) => controller.listInvitations(req));
+    router.post(`${base}/:id/invitations/:invitationId/respond`, (req) =>
+      controller.respondToInvitation(req),
+    );
+    router.post(`${base}/:id/invitations/:invitationId/revoke`, (req) =>
+      controller.revokeInvitation(req),
+    );
+    router.post(`${base}/:id/follow`, (req) => controller.followEvent(req));
+    router.post(`${base}/:id/unfollow`, (req) => controller.unfollowEvent(req));
+    router.get(`${prefix}/avanza/follows`, (req) => controller.listFollowedEvents(req));
+    router.get(`${prefix}/avanza/agenda`, (req) => controller.listViewerAgenda(req));
+    router.get(`${base}/:id/publications`, (req) => controller.listEventPublications(req));
+    router.post(`${base}/:id/collaborations`, (req) => controller.inviteSpace(req));
+    router.post(`${base}/:id/collaborations/request`, (req) => controller.requestCollaboration(req));
+    router.get(`${base}/:id/collaborations`, (req) => controller.listCollaborations(req));
+    router.post(`${prefix}/avanza/collaborations/:collaborationId/respond`, (req) =>
+      controller.respondToCollaboration(req),
+    );
+    router.post(`${prefix}/avanza/collaborations/:collaborationId/revoke`, (req) =>
+      controller.revokeCollaboration(req),
+    );
+    router.post(`${prefix}/avanza/collaborations/:collaborationId/representatives`, (req) =>
+      controller.addRepresentative(req),
+    );
+    router.post(`${prefix}/avanza/collaborations/:collaborationId/representatives/remove`, (req) =>
+      controller.removeRepresentative(req),
+    );
+  }
+}

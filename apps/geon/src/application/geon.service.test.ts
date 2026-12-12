@@ -891,3 +891,224 @@ describe("GeonDomainService — Geocoding & Routing", () => {
     expect(route.routes).toHaveLength(1);
   });
 });
+
+// ============================================================
+// G1 — confidentialité des lectures (listes/recherches/adresses/positions)
+// ============================================================
+
+describe("GeonDomainService — G1 confidentialité des lectures", () => {
+  let repo: InMemoryGeonRepository;
+  let service: GeonDomainService;
+
+  const owner = () => auth();
+  const other = () => auth({ userId: "user-2" as UUID });
+
+  beforeEach(() => {
+    repo = new InMemoryGeonRepository();
+    service = new GeonDomainService(repo, repo, repo, repo, repo, new Map(), new Map(), "fake-geocoder", "fake-router");
+  });
+
+  async function seedPlaces() {
+    const publicPlace = await service.createPlace(
+      { name: "Cabinet Public", type: "clinic", visibility: "public" },
+      owner(),
+    );
+    const privatePlace = await service.createPlace(
+      { name: "Domicile Privé", type: "house", visibility: "private" },
+      owner(),
+    );
+    const unlistedPlace = await service.createPlace(
+      { name: "Lieu Non Listé", type: "office", visibility: "unlisted" },
+      owner(),
+    );
+    return { publicPlace, privatePlace, unlistedPlace };
+  }
+
+  it("listPlaces ne retourne pas un lieu private/unlisted d'autrui, même avec geon:place:read:tenant", async () => {
+    const { publicPlace, privatePlace, unlistedPlace } = await seedPlaces();
+
+    const result = await service.listPlaces({}, other());
+    const ids = result.places.map((place) => place.id);
+
+    expect(ids).toContain(publicPlace.id);
+    expect(ids).not.toContain(privatePlace.id);
+    expect(ids).not.toContain(unlistedPlace.id);
+    expect(result.total).toBe(1);
+  });
+
+  it("listPlaces retourne tous les lieux au propriétaire", async () => {
+    const { publicPlace, privatePlace, unlistedPlace } = await seedPlaces();
+
+    const result = await service.listPlaces({}, owner());
+    const ids = result.places.map((place) => place.id);
+
+    expect(ids).toEqual(expect.arrayContaining([publicPlace.id, privatePlace.id, unlistedPlace.id]));
+  });
+
+  it("searchNearby ne retourne pas un lieu private d'autrui", async () => {
+    const { publicPlace, privatePlace } = await seedPlaces();
+    const center = { longitude: 3.0588, latitude: 36.7538 };
+
+    const forOther = await service.searchNearby(center, 5000, {}, other());
+    expect(forOther.map((place) => place.id)).toContain(publicPlace.id);
+    expect(forOther.map((place) => place.id)).not.toContain(privatePlace.id);
+
+    const forOwner = await service.searchNearby(center, 5000, {}, owner());
+    expect(forOwner.map((place) => place.id)).toContain(privatePlace.id);
+  });
+
+  it("getPlace d'un lieu private d'autrui retourne undefined", async () => {
+    const { privatePlace } = await seedPlaces();
+    expect(await service.getPlace(privatePlace.id, other())).toBeUndefined();
+    expect((await service.getPlace(privatePlace.id, owner()))?.id).toBe(privatePlace.id);
+  });
+
+  it("getAddress vérifie la visibilité du lieu parent, pas seulement la permission", async () => {
+    const { privatePlace } = await seedPlaces();
+    const address = await service.createAddress({ ...baseAddress, placeId: privatePlace.id }, owner());
+    const standalone = await service.createAddress({ ...baseAddress }, owner());
+
+    expect(await service.getAddress(address.id, other())).toBeUndefined();
+    expect((await service.getAddress(address.id, owner()))?.id).toBe(address.id);
+    // Adresse sans lieu parent : seule la permission address:read s'applique.
+    expect((await service.getAddress(standalone.id, other()))?.id).toBe(standalone.id);
+  });
+
+  it("searchLocationsNearby exclut private/ephemeral d'autrui par défaut, les inclut pour le propriétaire du lieu", async () => {
+    const place = await service.createPlace(
+      { name: "Cabinet Public", type: "clinic", visibility: "public" },
+      owner(),
+    );
+    const privateLocation = await service.createLocation(
+      { ...baseLocation, placeId: place.id, privacyLevel: "private", consentId: "consent-1" as UUID },
+      owner(),
+    );
+    const ephemeralLocation = await service.createLocation(
+      { ...baseLocation, placeId: place.id, privacyLevel: "ephemeral" },
+      owner(),
+    );
+    const publicLocation = await service.createLocation({ ...baseLocation }, owner());
+    const standalonePrivate = await service.createLocation(
+      { ...baseLocation, privacyLevel: "private", consentId: "consent-2" as UUID },
+      owner(),
+    );
+    const center = { longitude: 3.0588, latitude: 36.7538 };
+
+    const forOther = await service.searchLocationsNearby(center, 5000, {}, other());
+    const otherIds = forOther.map((location) => location.id);
+    expect(otherIds).toContain(publicLocation.id);
+    expect(otherIds).not.toContain(privateLocation.id);
+    expect(otherIds).not.toContain(ephemeralLocation.id);
+    expect(otherIds).not.toContain(standalonePrivate.id);
+
+    // Demander explicitement le niveau private ne confère aucun droit.
+    const forOtherPrivate = await service.searchLocationsNearby(
+      center,
+      5000,
+      { privacyLevel: ["private"] },
+      other(),
+    );
+    expect(forOtherPrivate).toHaveLength(0);
+
+    const forOwner = await service.searchLocationsNearby(center, 5000, {}, owner());
+    const ownerIds = forOwner.map((location) => location.id);
+    expect(ownerIds).toEqual(
+      expect.arrayContaining([publicLocation.id, privateLocation.id, ephemeralLocation.id]),
+    );
+
+    // limit transmis au repository (fenêtre appliquée avant pruning).
+    const limited = await service.searchLocationsNearby(center, 5000, { limit: 1 }, owner());
+    expect(limited).toHaveLength(1);
+  });
+});
+
+// ============================================================
+// G2 — liaison entité → lieu/zone
+// ============================================================
+
+describe("GeonDomainService — G2 findPlacesByEntity/listPlacesByEntity", () => {
+  let repo: InMemoryGeonRepository;
+  let service: GeonDomainService;
+
+  const owner = () => auth();
+  const other = () => auth({ userId: "user-2" as UUID });
+
+  beforeEach(() => {
+    repo = new InMemoryGeonRepository();
+    service = new GeonDomainService(repo, repo, repo, repo, repo, new Map(), new Map(), "fake-geocoder", "fake-router");
+  });
+
+  it("listPlacesByEntity retourne les lieux liés et filtre la visibilité (gardes getPlace)", async () => {
+    const publicPlace = await service.createPlace(
+      {
+        name: "Cabinet Lié Public",
+        type: "clinic",
+        visibility: "public",
+        externalReferences: [{ entityType: "cabinet", entityId: "cab-1" as UUID, relationship: "serves" }],
+      },
+      owner(),
+    );
+    const privatePlace = await service.createPlace(
+      {
+        name: "Cabinet Lié Privé",
+        type: "clinic",
+        visibility: "private",
+        externalReferences: [{ entityType: "cabinet", entityId: "cab-1" as UUID, relationship: "serves" }],
+      },
+      owner(),
+    );
+
+    const forOwner = await service.listPlacesByEntity("cabinet", "cab-1" as UUID, owner());
+    expect(forOwner.map((p) => p.id)).toEqual(
+      expect.arrayContaining([publicPlace.id, privatePlace.id]),
+    );
+
+    const forOther = await service.listPlacesByEntity("cabinet", "cab-1" as UUID, other());
+    expect(forOther.map((p) => p.id)).toEqual([publicPlace.id]);
+
+    expect(await service.listPlacesByEntity("cabinet", "inconnu" as UUID, owner())).toEqual([]);
+  });
+
+  it("listAreasByEntity retourne les zones liées (gardes getArea)", async () => {
+    const area = await service.createArea(
+      {
+        name: "Zone Liée",
+        type: "circle",
+        geometry: { type: "Circle", center: { longitude: 3.0588, latitude: 36.7538 }, radius: 1000 },
+        externalReferences: [
+          {
+            id: "extref-1" as UUID,
+            entityType: "cabinet",
+            entityId: "cab-1" as UUID,
+            relationship: "serves",
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+      owner(),
+    );
+
+    const areas = await service.listAreasByEntity("cabinet", "cab-1" as UUID, owner());
+    expect(areas.map((a) => a.id)).toEqual([area.id]);
+    expect(await service.listAreasByEntity("cabinet", "inconnu" as UUID, owner())).toEqual([]);
+  });
+});
+
+// ============================================================
+// G3 — branchement eventPort au boot (setEventPort)
+// ============================================================
+
+describe("GeonDomainService — G3 setEventPort", () => {
+  it("publie via le port branché après construction, silencieusement sans port", async () => {
+    const repo = new InMemoryGeonRepository();
+    const service = new GeonDomainService(repo, repo, repo, repo, repo, new Map(), new Map(), "fake-geocoder", "fake-router");
+
+    await service.createPlace({ name: "Avant Branchement", type: "cafe", visibility: "public" }, auth());
+
+    const events = new RecordingEventPort();
+    service.setEventPort(events);
+    await service.createPlace({ name: "Après Branchement", type: "cafe", visibility: "public" }, auth());
+
+    expect(events.events.map((event) => event.type)).toEqual(["geon.place.created"]);
+  });
+});

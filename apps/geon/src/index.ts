@@ -5,13 +5,43 @@
  */
 
 import { Container, Router, createBoundedAppBootstrap, MosaixApp, RuntimeKernel, type TenantIdentity } from "@mosaix/sdk";
-import type { ApplicationManifest } from "@mosaix/contracts";
 
 import { GeonServiceProvider } from "./infrastructure/geon-service-provider.js";
 import type { GeonAdapters } from "./infrastructure/geon-adapters.js";
 import type { GeonDomainService } from "./application/geon.service.js";
 import { registerGeonRoutes } from "./presentation/http/geon-routes.js";
 import { MANIFEST } from "./manifest.js";
+import {
+  toAuthorizationContext,
+  withManifestPermissions,
+  type GeonCapabilityExecutionContextLike,
+} from "./application/authorization-context.js";
+import {
+  parseCalculateDistanceInput,
+  parseContainsAreaInput,
+  parseCreateAddressInput,
+  parseCreateAreaInput,
+  parseCreateLocationInput,
+  parseCreatePlaceInput,
+  parseForwardGeocodeInput,
+  parseGetRouteInput,
+  parseIdInput,
+  parseNormalizeAddressInput,
+  parseReverseGeocodeInput,
+  parseSearchNearbyInput,
+  parseSpatialSearchParams,
+  parseUpdateAddressInput,
+  parseUpdatePlaceInput,
+  parseByEntityInput,
+} from "./application/geon-schemas.js";
+import type { AuthorizationContext } from "./domain/authorization.js";
+
+/** Entrée de capability du manifeste, vue structurelle (miroir du registre kernel). */
+interface ManifestCapabilityLike {
+  readonly id: string;
+  readonly permissions?: readonly string[];
+  readonly permissionMode?: string;
+}
 
 // =============================================================
 // SECTION 1 — MANIFEST
@@ -28,8 +58,10 @@ export type { GeonAdapters };
 // =============================================================
 export class GeonAppServiceProvider {
   private readonly innerProvider: GeonServiceProvider;
+  private readonly hasInjectedEventPort: boolean;
 
   constructor(adapters: GeonAdapters = {}) {
+    this.hasInjectedEventPort = adapters.eventPort !== undefined;
     this.innerProvider = new GeonServiceProvider({
       databasePort: adapters.databasePort,
       geocodingProviders: adapters.geocodingProviders,
@@ -51,111 +83,141 @@ export class GeonAppServiceProvider {
     const kernel = container.resolve<RuntimeKernel>("kernel");
     const tenant = container.resolve<TenantIdentity>("tenant");
     const app = MosaixApp.register(
-      { manifest: MANIFEST as unknown as ApplicationManifest, tenant },
+      { manifest: MANIFEST, tenant },
       kernel
     );
 
-    // Enregistrer les capacités geon
-    const capabilities = [
-      "geon.places.create",
-      "geon.places.get",
-      "geon.places.update",
-      "geon.places.archive",
-      "geon.places.list",
-      "geon.addresses.create",
-      "geon.addresses.get",
-      "geon.addresses.update",
-      "geon.addresses.normalize",
-      "geon.locations.create",
-      "geon.locations.get",
-      "geon.locations.searchNearby",
-      "geon.areas.create",
-      "geon.areas.get",
-      "geon.areas.contains",
-      "geon.geocoding.forward",
-      "geon.geocoding.reverse",
-      "geon.distance.calculate",
-      "geon.routing.getRoute",
-    ] as const;
+    // G3 — eventPort réel (patron commerce/solidarity) : le service,
+    // construit au register() avant que l'app/bus n'existe, reçoit ici
+    // le port adossé à `app.publish` (bus du kernel, publication
+    // post-écriture puisque le service publie après ses écritures).
+    // Un eventPort injecté via les adapters reste prioritaire ; sans
+    // injection ni boot (composition directe), le NOOP tracé du provider
+    // demeure en place. Aucun bus inventé.
+    if (!this.hasInjectedEventPort) {
+      container.resolve<GeonDomainService>("geonService").setEventPort({
+        publish: async (type, payload, metadata) => {
+          await app.publish(type, "1.0.0", payload, {
+            ...(metadata?.correlationId ? { correlationId: metadata.correlationId } : {}),
+            ...(metadata?.causationId ? { causationId: metadata.causationId } : {}),
+            ...(metadata?.spaceId ? { metadata: { spaceId: metadata.spaceId } } : {}),
+          });
+        },
+        subscribe: async () => () => undefined,
+      });
+    }
 
-    for (const capId of capabilities) {
-      app.provideCapability(capId, async (input: unknown) => {
+    // Enregistrer les capacités geon (liste dérivée du manifeste — plus
+    // de liste dupliquée à la main).
+    const manifestCapabilities: readonly ManifestCapabilityLike[] = MANIFEST.capabilities;
+
+    for (const capability of manifestCapabilities) {
+      app.provideCapability(capability.id, async (input: unknown, context: GeonCapabilityExecutionContextLike) => {
         const svc = container.resolve<GeonDomainService>("geonService");
-        const auth = container.resolve<TenantIdentity>("tenant") as unknown as {
-          userId: string;
-          permissions: string[];
-          roles: string[];
-          spaceId?: string;
-        };
 
-        const parts = capId.split(".");
+        // Auth fail-closed + injection Q3-A, résolues seulement pour les
+        // capabilities dont le service exige un AuthorizationContext.
+        // Preuve kernel : executeCapability vérifie AVANT l'exécuteur que
+        // le principal effectif détient chaque permission déclarée (mode
+        // `all` par défaut) — l'unique permission du manifeste peut donc
+        // être injectée ; en mode `any` une seule est garantie, aucune
+        // injection (permissions du principal conservées, mapping 8.1).
+        const requireAuth = (): AuthorizationContext =>
+          withManifestPermissions(
+            toAuthorizationContext(context),
+            capability.permissions ?? [],
+            capability.permissionMode,
+          );
+
+        const parts = capability.id.split(".");
         const domain = parts[1];
         const action = parts[2];
 
-        try {
-          switch (domain) {
-            case "places":
-              switch (action) {
-                case "create": return svc.createPlace(input as never, auth as never);
-                case "get": return svc.getPlace((input as { id?: string }).id as never, auth as never);
-                case "update": {
-                  const { id, ...patch } = input as { id?: string; [key: string]: unknown };
-                  return svc.updatePlace(id as never, patch as never, auth as never);
-                }
-                case "archive": return svc.archivePlace((input as { id?: string }).id as never, auth as never);
-                case "list": return svc.listPlaces(input as never, auth as never);
+        // Erreurs propagées (throw, Q4) : parsing (InvalidCoordinatesError),
+        // PermissionDeniedError du mapping et erreurs métier du service
+        // remontent à l'appelant — jamais de retour {error}.
+        switch (domain) {
+          case "places":
+            switch (action) {
+              case "create": return svc.createPlace(parseCreatePlaceInput(input), requireAuth());
+              case "get": return svc.getPlace(parseIdInput(input), requireAuth());
+              case "update": {
+                const envelope = parseUpdatePlaceInput(input);
+                return svc.updatePlace(envelope.id, envelope.patch, requireAuth());
               }
-              break;
-            case "addresses":
-              switch (action) {
-                case "create": return svc.createAddress(input as never, auth as never);
-                case "get": return svc.getAddress((input as { id?: string }).id as never, auth as never);
-                case "update": {
-                  const { id, ...patch } = input as { id?: string; [key: string]: unknown };
-                  return svc.updateAddress(id as never, patch as never, auth as never);
-                }
-                case "normalize": return svc.normalizeAddress(input as never);
+              case "archive": return svc.archivePlace(parseIdInput(input), requireAuth());
+              case "list": return svc.listPlaces(parseSpatialSearchParams(input), requireAuth());
+              case "listByEntity": {
+                const envelope = parseByEntityInput(input);
+                return svc.listPlacesByEntity(envelope.entityType, envelope.entityId, requireAuth());
               }
-              break;
-            case "locations":
-              switch (action) {
-                case "create": return svc.createLocation(input as never, auth as never);
-                case "get": return svc.getLocation((input as { id?: string }).id as never, auth as never);
-                case "searchNearby": return svc.searchLocationsNearby(
-                  (input as { center?: { longitude: number; latitude: number } }).center as never,
-                  (input as { center?: { longitude: number; latitude: number }; radius?: number }).radius as never,
-                  {},
-                  auth as never,
-                );
+            }
+            break;
+          case "addresses":
+            switch (action) {
+              case "create": return svc.createAddress(parseCreateAddressInput(input), requireAuth());
+              case "get": return svc.getAddress(parseIdInput(input), requireAuth());
+              case "update": {
+                const envelope = parseUpdateAddressInput(input);
+                return svc.updateAddress(envelope.id, envelope.patch, requireAuth());
               }
-              break;
-            case "areas":
-              switch (action) {
-                case "create": return svc.createArea(input as never, auth as never);
-                case "get": return svc.getArea((input as { id?: string }).id as never, auth as never);
-                case "contains": return svc.containsArea(
-                  (input as { id?: string; center?: { longitude: number; latitude: number } }).id as never,
-                  (input as { center?: { longitude: number; latitude: number } }).center as never,
-                  auth as never,
-                );
+              case "normalize": {
+                const envelope = parseNormalizeAddressInput(input);
+                return svc.normalizeAddress(envelope.address, envelope.providerId);
               }
-              break;
-            case "geocoding":
-              switch (action) {
-                case "forward": return svc.forwardGeocode(input as never);
-                case "reverse": return svc.reverseGeocode(input as never);
+            }
+            break;
+          case "locations":
+            switch (action) {
+              case "create": return svc.createLocation(parseCreateLocationInput(input), requireAuth());
+              case "get": return svc.getLocation(parseIdInput(input), requireAuth());
+              case "searchNearby": {
+                const envelope = parseSearchNearbyInput(input);
+                // G1 : privacyLevel/limit réellement transmis (plus de `{}`).
+                return svc.searchLocationsNearby(envelope.center, envelope.radius, {
+                  ...(envelope.privacyLevel !== undefined ? { privacyLevel: envelope.privacyLevel } : {}),
+                  ...(envelope.limit !== undefined ? { limit: envelope.limit } : {}),
+                }, requireAuth());
               }
-              break;
-            case "distance":
-              return svc.calculateDistance(input as never);
-            case "routing":
-              return svc.getRoute(input as never);
+            }
+            break;
+          case "areas":
+            switch (action) {
+              case "create": return svc.createArea(parseCreateAreaInput(input), requireAuth());
+              case "get": return svc.getArea(parseIdInput(input), requireAuth());
+              case "contains": {
+                const envelope = parseContainsAreaInput(input);
+                return svc.containsArea(envelope.id, envelope.center, requireAuth());
+              }
+              case "listByEntity": {
+                const envelope = parseByEntityInput(input);
+                return svc.listAreasByEntity(envelope.entityType, envelope.entityId, requireAuth());
+              }
+            }
+            break;
+          case "geocoding":
+            switch (action) {
+              case "forward": {
+                const envelope = parseForwardGeocodeInput(input);
+                return svc.forwardGeocode(envelope.address, envelope.options, envelope.providerId);
+              }
+              case "reverse": {
+                const envelope = parseReverseGeocodeInput(input);
+                return svc.reverseGeocode(envelope.coordinates, envelope.options, envelope.providerId);
+              }
+            }
+            break;
+          case "distance": {
+            const envelope = parseCalculateDistanceInput(input);
+            return svc.calculateDistance(envelope.params, envelope.providerId);
           }
-        } catch (err: unknown) {
-          return { error: (err as Error).message };
+          case "routing": {
+            const envelope = parseGetRouteInput(input);
+            return svc.getRoute(envelope.params, envelope.providerId);
+          }
         }
 
-        return { error: `Capability non implémentée: ${capId}` };
+        throw new Error(`Capability non implémentée: ${capability.id}`);
       });
     }
 
@@ -252,7 +314,7 @@ export async function createGeonApp(
   adapters?: GeonAdapters
 ): Promise<{ container: Container; router: Router; app: MosaixApp }> {
   return createBoundedAppBootstrap({
-    manifest: MANIFEST as unknown as ApplicationManifest,
+    manifest: MANIFEST,
     tenant,
     kernel,
     provider: new GeonAppServiceProvider(adapters),

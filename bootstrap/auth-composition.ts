@@ -17,6 +17,21 @@ import type { AuthenticationProvider } from "@mosaix/contracts";
 import { InMemoryGuard } from "@mosaix/support";
 import * as crypto from "node:crypto";
 
+/**
+ * Port MFA du challenge login Shell — sous-ensemble structurel du
+ * `MfaService` Citadelle existant (`isMfaEnabled` + `verifyTotpLogin`),
+ * injecté par la composition quand le service MFA est monté sur ce nœud.
+ * Absent = aucun challenge (comptes sans MFA enrôlée non concernés) ;
+ * les routes login/vérification restent honnêtes (503/état non monté).
+ * La vérification passe uniquement par ce port depuis auth-routes, jamais
+ * par un second passage dans AuthManager (anti-rejeu TOTP : un code ne
+ * doit être consommé qu'une seule fois).
+ */
+export interface MfaLoginPort {
+  isMfaEnabled(identityId: string, tenantId: string): Promise<boolean>;
+  verifyTotpLogin(params: { userId: string; tenantId: string; code: string }): Promise<void>;
+}
+
 export interface AuthCompositionContainer {
   /**
    * Null outside a fully-wired composition: the Shell owns no authentication
@@ -30,6 +45,8 @@ export interface AuthCompositionContainer {
   readonly sessionStore: SessionStore;
   /** Token store fourni à la composition, exposé additivement (révocation RGPD). */
   readonly tokenStore?: TokenStore;
+  /** Service MFA Citadelle branché sur le challenge login Shell, exposé additivement quand fourni. */
+  readonly mfaLogin?: MfaLoginPort;
 }
 
 export interface SharedAuthOptions {
@@ -38,6 +55,7 @@ export interface SharedAuthOptions {
   credentialStore?: CredentialStore;
   tokenStore?: TokenStore;
   providers?: Map<string, AuthenticationProvider>;
+  mfaLogin?: MfaLoginPort;
 }
 
 class InMemorySessionStore implements SessionStore {
@@ -149,6 +167,7 @@ export function getSharedAuthComposition(
     sessionManager,
     sessionStore,
     ...(options?.tokenStore ? { tokenStore: options.tokenStore } : {}),
+    ...(options?.mfaLogin ? { mfaLogin: options.mfaLogin } : {}),
   };
 
   return sharedAuthContainer;

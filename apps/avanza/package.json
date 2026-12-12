@@ -1,0 +1,22 @@
+{
+  "name": "@ijideals/avanza",
+  "version": "0.1.0",
+  "description": "MosaiX Avenza - Système d'événements IJIDeals (Event Core: création, publication, découverte, participation)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mosaix/sdk": "workspace:*",
+    "@mosaix/http": "workspace:*",
+    "@mosaix/container": "workspace:*",
+    "@mosaix/orm": "workspace:*",
+    "@mosaix/ports-database": "workspace:*",
+    "@mosaix/contracts": "workspace:*",
+    "@mosaix/migrations": "workspace:*",
+    "@mosaix/security": "workspace:*"
+  }
+}

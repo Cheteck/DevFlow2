@@ -69,6 +69,9 @@ import {
 } from "./routes/spaces-routes.js";
 import { handleMcpRoutes } from "./routes/mcp-routes.js";
 import { handleCommerceRoutes } from "./routes/commerce-routes.js";
+import { handleBookingRoutes } from "./routes/booking-routes.js";
+import { handleAvanzaRoutes } from "./routes/avanza-routes.js";
+import { handleSolidarityRoutes } from "./routes/solidarity-routes.js";
 import { handleBeamRoutes, type BeamMessagingPort } from "./routes/beam-routes.js";
 import { handleFeedRoutes } from "./routes/feed-routes.js";
 import { handleComplianceAndSystemRoutes } from "./routes/compliance-routes.js";
@@ -82,6 +85,8 @@ import { handleMetricsRoute } from "./routes/metrics-route.js";
 import { prefersHtml, renderHealthPage } from "./routes/health-page.js";
 import { handleProfilesGet } from "./experience/profiles.get.js";
 import { handlePreviewPost } from "./experience/preview.post.js";
+import { ConsoleLogger } from "@mosaix/core";
+const logger = new ConsoleLogger("info", { component: "ApiDispatcher" });
 
 /* AUDIT-RESET a055b8e (2026-10-13) — PERTE CONFIRMÉE PUIS RESTAURÉE (V1.3, voir git log).
  * Le wiring SELL-FLOW-02 manquait (spaces-routes.ts + test inexistants) ; route recréée,
@@ -137,6 +142,13 @@ export interface ApiDispatcherContext {
   // Commerce orders API (GET/POST /api/commerce/*). Same OCP injection rule:
   // without it the routes stay 404 (honest, never fabricated).
   buildCommerceServices?: (db: DatabasePort) => { router: SdkRouter };
+  // Booking reservations API (POST /api/booking/reservations). Same rule.
+  buildBookingServices?: (db: DatabasePort) => { router: SdkRouter };
+  // Avenza events API (GET/POST /api/avanza/events/*). Same rule.
+  buildAvanzaServices?: (db: DatabasePort) => { router: SdkRouter };
+  // Solidarity API (GET/POST /api/solidarity/*). Same OCP injection rule:
+  // without it the routes stay 404 (honest, never fabricated).
+  buildSolidarityServices?: (db: DatabasePort) => { router: SdkRouter };
   // Portfolio media handlers only (ADR-0054 Media-1): POST/DELETE/PATCH
   // /api/portfolio/vendables/{id}/media… Same OCP injection rule: the
   // dispatcher never imports the BAC's layers; without it routes stay 404.
@@ -172,8 +184,9 @@ export interface ApiDispatcherContext {
 // `pathname === path`. Tri plus-long-d'abord : la première entrée qui
 // matche désigne le BAC propriétaire du chemin.
 //
-// - developer-portal / solidarity / subscription / inventory : aucun
+// - developer-portal / subscription / inventory : aucun
 //   préfixe (no-op documenté — aucune surface dispatcher à gater).
+// - solidarity : /api/solidarity gaté comme les autres BAC (activation).
 // - /api/trust/ et /api/psp/webhook : JAMAIS dans la table (exemptions
 //   plateforme permanentes).
 // - citadelle : seul /api/admin/users est gaté ; /api/auth/* et
@@ -195,6 +208,8 @@ const BAC_ACTIVATION_GATE_CANDIDATES: readonly BacActivationGateEntry[] = [
   { bacId: "solara", kind: "prefix", path: "/api/feed" },
   { bacId: "solara", kind: "prefix", path: "/media/assets" },
   { bacId: "booking", kind: "prefix", path: "/api/booking" },
+  { bacId: "avanza", kind: "prefix", path: "/api/avanza" },
+  { bacId: "solidarity", kind: "prefix", path: "/api/solidarity" },
   { bacId: "spaces", kind: "prefix", path: "/api/spaces" },
   { bacId: "spaces", kind: "exact", path: "/api/space/switch" },
   { bacId: "beam", kind: "prefix", path: "/api/beam" },
@@ -595,6 +610,61 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
   });
 });
 
+// 6a-ter-ter. Booking reservations API — /api/booking/*. Same pattern:
+// factory injected, honest 404 without it.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/booking/")) {
+    return false;
+  }
+  if (!ctx.buildBookingServices) {
+    return false;
+  }
+  const { router } = ctx.buildBookingServices(ctx.db);
+  return handleBookingRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    router,
+  });
+}, "booking", { captureForToggleReregister: true });
+
+// 6a-ter-ter-bis. Avenza events API — /api/avanza/*. Same pattern:
+// factory injected, honest 404 without it.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/avanza/")) {
+    return false;
+  }
+  if (!ctx.buildAvanzaServices) {
+    return false;
+  }
+  const { router } = ctx.buildAvanzaServices(ctx.db);
+  return handleAvanzaRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    router,
+  });
+}, "avanza", { captureForToggleReregister: true });
+
+// 6a-ter-quater. Solidarity API — /api/solidarity/*. Same pattern:
+// factory injected, honest 404 without it. Solidarity has no exempt webhook
+// route, so the handler is tagged owner "solidarity" for physical toggle.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  if (!parsedUrl.pathname.startsWith("/api/solidarity/")) {
+    return false;
+  }
+  if (!ctx.buildSolidarityServices) {
+    return false;
+  }
+  const { router } = ctx.buildSolidarityServices(ctx.db);
+  return handleSolidarityRoutes(req, res, parsedUrl, {
+    currentUser: ctx.currentUser,
+    tenantId: ctx.tenantId,
+    isAuthenticated: ctx.isAuthenticated,
+    router,
+  });
+}, "solidarity", { captureForToggleReregister: true });
+
 // 6a-quater. Portfolio media API — /api/portfolio/vendables/{id}/media…
 // (ADR-0054 Media-1). The controller comes from the BAC's public composition
 // root via the injected factory; only the three media handlers are exposed.
@@ -917,7 +987,7 @@ systemRouteRegistry.register(
     };
 
     // Log health status
-    console.info(
+    logger.info(
       `[Health Check] /readyz status=${healthStatus} operational=${operationalState} uptime=${uptimeMs}ms`,
     );
 
@@ -1072,7 +1142,7 @@ export async function dispatchApiRequest(
         // Accepté malgré le BAC désactivé : warn structuré (bac + chemin
         // UNIQUEMENT — jamais secret, signature ni payload), puis la
         // boucle handlers suit son cours normal.
-        console.warn(
+        logger.warn(
           "[bac-activation] Webhook exempté malgré un BAC désactivé",
           { bac: gate.bacId, path: pathname },
         );

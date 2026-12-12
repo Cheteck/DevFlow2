@@ -1,0 +1,381 @@
+/**
+ * @ijideals/avanza — PostgreSQL repository adapter (dogfooding @mosaix/orm).
+ *
+ * Implémente le port `AvanzaRepository` via `Repository<Model>` +
+ * `DatabasePort` (convention @ijideals/booking) : aucun SQL littéral,
+ * aucun driver direct. Mapping domaine ↔ colonnes + JSON `data` ici.
+ * Tables : avanza_events, avanza_participations, avanza_audit_log
+ * (migration : infrastructure/migrations.ts).
+ */
+import { Model, Repository } from "@mosaix/orm";
+import type { DatabasePort } from "@mosaix/ports-database";
+import type { AvanzaRepository } from "../application/ports/avanza-repository.port.js";
+import type {
+  AuditRecord,
+  AvanzaEvent,
+  EventFollow,
+  Invitation,
+  Participation,
+  SpaceCollaboration,
+} from "../domain/avanza.model.js";
+import { actorKey } from "../domain/avanza.model.js";
+
+class AvanzaEventRow extends Model {
+  static override tableName = "avanza_events";
+  static override jsonFields = ["data"] as const;
+
+  declare status: string;
+  declare category: string;
+  declare startsAt?: string | null;
+  declare data?: unknown;
+}
+
+class AvanzaParticipationRow extends Model {
+  static override tableName = "avanza_participations";
+  static override jsonFields = ["data"] as const;
+
+  declare eventId: string;
+  declare actorKey: string;
+  declare registration: string;
+  declare data?: unknown;
+}
+
+class AvanzaInvitationRow extends Model {
+  static override tableName = "avanza_invitations";
+  static override jsonFields = ["data"] as const;
+
+  declare eventId: string;
+  declare inviteeKey: string;
+  declare status: string;
+  declare data?: unknown;
+}
+
+class AvanzaFollowRow extends Model {
+  static override tableName = "avanza_event_follows";
+  static override jsonFields = ["data"] as const;
+
+  declare eventId: string;
+  declare actorKey: string;
+  declare data?: unknown;
+}
+
+class AvanzaCollaborationRow extends Model {
+  static override tableName = "avanza_collaborations";
+  static override jsonFields = ["data"] as const;
+
+  declare eventId: string;
+  declare spaceKey: string;
+  declare status: string;
+  declare data?: unknown;
+}
+
+class AvanzaAuditRow extends Model {
+  static override tableName = "avanza_audit_log";
+  static override jsonFields = ["data"] as const;
+
+  declare eventId?: string | null;
+  declare action: string;
+  declare data?: unknown;
+}
+
+function parseData<T>(value: unknown): T | null {
+  if (!value) return null;
+  return (typeof value === "string" ? JSON.parse(value) : value) as T;
+}
+
+export class OrmAvanzaRepository
+  extends Repository<AvanzaEventRow>
+  implements AvanzaRepository
+{
+  private readonly participationRepo: Repository<AvanzaParticipationRow>;
+  private readonly invitationRepo: Repository<AvanzaInvitationRow>;
+  private readonly followRepo: Repository<AvanzaFollowRow>;
+  private readonly collaborationRepo: Repository<AvanzaCollaborationRow>;
+  private readonly auditRepo: Repository<AvanzaAuditRow>;
+
+  constructor(db: DatabasePort) {
+    super(db, AvanzaEventRow, "avanza_events", "id");
+    this.participationRepo = new Repository<AvanzaParticipationRow>(
+      db,
+      AvanzaParticipationRow,
+      "avanza_participations",
+      "id",
+    );
+    this.invitationRepo = new Repository<AvanzaInvitationRow>(
+      db,
+      AvanzaInvitationRow,
+      "avanza_invitations",
+      "id",
+    );
+    this.followRepo = new Repository<AvanzaFollowRow>(
+      db,
+      AvanzaFollowRow,
+      "avanza_event_follows",
+      "id",
+    );
+    this.collaborationRepo = new Repository<AvanzaCollaborationRow>(
+      db,
+      AvanzaCollaborationRow,
+      "avanza_collaborations",
+      "id",
+    );
+    this.auditRepo = new Repository<AvanzaAuditRow>(db, AvanzaAuditRow, "avanza_audit_log", "id");
+  }
+
+  async saveEvent(event: AvanzaEvent): Promise<void> {
+    await this.upsert(
+      {
+        id: event.id,
+        status: event.status,
+        category: event.category,
+        startsAt: event.startsAt ?? null,
+        data: JSON.stringify(event),
+      },
+      {
+        conflictColumns: ["id"],
+        updateColumns: ["status", "category", "startsAt", "data"],
+      },
+    );
+  }
+
+  async getEvent(id: string): Promise<AvanzaEvent | null> {
+    const rows = await this.executeQuery(
+      this.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<AvanzaEvent>(rows[0]?.data);
+  }
+
+  async listEvents(): Promise<AvanzaEvent[]> {
+    const rows = await this.executeQuery(
+      this.query().select("data").orderByExpression("data->>'startsAt' ASC").limit(500),
+    );
+    return rows
+      .map((r) => parseData<AvanzaEvent>(r.data))
+      .filter((e): e is AvanzaEvent => e !== null);
+  }
+
+  async saveParticipation(participation: Participation): Promise<void> {
+    await this.participationRepo.upsert(
+      {
+        id: participation.id,
+        eventId: participation.eventId,
+        actorKey: actorKey(participation.actor),
+        registration: participation.registration,
+        data: JSON.stringify(participation),
+      },
+      {
+        conflictColumns: ["id"],
+        updateColumns: ["registration", "data"],
+      },
+    );
+  }
+
+  async getParticipation(id: string): Promise<Participation | null> {
+    const rows = await this.participationRepo.executeQuery(
+      this.participationRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<Participation>(rows[0]?.data);
+  }
+
+  async getParticipationByActor(
+    eventId: string,
+    key: string,
+  ): Promise<Participation | null> {
+    const rows = await this.participationRepo.executeQuery(
+      this.participationRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .where("actorKey", "=", key)
+        .limit(1),
+    );
+    return parseData<Participation>(rows[0]?.data);
+  }
+
+  async listParticipations(eventId: string): Promise<Participation[]> {
+    const rows = await this.participationRepo.executeQuery(
+      this.participationRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .orderByExpression("data->>'createdAt' ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<Participation>(r.data))
+      .filter((p): p is Participation => p !== null);
+  }
+
+  async listParticipationsByActor(key: string): Promise<Participation[]> {
+    // Pagination exhaustive (revue ChatGPT clôture agenda, P1) : un plafond
+    // silencieux tronquerait l'agenda d'un acteur très actif au-delà de 500.
+    const PAGE_SIZE = 500;
+    const all: Participation[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const rows = await this.participationRepo.executeQuery(
+        this.participationRepo
+          .query()
+          .select("data")
+          .where("actorKey", "=", key)
+          .orderByExpression("data->>'createdAt' ASC")
+          .orderBy("id", "ASC")
+          .limit(PAGE_SIZE)
+          .offset(offset),
+      );
+      for (const row of rows) {
+        const parsed = parseData<Participation>(row.data);
+        if (parsed) all.push(parsed);
+      }
+      if (rows.length < PAGE_SIZE) break;
+    }
+    return all;
+  }
+
+  async appendAudit(record: AuditRecord): Promise<void> {
+    await this.auditRepo.upsert(
+      {
+        id: record.id,
+        eventId: record.eventId ?? null,
+        action: record.action,
+        data: JSON.stringify(record),
+      },
+      {
+        conflictColumns: ["id"],
+        updateColumns: ["eventId", "action", "data"],
+      },
+    );
+  }
+
+  async listAudit(eventId: string): Promise<AuditRecord[]> {
+    const rows = await this.auditRepo.executeQuery(
+      this.auditRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .orderByExpression("data->>'at' ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<AuditRecord>(r.data))
+      .filter((a): a is AuditRecord => a !== null);
+  }
+
+  async saveInvitation(invitation: Invitation): Promise<void> {
+    await this.invitationRepo.upsert(
+      {
+        id: invitation.id,
+        eventId: invitation.eventId,
+        inviteeKey: actorKey(invitation.invitee),
+        status: invitation.status,
+        data: JSON.stringify(invitation),
+      },
+      {
+        conflictColumns: ["id"],
+        updateColumns: ["status", "data"],
+      },
+    );
+  }
+
+  async getInvitation(id: string): Promise<Invitation | null> {
+    const rows = await this.invitationRepo.executeQuery(
+      this.invitationRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<Invitation>(rows[0]?.data);
+  }
+
+  async listInvitations(eventId: string): Promise<Invitation[]> {
+    const rows = await this.invitationRepo.executeQuery(
+      this.invitationRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .orderByExpression("data->>'createdAt' ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<Invitation>(r.data))
+      .filter((i): i is Invitation => i !== null);
+  }
+
+  async saveFollow(follow: EventFollow): Promise<void> {
+    await this.followRepo.upsert(
+      {
+        id: follow.id,
+        eventId: follow.eventId,
+        actorKey: actorKey(follow.actor),
+        data: JSON.stringify(follow),
+      },
+      {
+        conflictColumns: ["id"],
+        updateColumns: ["data"],
+      },
+    );
+  }
+
+  async deleteFollow(id: string): Promise<void> {
+    await this.followRepo.forceDelete(id);
+  }
+
+  async getFollow(eventId: string, key: string): Promise<EventFollow | null> {
+    const rows = await this.followRepo.executeQuery(
+      this.followRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .where("actorKey", "=", key)
+        .limit(1),
+    );
+    return parseData<EventFollow>(rows[0]?.data);
+  }
+
+  async listFollowsByActor(key: string): Promise<EventFollow[]> {
+    const rows = await this.followRepo.executeQuery(
+      this.followRepo
+        .query()
+        .select("data")
+        .where("actorKey", "=", key)
+        .orderByExpression("data->>'createdAt' ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<EventFollow>(r.data))
+      .filter((f): f is EventFollow => f !== null);
+  }
+
+  async saveCollaboration(collaboration: SpaceCollaboration): Promise<void> {
+    await this.collaborationRepo.upsert(
+      {
+        id: collaboration.id,
+        eventId: collaboration.eventId,
+        spaceKey: actorKey(collaboration.space),
+        status: collaboration.status,
+        data: JSON.stringify(collaboration),
+      },
+      {
+        conflictColumns: ["id"],
+        updateColumns: ["status", "data"],
+      },
+    );
+  }
+
+  async getCollaboration(id: string): Promise<SpaceCollaboration | null> {
+    const rows = await this.collaborationRepo.executeQuery(
+      this.collaborationRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<SpaceCollaboration>(rows[0]?.data);
+  }
+
+  async listCollaborations(eventId: string): Promise<SpaceCollaboration[]> {
+    const rows = await this.collaborationRepo.executeQuery(
+      this.collaborationRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .orderByExpression("data->>'createdAt' ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<SpaceCollaboration>(r.data))
+      .filter((c): c is SpaceCollaboration => c !== null);
+  }
+}

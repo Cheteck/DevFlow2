@@ -183,7 +183,7 @@ ${envMeta}  <title>${escapeHtml(matchedApp.name)} — MosaiX Experience</title>
         </div>
 
         <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-          ${renderAppsLauncher(opts.primaryNav)}
+          ${renderAppsLauncher(opts.primaryNav, currentUser)}
           ${renderHeaderSearchAndDevControls()}
 
           <!-- Dynamic Language Selector -->

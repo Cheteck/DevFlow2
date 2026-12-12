@@ -47,12 +47,23 @@
     },
     {
       "id": "booking",
-      "name": "Agenda",
+      "name": "Recherche",
       "route": "/booking",
       "visibleInNavigation": true,
       "audience": "authenticated",
       "actions": [
-        { "id": "book-res", "label": "Prendre RDV", "icon": "calendar_month", "route": "/booking", "type": "navigate" }
+        { "id": "book-res", "label": "Rechercher un créneau", "icon": "calendar_month", "route": "/booking", "type": "navigate" }
+      ]
+    },
+    {
+      "id": "avanza",
+      "name": "Avenza",
+      "route": "/avanza",
+      "visibleInNavigation": true,
+      "audience": "authenticated",
+      "actions": [
+        { "id": "avz-discover", "label": "Découvrir des événements", "icon": "event", "route": "/avanza", "type": "navigate", "permission": "avanza:event:read:tenant" },
+        { "id": "avz-create", "label": "Créer un événement", "icon": "add_circle", "route": "/avanza", "type": "navigate", "permission": "avanza:event:create:tenant" }
       ]
     },
     {

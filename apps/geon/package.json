@@ -26,7 +26,8 @@
     "@mosaix/migrations": "workspace:*",
     "@mosaix/orm": "workspace:*",
     "@mosaix/ports-database": "workspace:*",
-    "@mosaix/sdk": "workspace:*"
+    "@mosaix/sdk": "workspace:*",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",

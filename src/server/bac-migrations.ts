@@ -62,6 +62,9 @@ import { ManifestMigrationProvider } from "@mosaix/migrations";
 import { CitadellePostgresMigrationProvider } from "../../apps/citadelle/src/infrastructure/migrations.js";
 import { CommercePostgresMigrationProvider } from "../../apps/commerce/src/infrastructure/migrations.js";
 import { BookingPostgresMigrationProvider } from "../../apps/booking/src/infrastructure/migrations.js";
+import { AvanzaPostgresMigrationProvider } from "../../apps/avanza/src/infrastructure/migrations.js";
+import { migration as avanzaInvitationsMigration } from "../../apps/avanza/src/infrastructure/migrations/20261211120000_create_invitations_follows.js";
+import { migration as avanzaCollaborationsMigration } from "../../apps/avanza/src/infrastructure/migrations/20261211130000_create_collaborations.js";
 import { ImperiaPostgresMigrationProvider } from "../../apps/imperia/src/infrastructure/migrations.js";
 import { SolaraPostgresMigrationProvider } from "../../apps/solara/src/infrastructure/migrations.js";
 import { SolidarityPostgresMigrationProvider } from "../../apps/solidarity/src/infrastructure/migrations.js";
@@ -83,10 +86,12 @@ import { migration as portfolioTenantIdMigration } from "../../apps/portfolio/sr
 import { migration as portfolioWideFeatureValueMigration } from "../../apps/portfolio/src/infrastructure/migrations/20261203000000_wide_feature_value.js";
 import { migration as bookingSchemaMigration } from "../../apps/booking/src/infrastructure/migrations/20260926091000_move_to_booking_schema.js";
 import { migration as bookingHardeningMigration } from "../../apps/booking/src/infrastructure/migrations/20260926140000_harden_booking.js";
+import { migration as bookingResourcesMigration } from "../../apps/booking/src/infrastructure/migrations/20261211140000_create_bookable_resources.js";
 import { migration as commerceSchemaMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926092000_move_to_commerce_schema.js";
 import { migration as commerceHardeningMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926110000_harden_commerce.js";
 import { migration as commerceOrderStatusMigration } from "../../apps/commerce/src/infrastructure/migrations/20261013000000_order_pending_payment.js";
 import { migration as commerceOfferProductCheckMigration } from "../../apps/commerce/src/infrastructure/migrations/20261203000000_add_offer_product_check.js";
+import { migration as commerceOfferSnapshotColumnsMigration } from "../../apps/commerce/src/infrastructure/migrations/20261211000000_add_offer_snapshot_columns.js";
 import { migration as imperiaSchemaMigration } from "../../apps/imperia/src/infrastructure/migrations/20260926093000_move_to_imperia_schema.js";
 import { migration as solidaritySchemaMigration } from "../../apps/solidarity/src/infrastructure/migrations/20260926095000_move_to_solidarity_schema.js";
 import { migration as solidarityAllocationsMigration } from "../../apps/solidarity/src/infrastructure/migrations/20261010090000_add_solidarity_allocations.js";
@@ -107,11 +112,15 @@ import { MediaPostgresMigrationProvider } from "../../packages/media/src/infrast
  * any drift between the shell and the applications.
  */
 export const BAC_CANONICAL_IDS = {
+  avanza: "avanza.events.v1.001_create_avanza_tables",
+  avanzaInvitations: "avanza.events.v1.002_create_invitations_follows",
+  avanzaCollaborations: "avanza.events.v1.003_create_collaborations",
   beam: "beam.messaging.v1.001_create_messaging_tables",
   beamSchema: "beam.messaging.v1.002_move_to_schema",
   booking: "booking.scheduling.v1.001_create_booking_tables",
   bookingSchema: "booking.scheduling.v1.002_move_to_schema",
   bookingHardening: "booking.scheduling.v1.003_harden_booking",
+  bookingResources: "booking.resources.v1.002_create_bookable_resources",
   citadelle: "citadelle.auth.v1.001_create_auth_tables",
   citadelleMfaSecrets: "citadelle.mfa.v1.002_create_mfa_secrets",
   commerce: "commerce.shop.v1.001_create_commerce_tables",
@@ -119,6 +128,7 @@ export const BAC_CANONICAL_IDS = {
   commerceHardening: "commerce.shop.v1.003_harden_commerce",
   commerceOrderStatus: "commerce.shop.v1.004_order_pending_payment",
   commerceOfferProductCheck: "commerce.catalog.v1.005_add_offer_product_check",
+  commerceOfferSnapshotColumns: "commerce.shop.v1.006_add_offer_snapshot_columns",
   imperia: "imperia.ops.v1.001_create_imperia_tables",
   imperiaSchema: "imperia.ops.v1.002_move_to_schema",
   portfolioTables: "portfolio.catalog.v1.001_create_portfolio_tables",
@@ -163,6 +173,11 @@ export const BAC_MIGRATION_RANK = 1;
 /** The 10 BAC providers (+ the Trust provider, lot 3 phase 2, + the Media provider, lot 3B) in deterministic (owner-alphabetical) order. */
 export function createBacMigrationProviders(): readonly MigrationProvider[] {
   return [
+    new AvanzaPostgresMigrationProvider(),
+    new ManifestMigrationProvider("avanza", [
+      avanzaInvitationsMigration,
+      avanzaCollaborationsMigration,
+    ]),
     new ManifestMigrationProvider("beam", [
       beamMessagingMigration,
       beamSchemaMigration,
@@ -171,6 +186,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
     new ManifestMigrationProvider("booking", [
       bookingSchemaMigration,
       bookingHardeningMigration,
+      bookingResourcesMigration,
     ]),
     new CitadellePostgresMigrationProvider(),
     new CommercePostgresMigrationProvider(),
@@ -179,6 +195,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       commerceHardeningMigration,
       commerceOrderStatusMigration,
       commerceOfferProductCheckMigration,
+      commerceOfferSnapshotColumnsMigration,
     ]),
     new ManifestMigrationProvider("developer-portal", [
       developerPortalCatalogMigration,

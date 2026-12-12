@@ -163,6 +163,24 @@ GeoLocation (temporaire) peut exister sans Place
 - Convention échange : WGS 84 (EPSG:4326)
 - Validation plages lat/lon, unités explicites, géométries invalides, stratégie migration, séparation données durables/temporaires, cache selon licence/provenance
 
+## Permissions des capabilities (alignement `manage`, lots 8.3–8.4)
+
+- Le kernel vérifie avant l'exécuteur que le principal détient **chaque**
+  permission déclarée au manifeste (mode `all` par défaut) ; le handler
+  injecte ces permissions déclarées dans le contexte remis au service
+  (`withManifestPermissions`, garde-fou mode `any` : aucune injection).
+- `canManageInSpace` (domaine) exige `geon:place:manage:tenant` : le
+  manifeste la déclare donc sur `places.create/update/archive`,
+  `addresses.create`, `locations.create`, `areas.create` — exactement les
+  capabilities dont le service atteint ce garde-fou (test de
+  caractérisation dans `authorization-context.test.ts`). Compromis :
+  admission kernel plus stricte sur les creates conditionnels (spaceId/
+  placeId seulement côté service).
+- Frontières HTTP : `req.principal` du dispatcher fait foi (jamais de
+  tenant de repli) ; body/query parsés par `geon-schemas.ts` avant le
+  service. Cible C (arbitrage ChatGPT Q3) : `GrantPrincipal` enrichi des
+  permissions accordées + provenance, chantier core séparé.
+
 ## Roadmap (Progressive Complexity)
 
 - **Phase 0** — Fondations : cas d'usage prioritaires, frontières validées, inventaire MosaiX, contrats/permissions, stockage/adaptateur initial

@@ -643,5 +643,155 @@
     "permission": "spaces:membership:read:tenant",
     "tenantId": "default",
     "subject": "app:@ijideals/solidarity"
+  },
+  {
+    "permission": "avanza:event:create:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "avanza:event:create:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "avanza:event:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "avanza:event:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "avanza:event:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "avanza:event:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "avanza:event:read:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "avanza:participation:register:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "avanza:participation:register:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "avanza:participation:register:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "avanza:participation:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "avanza:participation:manage:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:slot:create:space",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "booking:slot:create:space",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:slot:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "booking:slot:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:slot:read:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "booking:reservation:create:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "booking:reservation:create:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:reservation:create:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "booking:reservation:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "booking:reservation:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:reservation:read:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
+  },
+  {
+    "permission": "booking:resource:declare:space",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "booking:resource:declare:space",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:resource:manage:space",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "booking:resource:manage:space",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:resource:read:tenant",
+    "tenantId": "default",
+    "subject": "role:admin"
+  },
+  {
+    "permission": "booking:resource:read:tenant",
+    "tenantId": "default",
+    "subject": "role:superadmin"
+  },
+  {
+    "permission": "booking:resource:read:tenant",
+    "tenantId": "default",
+    "subject": "role:member"
   }
 ]

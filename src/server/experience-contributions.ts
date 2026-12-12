@@ -22,6 +22,10 @@ import {
   bookingContributions,
 } from "../../apps/booking/src/composition-root.js";
 import {
+  avenzaAdminPages,
+  avenzaContributions,
+} from "../../apps/avanza/src/composition-root.js";
+import {
   citadelleAdminPages,
   citadelleSlotContributions,
 } from "../../apps/citadelle/src/composition-root.js";
@@ -84,6 +88,7 @@ export function slotDeclarationToContribution(
 
 const ADMIN_PAGES: readonly AdminPageContribution[] = [
   ...bookingAdminPages,
+  ...avenzaAdminPages,
   ...citadelleAdminPages,
   ...portfolioAdminPages,
   ...spacesAdminPages,
@@ -156,6 +161,7 @@ export function registerExperienceSurfacesForBac(bacId: string): number {
 function collectExperienceContributions(): ContributionContract[] {
   return [
     ...bookingContributions,
+    ...avenzaContributions,
     ...ADMIN_PAGES.map(adminPageToContribution),
     ...SLOT_DECLARATIONS.map(slotDeclarationToContribution),
     ...spacesDashboardContributions,

@@ -1,0 +1,58 @@
+# Responsabilités — app avanza (Avenza)
+
+| Champ | Valeur |
+|---|---|
+| Nom | `@ijideals/avanza` — nom affiché **Avenza** (système d'événements IJIDeals), identifiant technique `avanza` |
+| Version | `voir package.json` |
+| Couche | Application BAC (Layer 7) — Event Management & Collaboration |
+| PRD | `.project/prd/PRD-0013-event-system.md` |
+| Convergence | `.project/reports/EVENT-CONVERGENCE-2026-12-11.md` |
+
+## Raison d'être
+
+Avenza est le bounded context des événements IJIDeals : création, cycle de vie, visibilité, participation et invitations génériques. Un événement est un espace temporaire d'organisation et de participation entre individus et Spaces autonomes — jamais une nouvelle organisation permanente, jamais un remplaçant des BACs spécialisés.
+
+Principe directeur : **Avenza orchestre le contexte événementiel ; il ne possède aucune des responsabilités des BACs voisins** (social Solara, messagerie Beam, réservations Booking, identité Citadelle, crises Solidarity, commerce/paiements).
+
+## Responsabilités (Phase 1 — Event Core, Phase 2 — participation sociale)
+
+Phase 2 ajoutée : découverte complète (texte, filtres catégorie/format/période/organisateur, tri stable, pagination plafonnée à 100), **invitations individuelles** (unicité pending, expiration modélisée, acceptation = inscription par le chemin unique `register` — jamais de place garantie), **follow/unfollow** (soumis à discoverability, distinct de la participation), et **lecteur de publications Solara** par port consommateur injecté (défaut NOOP explicite ; Avenza ne copie ni ne met en cache durablement le contenu social — le câblage réel Solara se fait en composition serveur).
+
+Lecture viewer « Mon agenda » (`listViewerAgenda`, endpoint `GET /api/avanza/agenda`) : événements où l'acteur est propriétaire, organisateur (co-organisateur accepté inclus), participant ou suiveur, évalués par les AccessPolicy chez Avenza — jamais via la découverte publique ; la composition Shell (lecture seule, sans copie) fusionne cette lecture avec les réservations Booking du viewer. Voir `.project/reports/AVENZA-CALENDAR-STUDY-2026-12-11.md` §7 (implémentation 2026-12-12).
+
+- Respecter le schéma canonique : `mosaix.json` ≡ `MANIFEST` (`src/index.ts`), `domain/` pur, `application/` (use cases + ports interfaces seulement), `infrastructure/` (repositories ORM/mémoire, migrations), `presentation/` (contrôleur HTTP `Guard.authorize`), composition racine `src/avanza-service-provider.ts`.
+- Déclarer les capabilities versionnées `avanza.*` et enregistrer les schémas d'événements au boot (`provideCapability`, `registerEventSchema`) ; permissions `avanza:<resource>:<action>:tenant`.
+- Agrégats Phase 1 : `Event` (cycle de vie DRAFT→PUBLISHED→ONGOING→COMPLETED + CANCELLED/POSTPONED/ARCHIVED, table de transitions unique `domain/event-lifecycle.ts`) et `Participation` (3 dimensions : intention / inscription / présence).
+- Acteurs extensibles **gouvernés** : `actorType` chaîne ouverte validée par `domain/actor-registry.ts` (types initiaux individual, space, external_organization, platform) ; `createdBy ≠ owner ≠ organizers` ; représentation uniquement via `representedActor + delegationId` vérifiés (fail-closed sans vérificateur) ; un BAC n'est pas un type d'acteur.
+- Six politiques d'accès indépendantes (découverte, contenu, participation, liste des participants, collaboration, opérations) ; **liste des participants jamais publique par défaut**.
+- Capacité globale d'inscriptions confirmées + liste d'attente FIFO avec promotion automatique atomique (verrou par événement au service ; en PostgreSQL multi-instances, transaction/advisory lock requis en sus — le fallback mémoire ne garantit pas la concurrence distribuée).
+- Audit de toute action sensible via le port repository (acteur effectif + représenté conservés).
+
+## Dogfooding MosaiX (capacités plateforme réutilisées)
+
+| Capacité MosaiX | Réutilisation |
+|---|---|
+| Bootstrap/composition | `createBoundedAppBootstrap`, `MosaixApp.register`, `provideCapability` (RuntimeKernel) |
+| Bus d'événements | Publication post-commit via `MosaixApp.publish` derrière `AvanzaEventPublisherPort` (convention commerce/solidarity, NOOP en tests) ; enveloppe construite par la plateforme |
+| Persistance | `@mosaix/orm` `Repository<Model>` + `DatabasePort` (aucun SQL littéral, aucun driver direct) ; repository mémoire uniquement en fallback tests/dev |
+| Migrations | `@mosaix/migrations` DSL SchemaBuilder, checksum explicite |
+| Autorisation | `Guard.authorize` (@mosaix/security) sur le principal du Gateway + permissions du manifest ; erreurs mappées par classe (patron Solidarity) |
+| HTTP | `Controller`/`Router` @mosaix/http, routes `/avanza/*` et `/api/avanza/*` |
+| Schémas d'événements | `registerEventSchema` au boot, version `1.0.0`, convention `<bac>.<agrégat>.<fait>` |
+| Identité | Citadelle via le principal du Gateway (aucune identité parallèle) |
+| Temps/IDs | `Date`/`crypto.randomUUID()` directs (Native Runtime Dependencies, constitution §4) |
+
+Aucun port d'audit plateforme n'existant dans le monorepo au 2026-12-11 (vérifié), l'audit métier propre à Avenza passe par le port repository — pas de réimplémentation d'une capacité existante.
+
+## Limites assumées Phase 1 (conditions de déploiement)
+
+- **Mono-instance** : la protection concurrente de la capacité (verrou par événement) vaut pour un processus unique. Avant tout déploiement multi-instances, la réservation de place doit devenir transactionnelle PostgreSQL (condition préalable, relecture ChatGPT 2026-12-11).
+- **Identité** : le contrôleur dérive `actorId` du principal authentifié du Gateway ; `actorType`, l'acteur représenté et la délégation ne sont lus depuis les en-têtes `x-avanza-*` qu'en dev/bootstrap — **en production, le Gateway établit ces valeurs depuis les claims vérifiés**, jamais depuis le client. Hors composition HTTP (capabilities kernel), l'identité authentifiée reste la source de vérité des commandes.
+- **Publication** : best-effort post-commit tracé (`getPublicationFailures`), pas de garantie de livraison — un outbox transactionnel est prévu avant tout besoin de livraison garantie.
+- **Transfert de propriété** : demande du propriétaire puis acceptation explicite du nouveau propriétaire (`pendingOwnerTransfer`) ; jamais de transfert implicite par coorganisation.
+
+## Hors responsabilité (propriétaires conservés)
+
+Spaces (membres, acting-as, vérification d'entité) · Citadelle (identité) · Solara (publications sociales — `targetType="event"` déjà supporté) · Beam (messagerie) · Booking (créneaux/capacités réservables, sa liste d'attente propre) · Solidarity (incidents, `NeedReport`/`Need`, missions de crise) · Commerce/Payments (billetterie, transactions) · Inventory · Geon · Experience Engine (composition des surfaces) · Shell (navigation).
+
+Reporté par phase (PRD-0013 §14) : invitations individuelles et découverte sociale complète (P2), collaboration inter-Spaces/délégations persistantes (P3), programme/activités/sessions et récurrence **implémentée** (P4), billetterie/intégrations avancées (P5).

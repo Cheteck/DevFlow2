@@ -89,7 +89,7 @@ describe("capability grants (ADR-0043 G3)", () => {
       join(process.cwd(), "config", "capability-grants.json"),
     );
 
-    // Exact committed baseline (42 entries): the G3 pilot's two admin-only
+    // Exact committed baseline (159 entries): the G3 pilot's two admin-only
     // portfolio reads, the M-008 Solara/Spaces tenant grants, the Solara
     // feed/comment/reaction grants (member/moderator/admin/superadmin,
     // tenant default) backing the /api/solara/* surface, the lot 4a
@@ -98,6 +98,10 @@ describe("capability grants (ADR-0043 G3)", () => {
     // admin/superadmin only; challenge:raise also covers member/moderator.
     // M-006 T1 lot D: platform:admin:access:platform (admin/superadmin)
     // backing the BAC activation toggle endpoint.
+    // Avenza grants (tenant default) backing /api/avanza/*: create/manage
+    // admin/superadmin only; read + participation:register also cover member.
+    // Booking grants (tenant default) backing /api/booking/*: slot create +
+    // resource declare/manage admin/superadmin; reads + reservation create also member.
     // Any widening of config/capability-grants.json must update this
     // expectation deliberately. No wildcard subject.
     expect(grants).toEqual([
@@ -310,6 +314,591 @@ describe("capability grants (ADR-0043 G3)", () => {
         permission: "platform:admin:access:platform",
         tenantId: "default",
         subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:need:declare:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:need:declare:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:need:verify:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:need:verify:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:need:close:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:need:close:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:need:reopen:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:need:reopen:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:need:prioritize:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:need:prioritize:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:incident:create:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:incident:create:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:incident:update:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:incident:update:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:donation:submit:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:donation:submit:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:donation:verify:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:donation:verify:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:hub:register:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:hub:register:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:hub:manage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:hub:manage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:stock:move:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:stock:move:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:mission:assign:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:mission:assign:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:mission:manage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:mission:manage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:mission:create:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:mission:create:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:allocation:confirm:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:allocation:confirm:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:matching:propose:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:matching:propose:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:distribution:confirm:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:distribution:confirm:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:shipment:manage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:shipment:manage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:volunteer:register:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:volunteer:register:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:volunteer-matching:propose:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:volunteer-matching:propose:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:volunteer-availability:update:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:volunteer-availability:update:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:volunteer-team:manage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:volunteer-team:manage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:mission-assignment:respond:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:mission-assignment:respond:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:mission-checkin:record:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:mission-checkin:record:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:volunteer-incident:report:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:volunteer-incident:report:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:volunteer-debrief:submit:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:volunteer-debrief:submit:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:proposal:decide:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:proposal:decide:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:report:export:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:report:export:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:sync:reconcile:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:sync:reconcile:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:intelligence:triage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:intelligence:triage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:intelligence:copilot:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:intelligence:copilot:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:mission:update:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:mission:update:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:need:declare:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solidarity:donation:submit:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "solidarity:governance:read:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:governance:read:platform",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:governance:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:governance:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:governance:manage:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:governance:manage:platform",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:governance:manage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:governance:manage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:audit:read:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:audit:read:platform",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:audit:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:audit:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:incident:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:incident:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:incident:read:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:incident:read:platform",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "solidarity:report:export:platform",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "solidarity:report:export:platform",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "spaces:membership:read:tenant",
+        tenantId: "default",
+        subject: "app:@ijideals/solidarity",
+      },
+      {
+        permission: "avanza:event:create:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "avanza:event:create:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "avanza:event:manage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "avanza:event:manage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "avanza:event:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "avanza:event:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "avanza:event:read:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "avanza:participation:register:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "avanza:participation:register:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "avanza:participation:register:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "avanza:participation:manage:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "avanza:participation:manage:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:slot:create:space",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "booking:slot:create:space",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:slot:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "booking:slot:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:slot:read:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "booking:reservation:create:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "booking:reservation:create:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:reservation:create:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "booking:reservation:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "booking:reservation:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:reservation:read:tenant",
+        tenantId: "default",
+        subject: "role:member",
+      },
+      {
+        permission: "booking:resource:declare:space",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "booking:resource:declare:space",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:resource:manage:space",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "booking:resource:manage:space",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:resource:read:tenant",
+        tenantId: "default",
+        subject: "role:admin",
+      },
+      {
+        permission: "booking:resource:read:tenant",
+        tenantId: "default",
+        subject: "role:superadmin",
+      },
+      {
+        permission: "booking:resource:read:tenant",
+        tenantId: "default",
+        subject: "role:member",
       },
     ]);
 
