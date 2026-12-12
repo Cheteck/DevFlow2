@@ -104,6 +104,21 @@
       "id": "avanza.series.read",
       "version": "1.0.0",
       "permissions": ["avanza:event:read:tenant"]
+    },
+    {
+      "id": "avanza.session.create",
+      "version": "1.0.0",
+      "permissions": ["avanza:event:manage:tenant"]
+    },
+    {
+      "id": "avanza.session.publish",
+      "version": "1.0.0",
+      "permissions": ["avanza:event:manage:tenant"]
+    },
+    {
+      "id": "avanza.session.cancel",
+      "version": "1.0.0",
+      "permissions": ["avanza:event:manage:tenant"]
     }
   ],
   "permissions": [
@@ -142,7 +157,13 @@
     "avanza.collaboration.representative_added",
     "avanza.collaboration.representative_removed",
     "avanza.series.created",
-    "avanza.series.cancelled"
+    "avanza.series.cancelled",
+    "avanza.session.created",
+    "avanza.session.published",
+    "avanza.session.cancelled",
+    "avanza.session.registered",
+    "avanza.session.promoted",
+    "avanza.session.registration_cancelled"
   ],
   "routes": { "prefix": "/avanza" },
   "experience": {

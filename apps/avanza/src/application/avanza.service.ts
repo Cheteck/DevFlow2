@@ -26,6 +26,9 @@ import type {
   Presence,
   AccessPolicy,
   CancelSeriesResult,
+  CancelSessionResult,
+  CreateSessionInput,
+  EventSession,
   GetSeriesResult,
   SpaceCollaboration,
   ViewerAgendaEntry,
@@ -62,6 +65,7 @@ import {
   SeriesAlreadyExistsError,
   SeriesIdempotencyConflictError,
   SeriesNotFoundError,
+  SessionNotFoundError,
 } from "../domain/avanza.errors.js";
 import {
   assertValidIanaTimezone,
@@ -1557,6 +1561,211 @@ export class AvanzaService {
     }
     if (visible.length === 0) throw new SeriesNotFoundError(seriesId);
     return { series, occurrences: visible };
+  }
+
+  /** Fenêtre d'une session ⊆ fenêtre de l'occurrence (instants ISO comparés). */
+  private validateSessionWindow(event: AvanzaEvent, startsAt: string, endsAt: string): void {
+    const startMs = new Date(startsAt).getTime();
+    const endMs = new Date(endsAt).getTime();
+    if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+      throw new AvanzaValidationError("startsAt/endsAt de session doivent être des dates ISO valides.");
+    }
+    if (startMs >= endMs) {
+      throw new AvanzaValidationError("endsAt de session doit être strictement postérieur à startsAt.");
+    }
+    if (startMs < new Date(event.startsAt).getTime() || endMs > new Date(event.endsAt).getTime()) {
+      throw new AvanzaValidationError(
+        "Session hors fenêtre de l'occurrence (début avant ou fin après l'occurrence).",
+      );
+    }
+  }
+
+  private async requireSession(sessionId: string): Promise<EventSession> {
+    const session = await this.repository.getSession(sessionId);
+    if (!session) throw new SessionNotFoundError(sessionId);
+    return session;
+  }
+
+  /**
+   * Création d'une session de programme (P4b.1) : organisateur de
+   * l'occurrence uniquement (`assertOrganizer` + operationalAccess),
+   * fenêtre ⊆ occurrence, intervenants = références du registre gouverné
+   * sans aucun droit conféré. Statut draft initial ; capacité interne
+   * explicite (`capacityAuthority: "internal"`, aucun couplage Booking).
+   * Fait émis après commit uniquement.
+   */
+  async createSession(
+    eventId: string,
+    input: CreateSessionInput,
+    context: ActorContext,
+  ): Promise<EventSession> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    return this.withEventLock(eventId, async () => {
+      const event = await this.requireEvent(eventId);
+      await this.assertOrganizer(event, actor);
+      if (!input.title?.trim()) throw new AvanzaValidationError("title requis.");
+      this.validateSessionWindow(event, input.startsAt, input.endsAt);
+      if (
+        input.capacity !== undefined &&
+        input.capacity !== null &&
+        (!Number.isInteger(input.capacity) || input.capacity <= 0)
+      ) {
+        throw new AvanzaValidationError("capacity de session doit être un entier > 0 ou null (illimitée).");
+      }
+      const speakers = input.speakers ?? [];
+      for (const speaker of speakers) assertRegisteredActor(speaker);
+      const now = new Date().toISOString();
+      const session: EventSession = {
+        id: crypto.randomUUID(),
+        eventId,
+        title: input.title,
+        description: input.description,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        locationText: input.locationText,
+        speakers,
+        capacity: input.capacity ?? null,
+        status: "draft",
+        capacityAuthority: "internal",
+        createdBy: actor,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await this.repository.saveSessionWithAudit(session, {
+        id: crypto.randomUUID(),
+        eventId,
+        actor,
+        action: "session.created",
+        at: now,
+        details: { sessionId: session.id, title: session.title },
+      });
+      await this.recordEvent("avanza.session.created", session.id, actor, {
+        eventId,
+        title: session.title,
+      });
+      return session;
+    });
+  }
+
+  /**
+   * Publication d'une session (P4b.1) : organisateur uniquement, et jamais
+   * sous une occurrence draft (D-B3) — l'occurrence doit être publiée ou
+   * en cours. Fait émis après persistance.
+   */
+  async publishSession(sessionId: string, context: ActorContext): Promise<EventSession> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.requireSession(sessionId);
+    return this.withEventLock(probe.eventId, async () => {
+      const session = await this.requireSession(sessionId);
+      const event = await this.requireEvent(session.eventId);
+      await this.assertOrganizer(event, actor);
+      if (session.status !== "draft") {
+        throw new AvanzaValidationError(`Session non publiable (statut "${session.status}").`);
+      }
+      if (event.status !== "published" && event.status !== "ongoing") {
+        throw new AvanzaValidationError(
+          "Publication de session impossible : l'occurrence n'est pas publiée.",
+        );
+      }
+      const now = new Date().toISOString();
+      const published: EventSession = { ...session, status: "published", updatedAt: now };
+      await this.repository.saveSession(published);
+      await this.audit(actor, "session.published", session.eventId, { sessionId });
+      await this.recordEvent("avanza.session.published", session.id, actor, {
+        eventId: session.eventId,
+      });
+      return published;
+    });
+  }
+
+  /** Annulation d'une session (P4b.1) : organisateur uniquement, idempotente. */
+  async cancelSession(
+    sessionId: string,
+    context: ActorContext,
+  ): Promise<CancelSessionResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.requireSession(sessionId);
+    return this.withEventLock(probe.eventId, async () => {
+      const session = await this.requireSession(sessionId);
+      const event = await this.requireEvent(session.eventId);
+      await this.assertOrganizer(event, actor);
+      if (session.status === "cancelled") return { session, alreadyCancelled: true };
+      const now = new Date().toISOString();
+      const cancelled: EventSession = {
+        ...session,
+        status: "cancelled",
+        cancelledAt: now,
+        updatedAt: now,
+      };
+      await this.repository.saveSession(cancelled);
+      await this.audit(actor, "session.cancelled", session.eventId, { sessionId });
+      await this.recordEvent("avanza.session.cancelled", session.id, actor, {
+        eventId: session.eventId,
+      });
+      return { session: cancelled, alreadyCancelled: false };
+    });
+  }
+
+  /**
+   * Replanification d'une session (P4b.1) : organisateur uniquement, dates
+   * toujours ⊆ fenêtre courante de l'occurrence (D-B8). Aucun fait de
+   * domaine dédié en v1 — tracé par audit uniquement (documenté).
+   */
+  async rescheduleSession(
+    sessionId: string,
+    newStartsAt: string,
+    newEndsAt: string,
+    context: ActorContext,
+  ): Promise<EventSession> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    const probe = await this.requireSession(sessionId);
+    return this.withEventLock(probe.eventId, async () => {
+      const session = await this.requireSession(sessionId);
+      const event = await this.requireEvent(session.eventId);
+      await this.assertOrganizer(event, actor);
+      if (session.status === "cancelled") {
+        throw new AvanzaValidationError("Session annulée non replanifiable.");
+      }
+      this.validateSessionWindow(event, newStartsAt, newEndsAt);
+      const now = new Date().toISOString();
+      const moved: EventSession = {
+        ...session,
+        startsAt: newStartsAt,
+        endsAt: newEndsAt,
+        updatedAt: now,
+      };
+      await this.repository.saveSession(moved);
+      await this.audit(actor, "session.rescheduled", session.eventId, {
+        sessionId,
+        startsAt: newStartsAt,
+        endsAt: newEndsAt,
+      });
+      return moved;
+    });
+  }
+
+  /**
+   * Lecture des sessions d'une occurrence (P4b.1) : la visibilité de
+   * l'occurrence fait foi (`getEventVisible` d'abord — jamais de contournement) ;
+   * les organisateurs étendus voient tous les statuts, les autres seulement
+   * les sessions publiées.
+   */
+  async listSessionsVisible(
+    eventId: string,
+    actor?: ActorReference | null,
+  ): Promise<EventSession[]> {
+    const event = await this.getEventVisible(eventId, actor ?? null);
+    const sessions = await this.repository.listSessionsByEvent(eventId);
+    if (await this.isOrganizerExtended(event, actor ?? null)) return sessions;
+    return sessions.filter((s) => s.status === "published");
   }
 
   /**

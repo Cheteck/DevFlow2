@@ -15,8 +15,10 @@ import type {
   AvanzaEvent,
   EventFollow,
   EventSeries,
+  EventSession,
   Invitation,
   Participation,
+  SessionRegistration,
   SpaceCollaboration,
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
@@ -24,6 +26,7 @@ import {
   EventNotFoundError,
   SeriesAlreadyExistsError,
   SeriesNotFoundError,
+  SessionAlreadyExistsError,
 } from "../domain/avanza.errors.js";
 
 class AvanzaEventRow extends Model {
@@ -86,6 +89,27 @@ class AvanzaCollaborationRow extends Model {
   declare data?: unknown;
 }
 
+class AvanzaSessionRow extends Model {
+  static override tableName = "avanza_sessions";
+  static override jsonFields = ["data"] as const;
+
+  declare eventId: string;
+  declare status: string;
+  declare startsAt?: string | null;
+  declare data?: unknown;
+}
+
+class AvanzaSessionRegistrationRow extends Model {
+  static override tableName = "avanza_session_registrations";
+  static override jsonFields = ["data"] as const;
+
+  declare sessionId: string;
+  declare eventId: string;
+  declare actorKey: string;
+  declare registration: string;
+  declare data?: unknown;
+}
+
 class AvanzaAuditRow extends Model {
   static override tableName = "avanza_audit_log";
   static override jsonFields = ["data"] as const;
@@ -110,6 +134,8 @@ export class OrmAvanzaRepository
   private readonly collaborationRepo: Repository<AvanzaCollaborationRow>;
   private readonly auditRepo: Repository<AvanzaAuditRow>;
   private readonly seriesRepo: Repository<AvanzaSeriesRow>;
+  private readonly sessionRepo: Repository<AvanzaSessionRow>;
+  private readonly sessionRegistrationRepo: Repository<AvanzaSessionRegistrationRow>;
 
   constructor(db: DatabasePort) {
     super(db, AvanzaEventRow, "avanza_events", "id");
@@ -139,6 +165,34 @@ export class OrmAvanzaRepository
     );
     this.auditRepo = new Repository<AvanzaAuditRow>(db, AvanzaAuditRow, "avanza_audit_log", "id");
     this.seriesRepo = new Repository<AvanzaSeriesRow>(db, AvanzaSeriesRow, "avanza_series", "id");
+    this.sessionRepo = new Repository<AvanzaSessionRow>(db, AvanzaSessionRow, "avanza_sessions", "id");
+    this.sessionRegistrationRepo = new Repository<AvanzaSessionRegistrationRow>(
+      db,
+      AvanzaSessionRegistrationRow,
+      "avanza_session_registrations",
+      "id",
+    );
+  }
+
+  private sessionRow(session: EventSession): Record<string, unknown> {
+    return {
+      id: session.id,
+      eventId: session.eventId,
+      status: session.status,
+      startsAt: session.startsAt ?? null,
+      data: JSON.stringify(session),
+    };
+  }
+
+  private sessionRegistrationRow(registration: SessionRegistration): Record<string, unknown> {
+    return {
+      id: registration.id,
+      sessionId: registration.sessionId,
+      eventId: registration.eventId,
+      actorKey: actorKey(registration.actor),
+      registration: registration.registration,
+      data: JSON.stringify(registration),
+    };
   }
 
   private eventRow(event: AvanzaEvent): Record<string, unknown> {
@@ -471,6 +525,122 @@ export class OrmAvanzaRepository
         await auditRepo.create(this.auditRow(audit));
       }
     });
+  }
+
+  async saveSessionWithAudit(session: EventSession, audit: AuditRecord): Promise<void> {
+    const isUniqueViolation = (err: unknown): boolean => {
+      const code = (err as { code?: string })?.code;
+      const message = err instanceof Error ? err.message : String(err);
+      return code === "23505" || message.includes("duplicate key");
+    };
+    try {
+      await this.transactionWith(async (repoFor) => {
+        const sessionRepo = repoFor(AvanzaSessionRow, "avanza_sessions", "id");
+        const auditRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+        const existing = await sessionRepo.executeQuery(
+          sessionRepo.query().select("id").where("id", "=", session.id).limit(1),
+        );
+        if (existing.length > 0) throw new SessionAlreadyExistsError(session.id);
+        await sessionRepo.create(this.sessionRow(session));
+        await auditRepo.create(this.auditRow(audit));
+      });
+    } catch (err) {
+      if (err instanceof SessionAlreadyExistsError) throw err;
+      if (isUniqueViolation(err)) throw new SessionAlreadyExistsError(session.id);
+      throw err;
+    }
+  }
+
+  async saveSession(session: EventSession): Promise<void> {
+    await this.sessionRepo.upsert(this.sessionRow(session), {
+      conflictColumns: ["id"],
+      updateColumns: ["eventId", "status", "startsAt", "data"],
+    });
+  }
+
+  async getSession(id: string): Promise<EventSession | null> {
+    const rows = await this.sessionRepo.executeQuery(
+      this.sessionRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<EventSession>(rows[0]?.data);
+  }
+
+  async listSessionsByEvent(eventId: string): Promise<EventSession[]> {
+    const rows = await this.sessionRepo.executeQuery(
+      this.sessionRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .orderBy("startsAt", "ASC")
+        .orderBy("id", "ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<EventSession>(r.data))
+      .filter((s): s is EventSession => s !== null);
+  }
+
+  async saveSessionRegistration(registration: SessionRegistration): Promise<void> {
+    await this.sessionRegistrationRepo.upsert(this.sessionRegistrationRow(registration), {
+      conflictColumns: ["id"],
+      updateColumns: ["sessionId", "eventId", "actorKey", "registration", "data"],
+    });
+  }
+
+  async getSessionRegistration(id: string): Promise<SessionRegistration | null> {
+    const rows = await this.sessionRegistrationRepo.executeQuery(
+      this.sessionRegistrationRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<SessionRegistration>(rows[0]?.data);
+  }
+
+  async getSessionRegistrationByActor(
+    sessionId: string,
+    key: string,
+  ): Promise<SessionRegistration | null> {
+    const rows = await this.sessionRegistrationRepo.executeQuery(
+      this.sessionRegistrationRepo
+        .query()
+        .select("data")
+        .where("sessionId", "=", sessionId)
+        .where("actorKey", "=", key)
+        .limit(1),
+    );
+    return parseData<SessionRegistration>(rows[0]?.data);
+  }
+
+  async listSessionRegistrationsBySession(sessionId: string): Promise<SessionRegistration[]> {
+    const rows = await this.sessionRegistrationRepo.executeQuery(
+      this.sessionRegistrationRepo
+        .query()
+        .select("data")
+        .where("sessionId", "=", sessionId)
+        .orderByExpression("data->>'createdAt' ASC")
+        .orderBy("id", "ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<SessionRegistration>(r.data))
+      .filter((r): r is SessionRegistration => r !== null);
+  }
+
+  async listSessionRegistrationsByActorOnEvent(
+    eventId: string,
+    key: string,
+  ): Promise<SessionRegistration[]> {
+    const rows = await this.sessionRegistrationRepo.executeQuery(
+      this.sessionRegistrationRepo
+        .query()
+        .select("data")
+        .where("eventId", "=", eventId)
+        .where("actorKey", "=", key)
+        .orderByExpression("data->>'createdAt' ASC")
+        .orderBy("id", "ASC")
+        .limit(500),
+    );
+    return rows
+      .map((r) => parseData<SessionRegistration>(r.data))
+      .filter((r): r is SessionRegistration => r !== null);
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

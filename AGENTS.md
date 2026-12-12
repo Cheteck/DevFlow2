@@ -56,6 +56,7 @@ Ces règles sont le socle. Elles changent rarement, et jamais seules.
 | `EventSeries` | Agrégat générateur Avenza (Phase 4) : règle structurée + défauts partagés copiés aux occurrences à leur création ; sans participation ni capacité propres | Événement parent, participation globale, pool de capacité partagé |
 | `Occurrence` | Instance d'événement d'une série, portée par un `AvanzaEvent` autonome (`seriesId` + `occurrenceIndex`) avec son cycle de vie, sa participation et sa capacité propres ; exception = ligne modifiée, règle inchangée | Événement ponctuel (`seriesId = null`, occurrence implicite Phase 1) |
 | `Session d'événement` | Sous-unité de programme d'une occurrence (Phase 4b), avec capacité propre seulement si réservation Booking déléguée (Phase 4c, autorité unique) | Créneau Booking (slot), inscription Event |
+| `Inscription de session` | Engagement distinct d'un acteur dans une session d'une occurrence (`SessionRegistration`, Phase 4b) : exige une participation **confirmée** à l'occurrence, capacité propre avec liste d'attente FIFO ; jamais fusionnée avec l'inscription Event | Inscription à l'événement (occurrence), réservation Booking |
 | `Provider System` | Ensemble des capacités **configurables et interchangeables** gouvernées par Imperia (logging, cache, storage, database, email, events, search, feature-flags) | Bootstrap Capability, Native Runtime Dependency |
 | `Bootstrap Capability` | Capacité nécessaire à l'initialisation, résolue avant les providers (SecretResolver, config loader, validation d'environnement, composition) | Provider System |
 | `Native Runtime Dependency` | API runtime stable utilisée directement sans port (`node:crypto`, `Date`, `process`, `Buffer`, `URL`) | Port/Adapter créé par réflexe |
@@ -95,5 +96,6 @@ Règle : tout nouveau terme métier rencontré doit être ajouté ici avant d'ê
 | 2026-12-09 | v2 | Lot 0 consolidation fondations : 5 `responsibilities.md` alignées sur le code réel (foundation, ui-runtime, bac-runtime, cache, schemas) + gabarit `library/responsibilities` ; `PACKAGES.md` corrigé | signal répété doc/code (audit fondations, plan R1) |
 | 2026-12-09 | v2 | Programme fondations Lots 0-4 clos comme audit/remédiation (validation ChatGPT, réserves P1/P2) ; ADR-0048..0052 acceptées sur arbitrage ChatGPT ; intégrations restantes aux chantiers propriétaires (pipeline 1C, D1/D2 server, hasher 1D, core→support, build mcp, pnpm check complet à rejouer) | décision mainteneur suivant arbitrage ChatGPT |
 | 2026-12-12 | v2 | §9 : ajout de `EventSeries`, `Occurrence` et `Session d'événement` (cadrage Phase 4 Avenza, `.project/reports/AVENZA-PHASE4-STUDY-2026-12-12.md`) | signal niveau 1 — cadrage Phase 4 arbitrage ChatGPT (GO P4.0, GO conditionnel P4.1) |
+| 2026-12-12 | v2 | §9 : ajout de `Inscription de session` (cadrage P4b, `.project/reports/AVENZA-PHASE4-STUDY-2026-12-12.md`) | signal niveau 1 — cadrage P4b arbitrage ChatGPT (GO P4b.0, HOLD P4b.2/b.3) |
 
 

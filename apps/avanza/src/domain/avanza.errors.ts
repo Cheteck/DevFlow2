@@ -98,6 +98,28 @@ export class SeriesIdempotencyConflictError extends Error {
   }
 }
 
+export class SessionNotFoundError extends Error {
+  constructor(sessionId: string) {
+    super(`Session introuvable : ${sessionId}`);
+    this.name = "SessionNotFoundError";
+  }
+}
+
+/** Conflit d'unicité d'identifiant de session (repository, P4b.0). */
+export class SessionAlreadyExistsError extends Error {
+  constructor(sessionId: string) {
+    super(`Session déjà existante : ${sessionId}`);
+    this.name = "SessionAlreadyExistsError";
+  }
+}
+
+export class SessionRegistrationNotFoundError extends Error {
+  constructor(registrationId: string) {
+    super(`Inscription de session introuvable : ${registrationId}`);
+    this.name = "SessionRegistrationNotFoundError";
+  }
+}
+
 export class DelegationRequiredError extends Error {
   constructor(message: string) {
     super(message);

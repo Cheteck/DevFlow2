@@ -3,8 +3,10 @@ import type {
   AvanzaEvent,
   EventFollow,
   EventSeries,
+  EventSession,
   Invitation,
   Participation,
+  SessionRegistration,
   SpaceCollaboration,
 } from "../../domain/avanza.model.js";
 
@@ -65,6 +67,30 @@ export interface AvanzaRepository {
   getSeries(id: string): Promise<EventSeries | null>;
   /** Occurrences d'une série, triées par départ puis identifiant. */
   listOccurrencesBySeries(seriesId: string): Promise<AvanzaEvent[]>;
+
+  /**
+   * Phase 4b : création de session + audit dans une seule transaction
+   * (tout ou rien). Lève `SessionAlreadyExistsError` si l'identifiant existe.
+   */
+  saveSessionWithAudit(session: EventSession, audit: AuditRecord): Promise<void>;
+  saveSession(session: EventSession): Promise<void>;
+  getSession(id: string): Promise<EventSession | null>;
+  /** Sessions d'une occurrence, triées par départ puis identifiant. */
+  listSessionsByEvent(eventId: string): Promise<EventSession[]>;
+
+  saveSessionRegistration(registration: SessionRegistration): Promise<void>;
+  getSessionRegistration(id: string): Promise<SessionRegistration | null>;
+  getSessionRegistrationByActor(
+    sessionId: string,
+    actorKey: string,
+  ): Promise<SessionRegistration | null>;
+  /** Inscriptions d'une session en ordre FIFO (createdAt, id) — base de la promotion. */
+  listSessionRegistrationsBySession(sessionId: string): Promise<SessionRegistration[]>;
+  /** Inscriptions d'un acteur sur toutes les sessions d'une occurrence (cascade P4b.2/3). */
+  listSessionRegistrationsByActorOnEvent(
+    eventId: string,
+    actorKey: string,
+  ): Promise<SessionRegistration[]>;
 
   saveFollow(follow: EventFollow): Promise<void>;
   deleteFollow(id: string): Promise<void>;

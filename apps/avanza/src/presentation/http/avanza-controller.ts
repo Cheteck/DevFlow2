@@ -26,6 +26,7 @@ import type {
   ActorReference,
   CreateEventInput,
   CreateSeriesInput,
+  CreateSessionInput,
   Intention,
   Presence,
 } from "../../domain/avanza.model.js";
@@ -41,6 +42,8 @@ import {
   ParticipationNotFoundError,
   SeriesIdempotencyConflictError,
   SeriesNotFoundError,
+  SessionAlreadyExistsError,
+  SessionNotFoundError,
 } from "../../application/avanza-application-errors.js";
 
 export const AVANZA_EVENT_CREATE = "avanza:event:create:tenant";
@@ -105,6 +108,7 @@ export class AvanzaController extends Controller {
       err instanceof CollaborationNotFoundError ||
       err instanceof InvitationNotFoundError ||
       err instanceof SeriesNotFoundError ||
+      err instanceof SessionNotFoundError ||
       err instanceof EventNotVisibleError
     ) {
       // EventNotVisible → 404 : ne pas révéler l'existence d'un événement privé.
@@ -112,6 +116,7 @@ export class AvanzaController extends Controller {
     }
     if (err instanceof InvalidEventTransitionError) return this.json({ error: err.message }, 409);
     if (err instanceof SeriesIdempotencyConflictError) return this.json({ error: err.message }, 409);
+    if (err instanceof SessionAlreadyExistsError) return this.json({ error: err.message }, 409);
     if (err instanceof AvanzaValidationError) return this.badRequest(err.message);
     if (err instanceof ForbiddenEventActionError || err instanceof DelegationRequiredError) {
       return this.json({ error: err.message }, 403);
@@ -244,6 +249,66 @@ export class AvanzaController extends Controller {
         cancelledOccurrences: result.cancelledOccurrences,
         alreadyCancelled: result.alreadyCancelled,
       });
+    });
+  }
+
+  /** Création de session sous une occurrence (P4b.1) : organisateur, event:manage. */
+  async createSession(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const input = bodyOf<CreateSessionInput>(req);
+      const session = await this.service.createSession(id, input as CreateSessionInput, {
+        actor: actorOf(req),
+      });
+      return this.json({ success: true, session }, 201);
+    });
+  }
+
+  /** Lecture des sessions d'une occurrence (P4b.1) : filtrée par visibilité, patron découverte. */
+  async listSessions(req: HttpRequest): Promise<HttpResponse> {
+    return this.unguarded(async () => {
+      const id = req.params?.["id"];
+      if (!id) return this.badRequest("Paramètre id manquant");
+      const sessions = await this.service.listSessionsVisible(
+        id,
+        req.principal ? actorOf(req) : null,
+      );
+      return this.json({ success: true, sessions });
+    });
+  }
+
+  /** Publication d'une session (P4b.1) : organisateur, event:manage. */
+  async publishSession(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const sessionId = req.params?.["sessionId"];
+      if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
+      const session = await this.service.publishSession(sessionId, { actor: actorOf(req) });
+      return this.json({ success: true, session });
+    });
+  }
+
+  /** Annulation d'une session (P4b.1) : organisateur, event:manage, idempotente. */
+  async cancelSession(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const sessionId = req.params?.["sessionId"];
+      if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
+      const result = await this.service.cancelSession(sessionId, { actor: actorOf(req) });
+      return this.json({ success: true, session: result.session, alreadyCancelled: result.alreadyCancelled });
+    });
+  }
+
+  /** Replanification d'une session bornée à la fenêtre de l'occurrence (P4b.1). */
+  async rescheduleSession(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const sessionId = req.params?.["sessionId"];
+      if (!sessionId) return this.badRequest("Paramètre sessionId manquant");
+      const body = bodyOf<{ startsAt?: string; endsAt?: string }>(req);
+      if (!body.startsAt || !body.endsAt) return this.badRequest("startsAt et endsAt requis");
+      const session = await this.service.rescheduleSession(sessionId, body.startsAt, body.endsAt, {
+        actor: actorOf(req),
+      });
+      return this.json({ success: true, session });
     });
   }
 
@@ -609,6 +674,11 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.post(`${base}/:id/invitations/:invitationId/revoke`, (req) =>
       controller.revokeInvitation(req),
     );
+    router.post(`${base}/:id/sessions`, (req) => controller.createSession(req));
+    router.get(`${base}/:id/sessions`, (req) => controller.listSessions(req));
+    router.post(`${base}/:id/sessions/:sessionId/publish`, (req) => controller.publishSession(req));
+    router.post(`${base}/:id/sessions/:sessionId/cancel`, (req) => controller.cancelSession(req));
+    router.post(`${base}/:id/sessions/:sessionId/reschedule`, (req) => controller.rescheduleSession(req));
     router.post(`${base}/:id/follow`, (req) => controller.followEvent(req));
     router.post(`${base}/:id/unfollow`, (req) => controller.unfollowEvent(req));
     router.get(`${prefix}/avanza/follows`, (req) => controller.listFollowedEvents(req));

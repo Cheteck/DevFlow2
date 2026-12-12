@@ -18,5 +18,8 @@ export {
   SeriesAlreadyExistsError,
   SeriesIdempotencyConflictError,
   SeriesNotFoundError,
+  SessionAlreadyExistsError,
+  SessionNotFoundError,
+  SessionRegistrationNotFoundError,
   UnknownActorTypeError,
 } from "../domain/avanza.errors.js";

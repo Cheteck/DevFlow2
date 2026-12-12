@@ -4,8 +4,10 @@ import type {
   AvanzaEvent,
   EventFollow,
   EventSeries,
+  EventSession,
   Invitation,
   Participation,
+  SessionRegistration,
   SpaceCollaboration,
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
@@ -13,6 +15,7 @@ import {
   EventNotFoundError,
   SeriesAlreadyExistsError,
   SeriesNotFoundError,
+  SessionAlreadyExistsError,
 } from "../domain/avanza.errors.js";
 
 /**
@@ -28,6 +31,8 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
   private follows = new Map<string, EventFollow>();
   private collaborations = new Map<string, SpaceCollaboration>();
   private series = new Map<string, EventSeries>();
+  private sessions = new Map<string, EventSession>();
+  private sessionRegistrations = new Map<string, SessionRegistration>();
   private audit: AuditRecord[] = [];
 
   async saveEvent(event: AvanzaEvent): Promise<void> {
@@ -168,6 +173,64 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
       .filter((e) => e.seriesId === seriesId)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id))
       .map((e) => structuredClone(e));
+  }
+
+  async saveSessionWithAudit(session: EventSession, audit: AuditRecord): Promise<void> {
+    if (this.sessions.has(session.id)) throw new SessionAlreadyExistsError(session.id);
+    this.sessions.set(session.id, structuredClone(session));
+    this.audit.push(structuredClone(audit));
+  }
+
+  async saveSession(session: EventSession): Promise<void> {
+    this.sessions.set(session.id, structuredClone(session));
+  }
+
+  async getSession(id: string): Promise<EventSession | null> {
+    const found = this.sessions.get(id);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listSessionsByEvent(eventId: string): Promise<EventSession[]> {
+    return [...this.sessions.values()]
+      .filter((s) => s.eventId === eventId)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id))
+      .map((s) => structuredClone(s));
+  }
+
+  async saveSessionRegistration(registration: SessionRegistration): Promise<void> {
+    this.sessionRegistrations.set(registration.id, structuredClone(registration));
+  }
+
+  async getSessionRegistration(id: string): Promise<SessionRegistration | null> {
+    const found = this.sessionRegistrations.get(id);
+    return found ? structuredClone(found) : null;
+  }
+
+  async getSessionRegistrationByActor(
+    sessionId: string,
+    key: string,
+  ): Promise<SessionRegistration | null> {
+    for (const r of this.sessionRegistrations.values()) {
+      if (r.sessionId === sessionId && actorKey(r.actor) === key) return structuredClone(r);
+    }
+    return null;
+  }
+
+  async listSessionRegistrationsBySession(sessionId: string): Promise<SessionRegistration[]> {
+    return [...this.sessionRegistrations.values()]
+      .filter((r) => r.sessionId === sessionId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .map((r) => structuredClone(r));
+  }
+
+  async listSessionRegistrationsByActorOnEvent(
+    eventId: string,
+    key: string,
+  ): Promise<SessionRegistration[]> {
+    return [...this.sessionRegistrations.values()]
+      .filter((r) => r.eventId === eventId && actorKey(r.actor) === key)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .map((r) => structuredClone(r));
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

@@ -214,7 +214,13 @@ export type AvanzaDomainEventType =
   | "avanza.collaboration.representative_added"
   | "avanza.collaboration.representative_removed"
   | "avanza.series.created"
-  | "avanza.series.cancelled";
+  | "avanza.series.cancelled"
+  | "avanza.session.created"
+  | "avanza.session.published"
+  | "avanza.session.cancelled"
+  | "avanza.session.registered"
+  | "avanza.session.promoted"
+  | "avanza.session.registration_cancelled";
 
 export interface AvanzaDomainEvent {
   id: string;
@@ -459,6 +465,67 @@ export interface SeriesOccurrenceSlot {
   index: number;
   startsAt: string;
   endsAt: string;
+}
+
+/**
+ * Phase 4b (D-B1..B12, étude AVENZA-PHASE4B) : `EventSession` est le
+ * programme élémentaire d'une occurrence — agrégat séparé, capacité propre
+ * interne en v1 (`capacityAuthority: "internal"`, contrat fermé préparant
+ * P4c sans aucun couplage Booking). `SessionRegistration` est l'entité
+ * d'inscription distincte (prérequis : participation confirmée à
+ * l'occurrence ; P4b.2 sous HOLD transactionnel).
+ */
+export type SessionStatus = "draft" | "published" | "cancelled";
+export type SessionCapacityAuthority = "internal";
+export type SessionRegistrationStatus = "confirmed" | "waitlisted" | "cancelled";
+
+export interface EventSession {
+  id: string;
+  /** Occurrence porteuse (AvanzaEvent.id). */
+  eventId: string;
+  title: string;
+  description?: string;
+  startsAt: string;
+  endsAt: string;
+  locationText?: string;
+  /** Références déclaratives du registre gouverné — aucun droit conféré. */
+  speakers: ActorReference[];
+  /** Capacité propre de la session (null = illimitée pour la session). */
+  capacity: number | null;
+  status: SessionStatus;
+  /** Autorité de capacité explicite v1 (Booking délégué seulement en P4c). */
+  capacityAuthority: SessionCapacityAuthority;
+  createdBy: ActorReference;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt?: string;
+}
+
+export interface SessionRegistration {
+  id: string;
+  sessionId: string;
+  /** Dénormalisé pour les requêtes par occurrence (cascade annulation participation). */
+  eventId: string;
+  actor: ActorReference;
+  registration: SessionRegistrationStatus;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt?: string;
+}
+
+export interface CreateSessionInput {
+  title: string;
+  description?: string;
+  startsAt: string;
+  endsAt: string;
+  locationText?: string;
+  speakers?: ActorReference[];
+  capacity?: number | null;
+}
+
+export interface CancelSessionResult {
+  session: EventSession;
+  alreadyCancelled: boolean;
 }
 
 export interface AuditRecord {

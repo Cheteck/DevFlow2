@@ -21,6 +21,7 @@ import type {
   ActorReference,
   CreateEventInput,
   CreateSeriesInput,
+  CreateSessionInput,
   Intention,
   Presence,
 } from "./domain/avanza.model.js";
@@ -133,6 +134,21 @@ export const MANIFEST = {
       version: "1.0.0",
       permissions: ["avanza:event:read:tenant"],
     },
+    {
+      id: "avanza.session.create",
+      version: "1.0.0",
+      permissions: ["avanza:event:manage:tenant"],
+    },
+    {
+      id: "avanza.session.publish",
+      version: "1.0.0",
+      permissions: ["avanza:event:manage:tenant"],
+    },
+    {
+      id: "avanza.session.cancel",
+      version: "1.0.0",
+      permissions: ["avanza:event:manage:tenant"],
+    },
   ],
   permissions: [
     "avanza:event:create:tenant",
@@ -171,6 +187,12 @@ export const MANIFEST = {
     "avanza.collaboration.representative_removed",
     "avanza.series.created",
     "avanza.series.cancelled",
+    "avanza.session.created",
+    "avanza.session.published",
+    "avanza.session.cancelled",
+    "avanza.session.registered",
+    "avanza.session.promoted",
+    "avanza.session.registration_cancelled",
   ],
   routes: { prefix: "/avanza" },
   experience: {
@@ -244,6 +266,21 @@ export class AvanzaServiceProvider {
     app.provideCapability("avanza.series.read", async (input) => {
       const inp = (input ?? {}) as { seriesId: string; actor?: ActorReference | null };
       return avanzaService.getSeriesVisible(inp.seriesId, inp.actor ?? null);
+    });
+
+    app.provideCapability("avanza.session.create", async (input) => {
+      const inp = input as { eventId: string; session: CreateSessionInput; actor: ActorReference };
+      return avanzaService.createSession(inp.eventId, inp.session, { actor: inp.actor });
+    });
+
+    app.provideCapability("avanza.session.publish", async (input) => {
+      const inp = input as { sessionId: string; actor: ActorReference };
+      return avanzaService.publishSession(inp.sessionId, { actor: inp.actor });
+    });
+
+    app.provideCapability("avanza.session.cancel", async (input) => {
+      const inp = input as { sessionId: string; actor: ActorReference };
+      return avanzaService.cancelSession(inp.sessionId, { actor: inp.actor });
     });
 
     app.provideCapability("avanza.event.list", async (input) => {
