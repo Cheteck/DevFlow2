@@ -15,5 +15,8 @@ export {
   InvalidEventTransitionError,
   InvitationNotFoundError,
   ParticipationNotFoundError,
+  SeriesAlreadyExistsError,
+  SeriesIdempotencyConflictError,
+  SeriesNotFoundError,
   UnknownActorTypeError,
 } from "../domain/avanza.errors.js";

@@ -110,8 +110,13 @@ export interface AvanzaEvent {
   locationText?: string;
   coverImageUrl?: string;
   language?: string;
-  /** Réservé D4 (séries récurrentes) : toujours null en Phase 1. */
+  /**
+   * Série récurrente (Phase 4, D-P4-1) : `null`/absent = événement
+   * ponctuel (occurrence implicite Phase 1) ; sinon `occurrenceIndex`
+   * est la position chronologique stable dans la série.
+   */
   seriesId?: string | null;
+  occurrenceIndex?: number | null;
   createdBy: ActorReference;
   owner: ActorReference;
   organizers: ActorReference[];
@@ -207,7 +212,9 @@ export type AvanzaDomainEventType =
   | "avanza.collaboration.declined"
   | "avanza.collaboration.revoked"
   | "avanza.collaboration.representative_added"
-  | "avanza.collaboration.representative_removed";
+  | "avanza.collaboration.representative_removed"
+  | "avanza.series.created"
+  | "avanza.series.cancelled";
 
 export interface AvanzaDomainEvent {
   id: string;
@@ -337,6 +344,106 @@ export interface ViewerAgendaEntry {
   relation: ViewerEventRelation;
   /** Présente quand la relation est `participant` (intention/inscription lisibles). */
   participation?: Participation;
+}
+
+/**
+ * Phase 4 (D-P4-1..13, étude AVENZA-PHASE4) : `EventSeries` est un agrégat
+ * générateur séparé — règle structurée + défauts partagés copiés aux
+ * occurrences à leur création. Il ne porte ni participation ni capacité
+ * propres : chaque occurrence reste un `AvanzaEvent` autonome.
+ */
+export type SeriesStatus = "active" | "cancelled";
+export type RecurrenceFreq = "daily" | "weekly";
+
+export interface RecurrenceRule {
+  freq: RecurrenceFreq;
+  /** Pas de répétition (>= 1). */
+  interval: number;
+  /** Semaines uniquement : jours ISO lun=1..dim=7 (défaut = jour du premier départ). */
+  byWeekday?: number[];
+  /** Borne inclusive sur l'instant de départ de chaque occurrence (ISO). */
+  until?: string;
+  /** Nombre maximal d'occurrences générées. Au moins un terminateur (until et/ou count) est requis. */
+  count?: number;
+}
+
+/** Défauts partagés copiés dans chaque occurrence à sa création (jamais propagés ensuite en v1). */
+export interface SeriesDefaults {
+  title: string;
+  description?: string;
+  category: string;
+  format: EventFormat;
+  locationText?: string;
+  coverImageUrl?: string;
+  language?: string;
+  /** Quota indépendant copié par occurrence (null = illimitée par occurrence). */
+  capacity: number | null;
+  accessPolicy: AccessPolicy;
+  owner: ActorReference;
+  organizers: ActorReference[];
+}
+
+export interface EventSeries {
+  id: string;
+  status: SeriesStatus;
+  rule: RecurrenceRule;
+  /** Fuseau IANA de la série (récurrence en heure murale, D-P4-4). */
+  timezone: string;
+  /** Premier départ (instant ISO du template). */
+  firstStartsAt: string;
+  /** Durée d'une occurrence en minutes (fin = départ + durée). */
+  durationMinutes: number;
+  defaults: SeriesDefaults;
+  createdBy: ActorReference;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt?: string;
+  /**
+   * Empreinte canonique de la commande de création (P4.1, idempotence) :
+   * un rejeu du même `seriesId` par le même propriétaire avec des
+   * paramètres différents est un conflit explicite, jamais un retour
+   * silencieux d'une série créée avec une autre règle.
+   */
+  creationFingerprint?: string;
+}
+
+export interface CreateSeriesInput {
+  /** Identifiant client optionnel (idempotence des rejeux/réseau) ; UUID serveur sinon. Ni `/` ni `:`. */
+  seriesId?: string;
+  rule: RecurrenceRule;
+  /** Fuseau IANA de la série (expansion en heure murale) — requis. */
+  timezone: string;
+  /** Premier départ (instant ISO du template). */
+  firstStartsAt: string;
+  /** Durée de chaque occurrence en minutes (> 0). */
+  durationMinutes: number;
+  /** Publication explicite des occurrences à la création (défaut false = draft). */
+  publishOccurrences?: boolean;
+  title: string;
+  description?: string;
+  category: string;
+  format: EventFormat;
+  locationText?: string;
+  coverImageUrl?: string;
+  language?: string;
+  capacity?: number | null;
+  accessPolicy?: AccessPolicyInput;
+  owner?: ActorReference;
+  organizers?: ActorReference[];
+}
+
+export interface CreateSeriesResult {
+  series: EventSeries;
+  occurrences: AvanzaEvent[];
+  /** true si la commande est un rejeu idempotent d'une création déjà persistée (aucune écriture ni fait émis). */
+  replayed: boolean;
+}
+
+/** Créneau d'occurrence produit par l'expansion de la règle (avant persistance). */
+export interface SeriesOccurrenceSlot {
+  index: number;
+  startsAt: string;
+  endsAt: string;
 }
 
 export interface AuditRecord {

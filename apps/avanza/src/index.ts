@@ -20,6 +20,7 @@ import { AvanzaService } from "./application/avanza.service.js";
 import type {
   ActorReference,
   CreateEventInput,
+  CreateSeriesInput,
   Intention,
   Presence,
 } from "./domain/avanza.model.js";
@@ -117,6 +118,11 @@ export const MANIFEST = {
       version: "1.0.0",
       permissions: ["avanza:event:manage:tenant"],
     },
+    {
+      id: "avanza.series.create",
+      version: "1.0.0",
+      permissions: ["avanza:event:create:tenant"],
+    },
   ],
   permissions: [
     "avanza:event:create:tenant",
@@ -153,6 +159,8 @@ export const MANIFEST = {
     "avanza.collaboration.revoked",
     "avanza.collaboration.representative_added",
     "avanza.collaboration.representative_removed",
+    "avanza.series.created",
+    "avanza.series.cancelled",
   ],
   routes: { prefix: "/avanza" },
   experience: {
@@ -211,6 +219,11 @@ export class AvanzaServiceProvider {
     app.provideCapability("avanza.event.create", async (input) => {
       const inp = input as { event: CreateEventInput; actor: ActorReference };
       return avanzaService.createEvent(inp.event, { actor: inp.actor });
+    });
+
+    app.provideCapability("avanza.series.create", async (input) => {
+      const inp = input as { series: CreateSeriesInput; actor: ActorReference };
+      return avanzaService.createSeries(inp.series, { actor: inp.actor });
     });
 
     app.provideCapability("avanza.event.list", async (input) => {

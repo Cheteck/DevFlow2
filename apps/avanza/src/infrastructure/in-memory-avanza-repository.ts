@@ -3,11 +3,13 @@ import type {
   AuditRecord,
   AvanzaEvent,
   EventFollow,
+  EventSeries,
   Invitation,
   Participation,
   SpaceCollaboration,
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
+import { SeriesAlreadyExistsError } from "../domain/avanza.errors.js";
 
 /**
  * Repository mémoire (tests, développement sans base, fallback explicite).
@@ -21,6 +23,7 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
   private invitations = new Map<string, Invitation>();
   private follows = new Map<string, EventFollow>();
   private collaborations = new Map<string, SpaceCollaboration>();
+  private series = new Map<string, EventSeries>();
   private audit: AuditRecord[] = [];
 
   async saveEvent(event: AvanzaEvent): Promise<void> {
@@ -102,6 +105,45 @@ export class InMemoryAvanzaRepository implements AvanzaRepository {
     return [...this.collaborations.values()]
       .filter((c) => c.eventId === eventId)
       .map((c) => structuredClone(c));
+  }
+
+  async saveSeriesWithOccurrences(
+    series: EventSeries,
+    occurrences: AvanzaEvent[],
+    audits: AuditRecord[],
+  ): Promise<void> {
+    // Atomicité par validation préalable complète : tout conflit d'unicité
+    // (série, occurrence du lot ou préexistante) rejette le lot entier sans
+    // écrire quoi que ce soit — jamais de série partiellement matérialisée.
+    if (this.series.has(series.id)) throw new SeriesAlreadyExistsError(series.id);
+    const batchIds = new Set<string>();
+    for (const occurrence of occurrences) {
+      if (batchIds.has(occurrence.id) || this.events.has(occurrence.id)) {
+        throw new SeriesAlreadyExistsError(occurrence.id);
+      }
+      batchIds.add(occurrence.id);
+    }
+    this.series.set(series.id, structuredClone(series));
+    for (const occurrence of occurrences) {
+      this.events.set(occurrence.id, structuredClone(occurrence));
+    }
+    for (const audit of audits) this.audit.push(structuredClone(audit));
+  }
+
+  async saveSeries(series: EventSeries): Promise<void> {
+    this.series.set(series.id, structuredClone(series));
+  }
+
+  async getSeries(id: string): Promise<EventSeries | null> {
+    const found = this.series.get(id);
+    return found ? structuredClone(found) : null;
+  }
+
+  async listOccurrencesBySeries(seriesId: string): Promise<AvanzaEvent[]> {
+    return [...this.events.values()]
+      .filter((e) => e.seriesId === seriesId)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id))
+      .map((e) => structuredClone(e));
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

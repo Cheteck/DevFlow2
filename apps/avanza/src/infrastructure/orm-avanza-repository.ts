@@ -14,11 +14,13 @@ import type {
   AuditRecord,
   AvanzaEvent,
   EventFollow,
+  EventSeries,
   Invitation,
   Participation,
   SpaceCollaboration,
 } from "../domain/avanza.model.js";
 import { actorKey } from "../domain/avanza.model.js";
+import { SeriesAlreadyExistsError } from "../domain/avanza.errors.js";
 
 class AvanzaEventRow extends Model {
   static override tableName = "avanza_events";
@@ -27,6 +29,17 @@ class AvanzaEventRow extends Model {
   declare status: string;
   declare category: string;
   declare startsAt?: string | null;
+  /** Colonne synchronisée Phase 4 (migration v1.004, indexée) — source de
+   *  vérité pour les requêtes par série ; le JSON `data` reste le modèle. */
+  declare seriesId?: string | null;
+  declare data?: unknown;
+}
+
+class AvanzaSeriesRow extends Model {
+  static override tableName = "avanza_series";
+  static override jsonFields = ["data"] as const;
+
+  declare status: string;
   declare data?: unknown;
 }
 
@@ -92,6 +105,7 @@ export class OrmAvanzaRepository
   private readonly followRepo: Repository<AvanzaFollowRow>;
   private readonly collaborationRepo: Repository<AvanzaCollaborationRow>;
   private readonly auditRepo: Repository<AvanzaAuditRow>;
+  private readonly seriesRepo: Repository<AvanzaSeriesRow>;
 
   constructor(db: DatabasePort) {
     super(db, AvanzaEventRow, "avanza_events", "id");
@@ -120,22 +134,42 @@ export class OrmAvanzaRepository
       "id",
     );
     this.auditRepo = new Repository<AvanzaAuditRow>(db, AvanzaAuditRow, "avanza_audit_log", "id");
+    this.seriesRepo = new Repository<AvanzaSeriesRow>(db, AvanzaSeriesRow, "avanza_series", "id");
+  }
+
+  private eventRow(event: AvanzaEvent): Record<string, unknown> {
+    return {
+      id: event.id,
+      status: event.status,
+      category: event.category,
+      startsAt: event.startsAt ?? null,
+      seriesId: event.seriesId ?? null,
+      data: JSON.stringify(event),
+    };
+  }
+
+  private seriesRow(series: EventSeries): Record<string, unknown> {
+    return {
+      id: series.id,
+      status: series.status,
+      data: JSON.stringify(series),
+    };
+  }
+
+  private auditRow(record: AuditRecord): Record<string, unknown> {
+    return {
+      id: record.id,
+      eventId: record.eventId ?? null,
+      action: record.action,
+      data: JSON.stringify(record),
+    };
   }
 
   async saveEvent(event: AvanzaEvent): Promise<void> {
-    await this.upsert(
-      {
-        id: event.id,
-        status: event.status,
-        category: event.category,
-        startsAt: event.startsAt ?? null,
-        data: JSON.stringify(event),
-      },
-      {
-        conflictColumns: ["id"],
-        updateColumns: ["status", "category", "startsAt", "data"],
-      },
-    );
+    await this.upsert(this.eventRow(event), {
+      conflictColumns: ["id"],
+      updateColumns: ["status", "category", "startsAt", "seriesId", "data"],
+    });
   }
 
   async getEvent(id: string): Promise<AvanzaEvent | null> {
@@ -295,6 +329,99 @@ export class OrmAvanzaRepository
     return rows
       .map((r) => parseData<Invitation>(r.data))
       .filter((i): i is Invitation => i !== null);
+  }
+
+  async saveSeries(series: EventSeries): Promise<void> {
+    await this.seriesRepo.upsert(this.seriesRow(series), {
+      conflictColumns: ["id"],
+      updateColumns: ["status", "data"],
+    });
+  }
+
+  async getSeries(id: string): Promise<EventSeries | null> {
+    const rows = await this.seriesRepo.executeQuery(
+      this.seriesRepo.query().select("data").where("id", "=", id).limit(1),
+    );
+    return parseData<EventSeries>(rows[0]?.data);
+  }
+
+  async listOccurrencesBySeries(seriesId: string): Promise<AvanzaEvent[]> {
+    // Colonne indexée synchronisée (migration v1.004) — pagination
+    // exhaustive par lots, comme listParticipationsByActor.
+    const PAGE_SIZE = 500;
+    const all: AvanzaEvent[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const rows = await this.executeQuery(
+        this.query()
+          .select("data")
+          .where("seriesId", "=", seriesId)
+          .orderBy("startsAt", "ASC")
+          .orderBy("id", "ASC")
+          .limit(PAGE_SIZE)
+          .offset(offset),
+      );
+      for (const row of rows) {
+        const parsed = parseData<AvanzaEvent>(row.data);
+        if (parsed) all.push(parsed);
+      }
+      if (rows.length < PAGE_SIZE) break;
+    }
+    return all;
+  }
+
+  /**
+   * Écriture atomique série + occurrences + audits (D-P4-5, preuve P4.0) :
+   * une seule transaction (`transactionWith`, précédent claimDueReminders).
+   * Conflit d'unicité (pré-check dans la transaction, ou violation PK sous
+   * concurrence) ⇒ rollback complet et `SeriesAlreadyExistsError` — jamais
+   * de série partiellement matérialisée. Les DomainEvents restent publiés
+   * post-commit par le service (best-effort documenté, hors transaction).
+   */
+  async saveSeriesWithOccurrences(
+    series: EventSeries,
+    occurrences: AvanzaEvent[],
+    audits: AuditRecord[],
+  ): Promise<void> {
+    const batchIds = new Set<string>();
+    for (const occurrence of occurrences) {
+      if (batchIds.has(occurrence.id)) throw new SeriesAlreadyExistsError(occurrence.id);
+      batchIds.add(occurrence.id);
+    }
+    const isUniqueViolation = (err: unknown): boolean => {
+      const code = (err as { code?: string })?.code;
+      const message = err instanceof Error ? err.message : String(err);
+      return code === "23505" || message.includes("duplicate key");
+    };
+    try {
+      await this.transactionWith(async (repoFor) => {
+        const seriesRepo = repoFor(AvanzaSeriesRow, "avanza_series", "id");
+        const eventsRepo = repoFor(AvanzaEventRow, "avanza_events", "id");
+        const auditRepo = repoFor(AvanzaAuditRow, "avanza_audit_log", "id");
+        const existingSeries = await seriesRepo.executeQuery(
+          seriesRepo.query().select("id").where("id", "=", series.id).limit(1),
+        );
+        if (existingSeries.length > 0) throw new SeriesAlreadyExistsError(series.id);
+        for (const occurrence of occurrences) {
+          const existingEvent = await eventsRepo.executeQuery(
+            eventsRepo.query().select("id").where("id", "=", occurrence.id).limit(1),
+          );
+          if (existingEvent.length > 0) {
+            throw new SeriesAlreadyExistsError(occurrence.id);
+          }
+        }
+        await seriesRepo.create(this.seriesRow(series));
+        for (const occurrence of occurrences) {
+          await eventsRepo.create(this.eventRow(occurrence));
+        }
+        for (const audit of audits) {
+          await auditRepo.create(this.auditRow(audit));
+        }
+      });
+    } catch (err) {
+      if (err instanceof SeriesAlreadyExistsError) throw err;
+      if (isUniqueViolation(err)) throw new SeriesAlreadyExistsError(series.id);
+      throw err;
+    }
   }
 
   async saveFollow(follow: EventFollow): Promise<void> {

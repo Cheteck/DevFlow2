@@ -89,6 +89,11 @@
       "id": "avanza.collaboration.revoke",
       "version": "1.0.0",
       "permissions": ["avanza:event:manage:tenant"]
+    },
+    {
+      "id": "avanza.series.create",
+      "version": "1.0.0",
+      "permissions": ["avanza:event:create:tenant"]
     }
   ],
   "permissions": [
@@ -125,7 +130,9 @@
     "avanza.collaboration.declined",
     "avanza.collaboration.revoked",
     "avanza.collaboration.representative_added",
-    "avanza.collaboration.representative_removed"
+    "avanza.collaboration.representative_removed",
+    "avanza.series.created",
+    "avanza.series.cancelled"
   ],
   "routes": { "prefix": "/avanza" },
   "experience": {

@@ -53,6 +53,13 @@ Ces règles sont le socle. Elles changent rarement, et jamais seules.
 | `AdminPageContribution` | Contrat de `@mosaix/contracts` décrivant une console administrative déclarée par un BAC, avec destination, permission et rendu | Sous-vue SSR (`BacDescriptor`) ou page publique d'authentification |
 | `Sous-vue` | Vue interne d'un BAC sélectionnée par `?view=`, avec politique SSR déclarée dans `config/shell.config.json` | Page autonome ou contribution d'administration |
 | `Dashboard du Space` | Module natif de Spaces de pilotage du Space actif (membres, modules, activité), alimenté par les capacités des BAC | Administration de la plateforme (Imperia) ou profil utilisateur |
+| `EventSeries` | Agrégat générateur Avenza (Phase 4) : règle structurée + défauts partagés copiés aux occurrences à leur création ; sans participation ni capacité propres | Événement parent, participation globale, pool de capacité partagé |
+| `Occurrence` | Instance d'événement d'une série, portée par un `AvanzaEvent` autonome (`seriesId` + `occurrenceIndex`) avec son cycle de vie, sa participation et sa capacité propres ; exception = ligne modifiée, règle inchangée | Événement ponctuel (`seriesId = null`, occurrence implicite Phase 1) |
+| `Session d'événement` | Sous-unité de programme d'une occurrence (Phase 4b), avec capacité propre seulement si réservation Booking déléguée (Phase 4c, autorité unique) | Créneau Booking (slot), inscription Event |
+| `Provider System` | Ensemble des capacités **configurables et interchangeables** gouvernées par Imperia (logging, cache, storage, database, email, events, search, feature-flags) | Bootstrap Capability, Native Runtime Dependency |
+| `Bootstrap Capability` | Capacité nécessaire à l'initialisation, résolue avant les providers (SecretResolver, config loader, validation d'environnement, composition) | Provider System |
+| `Native Runtime Dependency` | API runtime stable utilisée directement sans port (`node:crypto`, `Date`, `process`, `Buffer`, `URL`) | Port/Adapter créé par réflexe |
+| `Port métier` | Contrat exprimant un besoin métier/applicatif (`PasswordHasher`, `TokenSigner`) | `CryptoPort` générique qui recopie une API de bibliothèque |
 
 Règle : tout nouveau terme métier rencontré doit être ajouté ici avant d'être utilisé ailleurs. Signal de **niveau 1** — l'agent ajoute directement et le mentionne.
 
@@ -82,5 +89,11 @@ Règle : tout nouveau terme métier rencontré doit être ajouté ici avant d'ê
 | 2026-11-29 | v2 | §8 : commande `mosaix admin:create` (bootstrap `superadmin`, idempotent, fail-closed) ajoutée à `@mosaix/cli` | demande utilisateur |
 | 2026-11-29 | v2 | §8 : help CLI complet — `mosaix help` / `mosaix help <commande>`, alias `--help`/`-h`, `list` registry-backed groupé, descriptions sur toutes les commandes | demande utilisateur |
 | 2026-11-30 | v2 | §9 : ajout de `AdminPageContribution`, `Sous-vue` et `Dashboard du Space` ; aucun nouveau contrat créé | signal de niveau 1 — audit architectural des pages IJIDeals |
+| 2026-12-05 | v2 | §4 : règle de nommage sans ambiguïté avec l'existant (ex. `runtime-contracts` → `infrastructure-contracts`) | décision implicite de l'agent sur le nom d'un package |
+| 2026-12-05 | v2 | §4 : politique d'abstraction hexagonal pragmatique (YAGNI) — 3 catégories, 6 règles, cas clock/id/crypto/secrets/config ; §9 : 4 termes associés | recommandation utilisateur (sur-abstraction des dépendances techniques) |
+| 2026-12-09 | v2 | §7.9 : revérifier le HEAD du dépôt touché avant clôture et réintégrer tout commit concurrent (jamais d'écrasement/restore aveugle) | erreur de l'agent due au contexte (commit 73bc9e8 apparu pendant la refonte ORM, failli être écrasé) |
+| 2026-12-09 | v2 | Lot 0 consolidation fondations : 5 `responsibilities.md` alignées sur le code réel (foundation, ui-runtime, bac-runtime, cache, schemas) + gabarit `library/responsibilities` ; `PACKAGES.md` corrigé | signal répété doc/code (audit fondations, plan R1) |
+| 2026-12-09 | v2 | Programme fondations Lots 0-4 clos comme audit/remédiation (validation ChatGPT, réserves P1/P2) ; ADR-0048..0052 acceptées sur arbitrage ChatGPT ; intégrations restantes aux chantiers propriétaires (pipeline 1C, D1/D2 server, hasher 1D, core→support, build mcp, pnpm check complet à rejouer) | décision mainteneur suivant arbitrage ChatGPT |
+| 2026-12-12 | v2 | §9 : ajout de `EventSeries`, `Occurrence` et `Session d'événement` (cadrage Phase 4 Avenza, `.project/reports/AVENZA-PHASE4-STUDY-2026-12-12.md`) | signal niveau 1 — cadrage Phase 4 arbitrage ChatGPT (GO P4.0, GO conditionnel P4.1) |
 
 

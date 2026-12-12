@@ -2,6 +2,7 @@ import type {
   AuditRecord,
   AvanzaEvent,
   EventFollow,
+  EventSeries,
   Invitation,
   Participation,
   SpaceCollaboration,
@@ -37,6 +38,22 @@ export interface AvanzaRepository {
   saveCollaboration(collaboration: SpaceCollaboration): Promise<void>;
   getCollaboration(id: string): Promise<SpaceCollaboration | null>;
   listCollaborations(eventId: string): Promise<SpaceCollaboration[]>;
+
+  /**
+   * Phase 4 : persistance atomique série + occurrences + audits — tout ou
+   * rien (jamais de série partiellement matérialisée, D-P4-5). Lève
+   * `SeriesAlreadyExistsError` si l'identifiant de série (ou un identifiant
+   * d'occurrence du lot) existe déjà ; dans ce cas rien n'est écrit.
+   */
+  saveSeriesWithOccurrences(
+    series: EventSeries,
+    occurrences: AvanzaEvent[],
+    audits: AuditRecord[],
+  ): Promise<void>;
+  saveSeries(series: EventSeries): Promise<void>;
+  getSeries(id: string): Promise<EventSeries | null>;
+  /** Occurrences d'une série, triées par départ puis identifiant. */
+  listOccurrencesBySeries(seriesId: string): Promise<AvanzaEvent[]>;
 
   saveFollow(follow: EventFollow): Promise<void>;
   deleteFollow(id: string): Promise<void>;

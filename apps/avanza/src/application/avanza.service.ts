@@ -8,18 +8,23 @@ import {
 import type {
   ActorContext,
   ActorReference,
+  AuditRecord,
   AvanzaDomainEvent,
   AvanzaDomainEventType,
   AvanzaEvent,
   CreateEventInput,
+  CreateSeriesInput,
+  CreateSeriesResult,
   DiscoveryQuery,
   DiscoveryResult,
   EventFollow,
+  EventSeries,
   Intention,
   CollaborationKind,
   Invitation,
   Participation,
   Presence,
+  AccessPolicy,
   SpaceCollaboration,
   ViewerAgendaEntry,
   ViewerAgendaQuery,
@@ -52,7 +57,14 @@ import {
   ForbiddenEventActionError,
   InvitationNotFoundError,
   ParticipationNotFoundError,
+  SeriesAlreadyExistsError,
+  SeriesIdempotencyConflictError,
 } from "../domain/avanza.errors.js";
+import {
+  assertValidIanaTimezone,
+  expandRecurrence,
+  occurrenceIdFor,
+} from "../domain/recurrence.js";
 
 export interface AvanzaServiceOptions {
   /**
@@ -1132,6 +1144,279 @@ export class AvanzaService {
       (a, b) =>
         a.event.startsAt.localeCompare(b.event.startsAt) || a.event.id.localeCompare(b.event.id),
     );
+  }
+
+  /**
+   * Empreinte canonique de la commande de création de série (idempotence
+   * P4.1) : construite sur les valeurs RÉSOLUES (politique résolue, dates
+   * normalisées) pour qu'un rejeu syntaxiquement différent mais
+   * sémantiquement identique reste un rejeu, et tout écart réel un conflit.
+   */
+  private seriesCreationFingerprint(params: {
+    rule: CreateSeriesInput["rule"];
+    timezone: string;
+    firstStartsAt: string;
+    durationMinutes: number;
+    publishOccurrences: boolean;
+    title: string;
+    description?: string;
+    category: string;
+    format: CreateSeriesInput["format"];
+    locationText?: string;
+    coverImageUrl?: string;
+    language?: string;
+    capacity: number | null;
+    accessPolicy: AccessPolicy;
+    owner: ActorReference;
+    organizers: ActorReference[];
+  }): string {
+    const canonical = {
+      rule: {
+        freq: params.rule.freq,
+        interval: params.rule.interval,
+        byWeekday: params.rule.byWeekday ? [...params.rule.byWeekday].sort((a, b) => a - b) : null,
+        until: params.rule.until ? new Date(params.rule.until).toISOString() : null,
+        count: params.rule.count ?? null,
+      },
+      timezone: params.timezone,
+      firstStartsAt: new Date(params.firstStartsAt).toISOString(),
+      durationMinutes: params.durationMinutes,
+      publishOccurrences: params.publishOccurrences,
+      defaults: {
+        title: params.title,
+        description: params.description ?? null,
+        category: params.category,
+        format: params.format,
+        locationText: params.locationText ?? null,
+        coverImageUrl: params.coverImageUrl ?? null,
+        language: params.language ?? null,
+        capacity: params.capacity,
+        accessPolicy: params.accessPolicy,
+        owner: actorKey(params.owner),
+        organizers: params.organizers.map(actorKey),
+      },
+    };
+    return crypto.createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+  }
+
+  /**
+   * Rejeu idempotent d'une série déjà persistée (porte P4.1) : même
+   * propriétaire + même empreinte ⇒ retour de l'existant sans écriture ni
+   * fait émis ; autre propriétaire ⇒ refus générique sans divulgation ;
+   * mêmes identifiants mais paramètres divergents ⇒ conflit explicite.
+   */
+  private async resolveSeriesReplay(
+    existing: EventSeries,
+    expected: { owner: ActorReference; fingerprint: string },
+  ): Promise<CreateSeriesResult> {
+    if (!actorEquals(existing.defaults.owner, expected.owner)) {
+      throw new ForbiddenEventActionError("Création de série refusée.");
+    }
+    if (existing.creationFingerprint && existing.creationFingerprint !== expected.fingerprint) {
+      throw new SeriesIdempotencyConflictError(existing.id);
+    }
+    return {
+      series: existing,
+      occurrences: await this.repository.listOccurrencesBySeries(existing.id),
+      replayed: true,
+    };
+  }
+
+  /**
+   * Création d'une série récurrente (Phase 4 P4.1) : expansion bornée en
+   * heure murale, matérialisation transactionnelle des occurrences
+   * (défauts copiés à la création, quotas indépendants), publication
+   * explicite au choix du créateur (défaut draft), faits émis APRÈS commit
+   * uniquement (best-effort tracé, jamais avant persistance). Idempotence :
+   * `seriesId` client + IDs d'occurrence déterministes ; rejeu concurrent
+   * rattrapé par relecture + contrôles ci-dessus. La série n'a ni
+   * participation ni capacité propres — chaque occurrence reste un Event.
+   */
+  async createSeries(
+    input: CreateSeriesInput,
+    context: ActorContext,
+  ): Promise<CreateSeriesResult> {
+    const actor = context.actor;
+    assertRegisteredActor(actor);
+    await this.assertDelegation(actor);
+    if (!input.title?.trim()) throw new AvanzaValidationError("title requis.");
+    if (!input.category?.trim()) throw new AvanzaValidationError("category requise.");
+    if (!["in_person", "online", "hybrid"].includes(input.format)) {
+      throw new AvanzaValidationError("format invalide : in_person | online | hybrid.");
+    }
+    if (
+      input.capacity !== undefined &&
+      input.capacity !== null &&
+      (!Number.isInteger(input.capacity) || input.capacity <= 0)
+    ) {
+      throw new AvanzaValidationError("capacity doit être un entier > 0 ou null (illimitée).");
+    }
+    if (!input.timezone?.trim()) {
+      throw new AvanzaValidationError(
+        "timezone requis pour une série (récurrence en heure murale, jamais de fuseau deviné).",
+      );
+    }
+    assertValidIanaTimezone(input.timezone);
+    if (input.seriesId !== undefined && (input.seriesId.trim() === "" || /[/:]/.test(input.seriesId))) {
+      throw new AvanzaValidationError(
+        "seriesId client invalide : non vide, sans '/' ni ':' (sûreté de routage).",
+      );
+    }
+    const seriesId = input.seriesId?.trim() || crypto.randomUUID();
+    const owner = input.owner ?? {
+      actorType: actor.representedActor?.actorType ?? actor.actorType,
+      actorId: actor.representedActor?.actorId ?? actor.actorId,
+    };
+    const allowedOwnerKeys = new Set([
+      `${actor.actorType}:${actor.actorId}`,
+      ...(actor.representedActor
+        ? [`${actor.representedActor.actorType}:${actor.representedActor.actorId}`]
+        : []),
+    ]);
+    if (!allowedOwnerKeys.has(`${owner.actorType}:${owner.actorId}`)) {
+      throw new AvanzaValidationError(
+        "owner doit être l'acteur effectif ou l'acteur représenté délégué.",
+      );
+    }
+    assertRegisteredActor(owner);
+    const organizers = input.organizers?.length ? input.organizers : [owner];
+    for (const o of organizers) assertRegisteredActor(o);
+    const accessPolicy = resolveAccessPolicy(input.accessPolicy);
+    const capacity = input.capacity ?? null;
+    const publish = input.publishOccurrences ?? false;
+    const slots = expandRecurrence(
+      input.rule,
+      input.timezone,
+      input.firstStartsAt,
+      input.durationMinutes,
+    );
+    const fingerprint = this.seriesCreationFingerprint({
+      rule: input.rule,
+      timezone: input.timezone,
+      firstStartsAt: input.firstStartsAt,
+      durationMinutes: input.durationMinutes,
+      publishOccurrences: publish,
+      title: input.title,
+      description: input.description,
+      category: input.category,
+      format: input.format,
+      locationText: input.locationText,
+      coverImageUrl: input.coverImageUrl,
+      language: input.language,
+      capacity,
+      accessPolicy,
+      owner,
+      organizers,
+    });
+
+    return this.withEventLock(seriesId, async () => {
+      const existing = await this.repository.getSeries(seriesId);
+      if (existing) return this.resolveSeriesReplay(existing, { owner, fingerprint });
+
+      const now = new Date().toISOString();
+      const series: EventSeries = {
+        id: seriesId,
+        status: "active",
+        rule: {
+          freq: input.rule.freq,
+          interval: input.rule.interval,
+          ...(input.rule.byWeekday ? { byWeekday: [...input.rule.byWeekday] } : {}),
+          ...(input.rule.until ? { until: input.rule.until } : {}),
+          ...(input.rule.count !== undefined ? { count: input.rule.count } : {}),
+        },
+        timezone: input.timezone,
+        firstStartsAt: new Date(input.firstStartsAt).toISOString(),
+        durationMinutes: input.durationMinutes,
+        defaults: {
+          title: input.title,
+          description: input.description,
+          category: input.category,
+          format: input.format,
+          locationText: input.locationText,
+          coverImageUrl: input.coverImageUrl,
+          language: input.language,
+          capacity,
+          accessPolicy,
+          owner,
+          organizers,
+        },
+        createdBy: actor,
+        createdAt: now,
+        updatedAt: now,
+        creationFingerprint: fingerprint,
+      };
+      const occurrences: AvanzaEvent[] = slots.map((slot) => ({
+        id: occurrenceIdFor(seriesId, slot.index),
+        title: input.title,
+        description: input.description,
+        category: input.category,
+        format: input.format,
+        startsAt: slot.startsAt,
+        endsAt: slot.endsAt,
+        timezone: input.timezone,
+        locationText: input.locationText,
+        coverImageUrl: input.coverImageUrl,
+        language: input.language,
+        seriesId,
+        occurrenceIndex: slot.index,
+        createdBy: actor,
+        owner,
+        organizers,
+        status: publish ? "published" : "draft",
+        accessPolicy,
+        capacity,
+        publishedAt: publish ? now : undefined,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      const audits: AuditRecord[] = [
+        {
+          id: crypto.randomUUID(),
+          actor,
+          action: "series.created",
+          at: now,
+          details: { seriesId, occurrenceCount: occurrences.length, published: publish },
+        },
+        ...occurrences.map((occurrence) => ({
+          id: crypto.randomUUID(),
+          eventId: occurrence.id,
+          actor,
+          action: "event.created",
+          at: now,
+          details: { title: occurrence.title, seriesId },
+        })),
+      ];
+
+      try {
+        await this.repository.saveSeriesWithOccurrences(series, occurrences, audits);
+      } catch (err) {
+        if (err instanceof SeriesAlreadyExistsError) {
+          // Perdant d'une création concurrente (autre instance/processus) :
+          // relecture + mêmes contrôles qu'un rejeu explicite, jamais
+          // de retour aveugle de l'existant.
+          const raced = await this.repository.getSeries(seriesId);
+          if (raced) return this.resolveSeriesReplay(raced, { owner, fingerprint });
+        }
+        throw err;
+      }
+
+      // Faits APRÈS commit uniquement (best-effort tracé par recordEvent) :
+      // un échec de publication ne remet jamais en cause la persistance.
+      await this.recordEvent("avanza.series.created", series.id, actor, {
+        occurrenceCount: occurrences.length,
+        published: publish,
+      });
+      for (const occurrence of occurrences) {
+        await this.recordEvent("avanza.event.created", occurrence.id, actor, {
+          title: occurrence.title,
+          seriesId,
+        });
+        if (publish) {
+          await this.recordEvent("avanza.event.published", occurrence.id, actor, { seriesId });
+        }
+      }
+      return { series, occurrences, replayed: false };
+    });
   }
 
   /**

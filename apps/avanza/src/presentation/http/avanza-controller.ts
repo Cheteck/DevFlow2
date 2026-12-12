@@ -25,6 +25,7 @@ import type { AvanzaService } from "../../application/avanza.service.js";
 import type {
   ActorReference,
   CreateEventInput,
+  CreateSeriesInput,
   Intention,
   Presence,
 } from "../../domain/avanza.model.js";
@@ -38,6 +39,7 @@ import {
   InvalidEventTransitionError,
   InvitationNotFoundError,
   ParticipationNotFoundError,
+  SeriesIdempotencyConflictError,
 } from "../../application/avanza-application-errors.js";
 
 export const AVANZA_EVENT_CREATE = "avanza:event:create:tenant";
@@ -107,6 +109,7 @@ export class AvanzaController extends Controller {
       return this.notFound(err instanceof EventNotVisibleError ? "Not Found" : err.message);
     }
     if (err instanceof InvalidEventTransitionError) return this.json({ error: err.message }, 409);
+    if (err instanceof SeriesIdempotencyConflictError) return this.json({ error: err.message }, 409);
     if (err instanceof AvanzaValidationError) return this.badRequest(err.message);
     if (err instanceof ForbiddenEventActionError || err instanceof DelegationRequiredError) {
       return this.json({ error: err.message }, 403);
@@ -188,6 +191,25 @@ export class AvanzaController extends Controller {
         actor: actorOf(req),
       });
       return this.json({ success: true, event }, 201);
+    });
+  }
+
+  /**
+   * Création de série récurrente (Phase 4 P4.1) : principal dérivé du
+   * contexte authentifié (jamais du payload), permission event:create.
+   * Rejeu idempotent ⇒ 200 sans écriture ; création ⇒ 201 ; conflit
+   * d'idempotence (paramètres divergents) ⇒ 409.
+   */
+  async createSeries(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_CREATE, async () => {
+      const input = bodyOf<CreateSeriesInput>(req);
+      const result = await this.service.createSeries(input as CreateSeriesInput, {
+        actor: actorOf(req),
+      });
+      return this.json(
+        { success: true, series: result.series, occurrences: result.occurrences, replayed: result.replayed },
+        result.replayed ? 200 : 201,
+      );
     });
   }
 
@@ -557,6 +579,7 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
     router.post(`${base}/:id/unfollow`, (req) => controller.unfollowEvent(req));
     router.get(`${prefix}/avanza/follows`, (req) => controller.listFollowedEvents(req));
     router.get(`${prefix}/avanza/agenda`, (req) => controller.listViewerAgenda(req));
+    router.post(`${prefix}/avanza/series`, (req) => controller.createSeries(req));
     router.get(`${base}/:id/publications`, (req) => controller.listEventPublications(req));
     router.post(`${base}/:id/collaborations`, (req) => controller.inviteSpace(req));
     router.post(`${base}/:id/collaborations/request`, (req) => controller.requestCollaboration(req));

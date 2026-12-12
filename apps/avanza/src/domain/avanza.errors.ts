@@ -66,6 +66,38 @@ export class CollaborationNotFoundError extends Error {
   }
 }
 
+export class SeriesNotFoundError extends Error {
+  constructor(seriesId: string) {
+    super(`Série introuvable : ${seriesId}`);
+    this.name = "SeriesNotFoundError";
+  }
+}
+
+/**
+ * Conflit d'unicité de série (idempotence P4.1, D-P4-5) : levée par le
+ * repository quand l'identifiant existe déjà. Le service distingue ensuite
+ * même-propriétaire (retour de l'existant) vs autre propriétaire (rejet
+ * sans divulgation) — le message ne doit jamais exposer la série existante.
+ */
+export class SeriesAlreadyExistsError extends Error {
+  constructor(seriesId: string) {
+    super(`Série déjà existante : ${seriesId}`);
+    this.name = "SeriesAlreadyExistsError";
+  }
+}
+
+/**
+ * Rejeu d'un `seriesId` par son propriétaire avec des paramètres de
+ * création différents (empreinte divergente) : conflit explicite, la série
+ * existante n'est ni retournée ni modifiée (P4.1, critère ChatGPT).
+ */
+export class SeriesIdempotencyConflictError extends Error {
+  constructor(seriesId: string) {
+    super(`Conflit d'idempotence de série : paramètres divergents pour ${seriesId}`);
+    this.name = "SeriesIdempotencyConflictError";
+  }
+}
+
 export class DelegationRequiredError extends Error {
   constructor(message: string) {
     super(message);
