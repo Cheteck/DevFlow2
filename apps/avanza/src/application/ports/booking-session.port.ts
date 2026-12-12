@@ -65,4 +65,12 @@ export interface BookingSessionPort {
   withdrawResource(resourceId: string, actorId: string): Promise<void>;
   /** P4c.3 — annulation idempotente d'une réservation (acteur = client ou fournisseur). */
   cancelReservation(reservationId: string, actorId: string): Promise<void>;
+
+  /**
+   * Phase 5 P5.3.3 — nombre de confirmations de paiement durables du slot
+   * (source Booking uniquement, aucune donnée Shifty). Optionnel dans le
+   * contrat : absent ou en échec ⇒ reporting dégradé explicite
+   * (`booking-payments` unavailable), jamais un zéro simulé.
+   */
+  countPaymentConfirmationsBySlot?(args: { slotId: string }): Promise<number>;
 }

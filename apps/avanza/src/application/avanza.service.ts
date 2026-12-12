@@ -2729,6 +2729,9 @@ export class AvanzaService {
     const sessions = await this.repository.listSessionsByEvent(event.id);
     const sessionEntries: import("../domain/avanza.model.js").EventReportSessionEntry[] = [];
     let delegatedStatus: import("../domain/avanza.model.js").ReportSourceStatus | null = null;
+    // Phase 5 P5.3.3 : source paiements séparée (complétude propre) — un
+    // échec de comptage des confirmations ne dégrade pas les réservations.
+    let paymentStatus: import("../domain/avanza.model.js").ReportSourceStatus | null = null;
     for (const session of sessions) {
       if (session.capacityAuthority === "internal") {
         const regs = await this.repository.listSessionRegistrationsBySession(session.id);
@@ -2747,23 +2750,27 @@ export class AvanzaService {
       const commitment = await this.repository.getCommitmentBySession(session.id);
       if (!commitment) {
         delegatedStatus = { source: "booking-reservations", status: "unavailable", detail: `commitment absent pour ${session.id}` };
+        paymentStatus = { source: "booking-payments", status: "unavailable", detail: `commitment absent pour ${session.id}` };
         sessionEntries.push({
           sessionId: session.id,
           title: session.title,
           status: session.status,
           authority: session.capacityAuthority,
           countsByStatus: {},
+          paymentConfirmedCount: null,
         });
         continue;
       }
       if (!this.bookingSessionPort) {
         delegatedStatus = { source: "booking-reservations", status: "unavailable", detail: "port Booking indisponible" };
+        paymentStatus = { source: "booking-payments", status: "unavailable", detail: "port Booking indisponible" };
         sessionEntries.push({
           sessionId: session.id,
           title: session.title,
           status: session.status,
           authority: session.capacityAuthority,
           countsByStatus: {},
+          paymentConfirmedCount: null,
         });
         continue;
       }
@@ -2779,12 +2786,38 @@ export class AvanzaService {
         for (const v of this.assertValidReservationViews(views)) {
           counts[v.status] = (counts[v.status] ?? 0) + 1;
         }
+        // P5.3.3 : état de paiement via la seule source Booking (confirmations
+        // durables du slot) — absence de capacité ou échec ⇒ null + source
+        // booking-payments unavailable, comptages de réservations préservés.
+        let paymentConfirmedCount: number | null = null;
+        if (this.bookingSessionPort.countPaymentConfirmationsBySlot) {
+          try {
+            paymentConfirmedCount = await this.withDelegationReadTimeout(() =>
+              this.bookingSessionPort!.countPaymentConfirmationsBySlot!({
+                slotId: commitment.slotId,
+              }),
+            );
+          } catch (err) {
+            paymentStatus = {
+              source: "booking-payments",
+              status: "unavailable",
+              detail: err instanceof Error ? err.message : String(err),
+            };
+          }
+        } else {
+          paymentStatus = {
+            source: "booking-payments",
+            status: "unavailable",
+            detail: "lecture des confirmations de paiement absente du port Booking",
+          };
+        }
         sessionEntries.push({
           sessionId: session.id,
           title: session.title,
           status: session.status,
           authority: session.capacityAuthority,
           countsByStatus: counts,
+          paymentConfirmedCount,
         });
       } catch (err) {
         delegatedStatus = {
@@ -2792,12 +2825,18 @@ export class AvanzaService {
           status: "unavailable",
           detail: err instanceof Error ? err.message : String(err),
         };
+        paymentStatus = {
+          source: "booking-payments",
+          status: "unavailable",
+          detail: "lecture des réservations déléguées indisponible",
+        };
         sessionEntries.push({
           sessionId: session.id,
           title: session.title,
           status: session.status,
           authority: session.capacityAuthority,
           countsByStatus: {},
+          paymentConfirmedCount: null,
         });
       }
     }
@@ -2805,6 +2844,10 @@ export class AvanzaService {
     if (delegatedStatus) sources.push(delegatedStatus);
     else if (sessions.some((s) => s.capacityAuthority === "booking")) {
       sources.push({ source: "booking-reservations", status: "ok" });
+    }
+    if (paymentStatus) sources.push(paymentStatus);
+    else if (sessions.some((s) => s.capacityAuthority === "booking")) {
+      sources.push({ source: "booking-payments", status: "ok" });
     }
 
     const collaborations = await this.repository.listCollaborations(event.id);

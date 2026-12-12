@@ -136,6 +136,14 @@ export function createBookingSessionPort(db: DatabasePort): BookingSessionPort {
           return mapBookingError(err);
         }
       },
+      // P5.3.3 : comptage des confirmations durables (source Booking seule).
+      async countPaymentConfirmationsBySlot(args) {
+        try {
+          return await booking.countPaymentConfirmationsBySlot(args.slotId);
+        } catch (err) {
+          return mapBookingError(err);
+        }
+      },
       async ensureSessionSlot(args) {
         try {
           const existing = (await booking.listSlots({ providerId: args.providerId })).find(

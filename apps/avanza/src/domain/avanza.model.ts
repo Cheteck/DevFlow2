@@ -573,6 +573,13 @@ export interface EventReportSessionEntry {
   authority: SessionCapacityAuthority;
   /** Comptages par statut (internes ou Booking selon l'autorité). */
   countsByStatus: Record<string, number>;
+  /**
+   * Phase 5 P5.3.3 : confirmations de paiement durables du slot via la
+   * source Booking uniquement (aucune donnée Shifty copiée). `null` =
+   * source indisponible/absente — signalé aussi par la source
+   * `booking-payments` du rapport, jamais présenté comme zéro.
+   */
+  paymentConfirmedCount?: number | null;
 }
 
 export interface EventReport {
