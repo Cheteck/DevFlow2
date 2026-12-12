@@ -102,6 +102,24 @@ Preuves :
 
 **Restant en HOLD** : P4c.2b (dégradation/indisponibilité Booking en lecture : timeouts, réponses invalides — preuve systématique qu’aucune panne ne devient liste vide ni disponibilité fictive) et P4c.3 (exécution reprenable des compensations).
 
+**Verdict ChatGPT revue P4c.2b (2026-12-12) : GO commit.** La réserve P1 (timeouts, indisponibilités, réponses invalides, erreurs transitoires) est levée sur les preuves ; pas de circuit breaker exigé à ce stade (le timeout borne déjà l’attente) ; distinction timeout/réseau/invalide conservée en cause interne sans multiplier les erreurs publiques ; le rejeu idempotent contournant le re-contrôle d’éligibilité doit rester limité au rejeu exact de la réservation existante (sémantique documentée P4c.0). P4c.3 reste en HOLD : les réservations Booking actives après annulation Avenza ne seront closes que par les compensations.
+
+## 7. P4c.2b implémentée (2026-12-12) — dégradation explicite
+
+Commit P4c.2a : `63f07a5`.
+
+- **Lectures déléguées bornées** (`delegationReadTimeoutMs`, défaut 5 s, optionnel au service) : dépassement ⇒ `BookingUnavailableError` typée (HTTP 503) ; vues malformées du reader (non-tableau, champs requis absents) ⇒ même erreur « réponse invalide » ; erreurs brutes du port (réseau/pilote) converties en `BookingUnavailableError` conservant le message d’origine ; erreurs métier déjà typées (403/400 mappées par le wiring) traversent inchangées. Le wiring mappe désormais toute erreur Booking non métier en `BookingUnavailableError` (fini le `throw err` brut des chemins déclaration/suspension).
+- **Éligibilité Booking bornée** (`eligibilityTimeoutMs`, défaut 5 s) : tout échec ou dépassement du `SessionEligibilityPort` devient `ResourceForbiddenError` fail-closed **avant** consommation de capacité ; port absent inchangé (fail-closed déjà P4c.0).
+
+Preuves :
+- Unitaires Booking (**3**) : port qui lève ⇒ refus typé sans consommation ; port lent (200 ms pour 20 ms de borne) ⇒ refus en < 150 ms, capacité intacte ; nominal dans les délais ⇒ confirmée.
+- Unitaires Avenza (**6**) : timeout ⇒ `BookingUnavailableError` rapide (< 120 ms pour borne 20 ms) ; réponse malformée ⇒ erreur « invalide » ; erreur brute ⇒ convertie (message conservé, jamais de vide) ; erreur métier 403 préservée telle quelle ; nominal inchangé ; HTTP 503 sur panne simulée.
+- **Base réelle via wiring Shell** (port ralenti artificiellement à 300 ms devant les vrais services) : lecture déléguée ⇒ `BookingUnavailableError` en 61–65 ms (borne 50 ms) ; réservation Booking avec éligibilité ralentie ⇒ `ResourceForbiddenError`, `reservedCount` vérifié à 0 en base ; lecture nominale restaurée ensuite ; nettoyage vérifié.
+- **Navigateur réel** : relecture nominale post-changements — session déléguée retrouvée via la découverte d’événements, `GET registrations` organisateur ⇒ 200 `source:"booking"` avec la réservation `confirmed` de la session (toujours visible tant que la compensation P4c.3 n’a pas tourné — état `release_pending` assumé), zéro erreur console.
+- Suites : Booking **62/62**, Avenza **134/134** (128 + 6 P4c.2b).
+
+**Restant en HOLD** : P4c.3 (exécution reprenable des compensations : progression persistée par étape, reprise après panne entre étapes, rejeux sans double effet).
+
 **Verdict ChatGPT revue P4c.2a (2026-12-12) : GO commit.** « La frontière entre P4c.2a et P4c.2b est correctement respectée. » Réserve P1 conservée pour P4c.2b : la propagation d’erreur est démontrée, pas encore les comportements face aux timeouts, indisponibilités réseau, réponses invalides ou erreurs transitoires. Le choix `event:read` sans capability dédiée est validé (patron existant). P4c.2b et P4c.3 restent en HOLD.
 
 **Verdict ChatGPT revue P4c.0/P4c.1 (2026-12-12) : GO commit.** Conditions P4c.1 levées (fournisseur explicite validé par Booking sans commitment en échec ; idempotence prouvée sur les scénarios — pas encore toutes les courses concurrentes ; publication cohérente fail-closed des deux sens ; anti-contournement au niveau service). Réserve P1 conservée : la séquence déclaration→slot→suspension→transaction locale peut laisser des ressources Booking orphelines si une étape intermédiaire échoue — non bloquant pour ce commit tant que ces états restent détectables et récupérables ; ne jamais les considérer comme des engagements cohérents tant que le commitment n’est pas persisté. **P4c.2 scindée** : P4c.2a lecture déléguée (reader par slot, visibilité organisateur/acteur, confirmed≠held) — HOLD ; P4c.2b dégradation/indisponibilité (une panne Booking ne devient jamais liste vide ni disponibilité fictive) — HOLD. **P4c.3 HOLD maintenu** : aucune exécution reprenable démontrée (progression persistée, reprise après panne à prouver).

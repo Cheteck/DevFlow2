@@ -41,7 +41,10 @@ import type {
   ViewerAgendaQuery,
 } from "../domain/avanza.model.js";
 import type { SpaceMembershipReader } from "@mosaix/contracts";
-import type { BookingSessionPort } from "./ports/booking-session.port.js";
+import type {
+  BookingReservationView,
+  BookingSessionPort,
+} from "./ports/booking-session.port.js";
 import {
   NOOP_AVANZA_PUBLICATION_READER,
   type AvanzaPublicationReaderPort,
@@ -74,6 +77,7 @@ import {
   SeriesNotFoundError,
   SessionNotFoundError,
   SessionRegistrationNotFoundError,
+  BookingUnavailableError,
 } from "../domain/avanza.errors.js";
 import {
   assertValidIanaTimezone,
@@ -106,6 +110,8 @@ export interface AvanzaServiceOptions {
    * internes inchangées.
    */
   bookingSessionPort?: BookingSessionPort;
+  /** Phase 4c.2b : borne temporelle des lectures déléguées Booking (défaut 5 s). */
+  delegationReadTimeoutMs?: number;
 }
 
 /**
@@ -122,6 +128,7 @@ export class AvanzaService {
   private eventLocks = new Map<string, Promise<void>>();
 
   private readonly bookingSessionPort?: BookingSessionPort;
+  private readonly delegationReadTimeoutMs: number;
   /** Horloge monotone d'inscription : garantit un `createdAt` strictement
    *  croissant par instance pour un FIFO déterministe (les collisions à la
    *  milliseconde départagées par UUID casseraient l'ordre d'arrivée). */
@@ -140,6 +147,61 @@ export class AvanzaService {
     this.publicationReader =
       this.options.publicationReader ?? NOOP_AVANZA_PUBLICATION_READER;
     this.bookingSessionPort = options.bookingSessionPort;
+    this.delegationReadTimeoutMs = options.delegationReadTimeoutMs ?? 5000;
+  }
+
+  /**
+   * P4c.2b — lecture déléguée bornée et typée : timeout ou erreur non
+   * métier du port ⇒ `BookingUnavailableError` (503 explicite, jamais de
+   * liste vide ni de disponibilité fictive) ; erreurs métier déjà typées
+   * (403/400 mappées par le wiring) traversent inchangées.
+   */
+  private async withDelegationReadTimeout<T>(operation: () => Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        operation(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new BookingUnavailableError("Lecture Booking expirée (timeout).")),
+            this.delegationReadTimeoutMs,
+          );
+        }),
+      ]);
+    } catch (err) {
+      if (
+        err instanceof BookingUnavailableError ||
+        err instanceof ForbiddenEventActionError ||
+        err instanceof AvanzaValidationError
+      ) {
+        throw err;
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      throw new BookingUnavailableError(`Lecture Booking indisponible : ${message}`);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /** Validation de forme des vues venues du reader (réponse invalide ⇒ dégradé explicite). */
+  private assertValidReservationViews(views: unknown): BookingReservationView[] {
+    if (!Array.isArray(views)) {
+      throw new BookingUnavailableError("Réponse Booking invalide : liste attendue.");
+    }
+    for (const view of views) {
+      const v = view as Record<string, unknown> | null;
+      if (
+        !v ||
+        typeof v !== "object" ||
+        typeof v.id !== "string" ||
+        typeof v.customerId !== "string" ||
+        typeof v.status !== "string" ||
+        typeof v.createdAt !== "string"
+      ) {
+        throw new BookingUnavailableError("Réponse Booking invalide : réservation malformée.");
+      }
+    }
+    return views as BookingReservationView[];
   }
 
   /** Câblage post-composition du publisher (convention commerce/solidarity). */
@@ -2271,15 +2333,20 @@ export class AvanzaService {
       );
     }
     const port = this.bookingSessionPort;
-    const views = isOrganizer && actor
-      ? await port.listSlotReservationsForProvider({
-          providerId: commitment.providerId,
-          slotId: commitment.slotId,
-          actorId: actor.actorId,
-        })
+    const rawViews = isOrganizer && actor
+      ? await this.withDelegationReadTimeout(() =>
+          port.listSlotReservationsForProvider({
+            providerId: commitment.providerId,
+            slotId: commitment.slotId,
+            actorId: actor.actorId,
+          }),
+        )
       : actor
-        ? await port.listMySlotReservations({ slotId: commitment.slotId, customerId: actor.actorId })
+        ? await this.withDelegationReadTimeout(() =>
+            port.listMySlotReservations({ slotId: commitment.slotId, customerId: actor.actorId }),
+          )
         : [];
+    const views = this.assertValidReservationViews(rawViews);
     return {
       session,
       source: "booking",

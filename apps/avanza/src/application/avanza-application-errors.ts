@@ -7,6 +7,7 @@
  */
 export {
   AvanzaValidationError,
+  BookingUnavailableError,
   CollaborationNotFoundError,
   DelegationRequiredError,
   EventNotFoundError,

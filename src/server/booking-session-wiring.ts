@@ -18,6 +18,7 @@ import {
 } from "../../apps/booking/src/composition-root.js";
 import {
   AvanzaValidationError,
+  BookingUnavailableError,
   ForbiddenEventActionError,
   createAvenzaWiredService,
   type BookingSessionPort,
@@ -36,7 +37,10 @@ function mapBookingError(err: unknown): never {
   ) {
     throw new AvanzaValidationError(message);
   }
-  throw err;
+  // P4c.2b : toute autre erreur Booking (réseau, pilote, timeout interne)
+  // devient une indisponibilité explicite typée — jamais propagée brute,
+  // jamais convertie en succès ou en liste vide par l'appelant.
+  throw new BookingUnavailableError(`Booking indisponible : ${message}`);
 }
 
 const portCache = new WeakMap<DatabasePort, BookingSessionPort>();

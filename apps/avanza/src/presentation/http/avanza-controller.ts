@@ -43,6 +43,7 @@ import {
   ParticipationNotFoundError,
   SeriesIdempotencyConflictError,
   SeriesNotFoundError,
+  BookingUnavailableError,
   SessionAlreadyExistsError,
   SessionNotFoundError,
   SessionRegistrationNotFoundError,
@@ -120,6 +121,7 @@ export class AvanzaController extends Controller {
     if (err instanceof InvalidEventTransitionError) return this.json({ error: err.message }, 409);
     if (err instanceof SeriesIdempotencyConflictError) return this.json({ error: err.message }, 409);
     if (err instanceof SessionAlreadyExistsError) return this.json({ error: err.message }, 409);
+    if (err instanceof BookingUnavailableError) return this.json({ error: err.message }, 503);
     if (err instanceof AvanzaValidationError) return this.badRequest(err.message);
     if (err instanceof ForbiddenEventActionError || err instanceof DelegationRequiredError) {
       return this.json({ error: err.message }, 403);

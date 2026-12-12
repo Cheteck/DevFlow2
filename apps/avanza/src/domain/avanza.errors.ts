@@ -120,6 +120,18 @@ export class SessionRegistrationNotFoundError extends Error {
   }
 }
 
+/**
+ * Indisponibilité Booking en lecture déléguée (P4c.2b) : timeout, panne ou
+ * réponse invalide du reader — jamais convertie en liste vide ni en
+ * disponibilité fictive. Mappée en 503 par le contrôleur.
+ */
+export class BookingUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BookingUnavailableError";
+  }
+}
+
 export class DelegationRequiredError extends Error {
   constructor(message: string) {
     super(message);

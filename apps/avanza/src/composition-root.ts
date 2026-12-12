@@ -18,6 +18,7 @@ import {
 export { mountAvanzaControllerRoutes };
 export {
   AvanzaValidationError,
+  BookingUnavailableError,
   ForbiddenEventActionError,
 } from "./application/avanza-application-errors.js";
 export type { BookingSessionPort } from "./application/ports/booking-session.port.js";
