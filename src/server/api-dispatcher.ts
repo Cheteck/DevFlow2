@@ -70,6 +70,8 @@ import {
 import { handleMcpRoutes } from "./routes/mcp-routes.js";
 import { handleCommerceRoutes } from "./routes/commerce-routes.js";
 import { handleBookingRoutes } from "./routes/booking-routes.js";
+import { handleBilletterieWebhook } from "./routes/payments-routes.js";
+import type { PaymentConfirmationOrchestrator } from "./payment-confirmation-wiring.js";
 import { handleAvanzaRoutes } from "./routes/avanza-routes.js";
 import { handleSolidarityRoutes } from "./routes/solidarity-routes.js";
 import { handleBeamRoutes, type BeamMessagingPort } from "./routes/beam-routes.js";
@@ -146,6 +148,12 @@ export interface ApiDispatcherContext {
   buildBookingServices?: (db: DatabasePort) => { router: SdkRouter };
   // Avenza events API (GET/POST /api/avanza/events/*). Same rule.
   buildAvanzaServices?: (db: DatabasePort) => { router: SdkRouter };
+  // Billetterie P5.3.2 : webhook paiement vérifié
+  // (POST /api/payments/billetterie/webhook/:provider). Same rule :
+  // sans factory injectée, la route reste 404 (honnête, jamais fabriquée).
+  buildPaymentConfirmationServices?: (db: DatabasePort) => {
+    orchestrator: PaymentConfirmationOrchestrator;
+  };
   // Solidarity API (GET/POST /api/solidarity/*). Same OCP injection rule:
   // without it the routes stay 404 (honest, never fabricated).
   buildSolidarityServices?: (db: DatabasePort) => { router: SdkRouter };
@@ -646,6 +654,25 @@ apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
     resolveEventIcs,
   });
 }, "avanza", { captureForToggleReregister: true });
+
+// 6a-ter-ter-ter. Billetterie P5.3.2 — webhook paiement vérifié
+// POST /api/payments/billetterie/webhook/:provider. Appelé par le provider
+// (pas de session) : l'authentification est la signature HMAC vérifiée dans
+// l'orchestrateur (secret obligatoire fail-closed). Sans factory injectée :
+// 404 honnête. Non gaté par l'activation BAC (aucun préfixe /api/payments
+// dans la table curatée) — la signature fait foi, pas la session.
+apiRouteRegistry.register(async (req, res, parsedUrl, ctx) => {
+  const match = parsedUrl.pathname.match(/^\/api\/payments\/billetterie\/webhook\/([^/]+)$/);
+  if (!match || req.method !== "POST") {
+    return false;
+  }
+  if (!ctx.buildPaymentConfirmationServices) {
+    return false;
+  }
+  const { orchestrator } = ctx.buildPaymentConfirmationServices(ctx.db);
+  await handleBilletterieWebhook(req, res, decodeURIComponent(match[1]!), orchestrator);
+  return true;
+});
 
 // 6a-ter-quater. Solidarity API — /api/solidarity/*. Same pattern:
 // factory injected, honest 404 without it. Solidarity has no exempt webhook

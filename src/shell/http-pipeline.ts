@@ -313,6 +313,7 @@ import { buildSolaraServices } from "../server/solara-api-wiring.js";
 import { buildCommerceServices } from "../server/commerce-api-wiring.js";
 import { buildBookingServices } from "../server/booking-api-wiring.js";
 import { buildAvanzaServices } from "../server/avanza-api-wiring.js";
+import { createPaymentConfirmationOrchestratorFromDb } from "../server/payment-confirmation-wiring.js";
 import {
   AgendaValidationError,
   buildViewerAgenda,
@@ -1386,6 +1387,10 @@ async function handleRequest(
         buildBookingServices,
         // Avenza : événements (GET/POST /api/avanza/events/*).
         buildAvanzaServices,
+        // Billetterie P5.3.2 : webhook paiement vérifié (orchestrateur Shell).
+        buildPaymentConfirmationServices: (db) => ({
+          orchestrator: createPaymentConfirmationOrchestratorFromDb(db),
+        }),
         // Solidarity : coordination de crise (GET/POST /api/solidarity/*).
         buildSolidarityServices,
         // Portfolio media (ADR-0054 Media-1) : handlers média uniquement.

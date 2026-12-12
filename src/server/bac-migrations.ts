@@ -92,6 +92,8 @@ import { migration as bookingSchemaMigration } from "../../apps/booking/src/infr
 import { migration as bookingHardeningMigration } from "../../apps/booking/src/infrastructure/migrations/20260926140000_harden_booking.js";
 import { migration as bookingResourcesMigration } from "../../apps/booking/src/infrastructure/migrations/20261211140000_create_bookable_resources.js";
 import { migration as bookingPaymentsMigration } from "../../apps/booking/src/infrastructure/migrations/20261212170000_create_payment_confirmations.js";
+import { migration as bookingPaymentOrphansMigration } from "../../apps/booking/src/infrastructure/migrations/20261212180000_create_payment_orphans.js";
+import { migration as shiftyTablesMigration } from "../../apps/shifty/src/infrastructure/migrations/20261212190000_create_shifty_tables.js";
 import { migration as commerceSchemaMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926092000_move_to_commerce_schema.js";
 import { migration as commerceHardeningMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926110000_harden_commerce.js";
 import { migration as commerceOrderStatusMigration } from "../../apps/commerce/src/infrastructure/migrations/20261013000000_order_pending_payment.js";
@@ -132,6 +134,8 @@ export const BAC_CANONICAL_IDS = {
   bookingHardening: "booking.scheduling.v1.003_harden_booking",
   bookingResources: "booking.resources.v1.002_create_bookable_resources",
   bookingPayments: "booking.payments.v1.001_create_payment_confirmations",
+  bookingPaymentOrphans: "booking.payments.v1.002_create_payment_orphans",
+  shiftyTables: "shifty.payments.v1.001_create_shifty_tables",
   citadelle: "citadelle.auth.v1.001_create_auth_tables",
   citadelleMfaSecrets: "citadelle.mfa.v1.002_create_mfa_secrets",
   commerce: "commerce.shop.v1.001_create_commerce_tables",
@@ -204,7 +208,9 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       bookingHardeningMigration,
       bookingResourcesMigration,
       bookingPaymentsMigration,
+      bookingPaymentOrphansMigration,
     ]),
+    new ManifestMigrationProvider("shifty", [shiftyTablesMigration]),
     new CitadellePostgresMigrationProvider(),
     new CommercePostgresMigrationProvider(),
     new ManifestMigrationProvider("commerce", [
