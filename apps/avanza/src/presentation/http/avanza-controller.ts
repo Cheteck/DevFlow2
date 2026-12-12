@@ -819,6 +819,33 @@ export class AvanzaController extends Controller {
     }
   }
 
+  /**
+   * Supervision plateforme (console Imperia `avanza-admin-events`) :
+   * tous les événements en projections légères, gardés par
+   * `avanza:event:manage:tenant` (permission déclarée de la page).
+   * Contrairement à `listEvents` (découverte publique paginée),
+   * brouillons et archivés sont inclus.
+   */
+  async listEventsForSupervision(req: HttpRequest): Promise<HttpResponse> {
+    return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
+      const events = await this.service.listEventsForSupervision();
+      const summaries = events.map((event) => ({
+        id: event.id,
+        title: event.title,
+        status: event.status,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        category: event.category,
+        format: event.format,
+        ownerId: event.owner.actorId,
+        organizersCount: event.organizers.length,
+        capacity: event.capacity,
+        seriesId: event.seriesId ?? null,
+      }));
+      return this.json({ success: true, events: summaries, total: summaries.length });
+    });
+  }
+
   async inviteSpace(req: HttpRequest): Promise<HttpResponse> {
     return this.guarded(req, AVANZA_EVENT_MANAGE, async () => {
       const id = req.params?.["id"];
@@ -930,6 +957,7 @@ export function mountAvanzaControllerRoutes(router: Router, controller: AvanzaCo
   for (const prefix of ["", "/api"] as const) {
     const base = `${prefix}/avanza/events`;
     router.get(base, (req) => controller.listEvents(req));
+    router.get(`${prefix}/avanza/admin/events`, (req) => controller.listEventsForSupervision(req));
     router.get(`${base}/:id`, (req) => controller.getEvent(req));
     router.get(`${base}/:id/participants`, (req) => controller.listParticipants(req));
     router.post(base, (req) => controller.createEvent(req));

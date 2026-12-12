@@ -548,6 +548,19 @@ export class AvanzaService {
     return event;
   }
 
+  /**
+   * Liste de supervision (console Imperia) : TOUS les événements, y
+   * compris brouillons et archivés — jamais filtrée par discoverability.
+   * L'autorisation vit au contrôleur (garde `avanza:event:manage:tenant`).
+   * Tri stable : startsAt, puis id.
+   */
+  async listEventsForSupervision(): Promise<AvanzaEvent[]> {
+    const events = await this.repository.listEvents();
+    return [...events].sort(
+      (a, b) => a.startsAt.localeCompare(b.startsAt) || a.id.localeCompare(b.id),
+    );
+  }
+
   async listDiscoverable(options?: {
     actor?: ActorReference | null;
     category?: string;
