@@ -437,3 +437,6 @@
 [submodule "apps/_template"]
 	path = apps/_template
 	url = http://localhost:3400/IJIDeals/_template.git
+[submodule "packages/server"]
+	path = packages/server
+	url = http://localhost:3400/mosaix/mosaix-server.git

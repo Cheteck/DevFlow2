@@ -1,6 +1,0 @@
-node_modules/
-dist/
-*.tsbuildinfo
-src/**/*.js
-src/**/*.js.map
-src/**/*.d.ts
