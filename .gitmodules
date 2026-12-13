@@ -428,3 +428,6 @@
 [submodule "apps/geon"]
 	path = apps/geon
 	url = http://localhost:3400/IJIDeals/geon.git
+[submodule "apps/avanza"]
+	path = apps/avanza
+	url = http://localhost:3400/IJIDeals/avanza.git
