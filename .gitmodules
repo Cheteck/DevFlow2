@@ -449,3 +449,6 @@
 [submodule "packages/trust"]
 	path = packages/trust
 	url = http://localhost:3400/mosaix/mosaix-trust.git
+[submodule "packages/ui"]
+	path = packages/ui
+	url = http://localhost:3400/mosaix/mosaix-ui.git
