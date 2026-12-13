@@ -41,6 +41,7 @@ import type { DatabasePort } from "@mosaix/ports-database";
 import type {
   BacDescriptor,
   BacDescriptorWiringContext,
+  SearchProviderPort,
 } from "@mosaix/contracts";
 import type { BacConfig } from "@mosaix/server";
 import { ConsoleLogger, type Logger } from "@mosaix/core";
@@ -65,6 +66,11 @@ import { createSolaraSuggestionsReader } from "./solara-suggestions-wiring.js";
 import { buildTrustServices } from "./trust-api-wiring.js";
 import { createActorResolverPort } from "./actor-wiring.js";
 import { createSolaraPublicationReader } from "./solara-announcement-wiring.js";
+import { createBeamParticipantNamesReader } from "./beam-participant-names-wiring.js";
+import {
+  createSolaraSearchProvider,
+  createSpacesSearchProvider,
+} from "./search-providers-wiring.js";
 
 const defaultLogger = new ConsoleLogger("info", { component: "bac-wiring" });
 
@@ -221,6 +227,10 @@ async function importBacCompositionRoot(
  * - `publicationsReader` / `suggestionsReader`: assembled only when their
  *   consumer BAC is activated (preserved laziness; each assembly already
  *   degrades to logged `undefined` on failure).
+ * - `beamParticipantNames`: assembled only when Beam is activated
+ *   (projection `displayName` Citadelle pour les participants des
+ *   conversations du visiteur ; échec = `undefined` journalisé, le
+ *   descripteur Beam rend alors des libellés neutres).
  */
 export async function buildBacDescriptorWiringContext(
   db: DatabasePort,
@@ -259,6 +269,11 @@ export async function buildBacDescriptorWiringContext(
   // repli sur les acteurs Space du feed, jamais de blocage du boot).
   const suggestionsReader = wanted.has("solara")
     ? await createSolaraSuggestionsReader(db, logger)
+    : undefined;
+  // Noms des participants Beam : projection displayName uniquement,
+  // assemblée seulement si Beam est activé (échec = undefined journalisé).
+  const beamParticipantNames = wanted.has("beam")
+    ? createBeamParticipantNamesReader(db, logger)
     : undefined;
   // Page publications Avenza dans le layout Shell (P5.5+) : service Avenza
   // câblé avec le lecteur Solara réel — échec = section dégradée côté
@@ -303,6 +318,7 @@ export async function buildBacDescriptorWiringContext(
     ...(bookingsReader ? { bookingsReader } : {}),
     ...(suggestionsReader ? { suggestionsReader } : {}),
     ...(avanzaPublicationsService ? { avanzaPublicationsService } : {}),
+    ...(beamParticipantNames ? { beamParticipantNames } : {}),
   };
 }
 
@@ -635,4 +651,53 @@ async function syncDeveloperPortalCatalog(db: DatabasePort, orchestrator: BacOrc
       { error: errorMessage(err) },
     );
   }
+}
+
+/* ================================================================
+ * Recherche modulaire — registre explicite des providers par BAC.
+ *
+ * Chaque BAC intégré déclare SA factory ici (composition explicite du
+ * monolithe, pas de découverte manifest-driven : les kernels et grants
+ * sont déjà assemblés explicitement dans ce fichier). Un BAC absent du
+ * registre — ou non activé — n'est simplement pas cherchable dans la
+ * recherche globale. Ajouter un BAC cherchable = sa capability de
+ * recherche + une entrée ici + un port dans search-providers-wiring.ts.
+ * ================================================================ */
+
+export type SearchProviderFactory = (
+  db: DatabasePort,
+  logger: Logger,
+) => Promise<SearchProviderPort | undefined>;
+
+export const SEARCH_PROVIDER_FACTORIES: Readonly<
+  Record<string, SearchProviderFactory>
+> = {
+  spaces: createSpacesSearchProvider,
+  solara: createSolaraSearchProvider,
+};
+
+/**
+ * Assemble les providers des BAC activés présents au registre (ordre du
+ * registre). Échec d'une factory = provider absent, journalisé — jamais
+ * de blocage du boot (même patron que les readers optionnels ci-dessus).
+ */
+export async function buildSearchProviders(
+  db: DatabasePort,
+  activatedIds: readonly string[],
+  logger: Logger = defaultLogger,
+): Promise<SearchProviderPort[]> {
+  const wanted = new Set(activatedIds.map((id) => cleanBacId(id)));
+  const providers: SearchProviderPort[] = [];
+  for (const [bacId, factory] of Object.entries(SEARCH_PROVIDER_FACTORIES)) {
+    if (!wanted.has(bacId)) continue;
+    try {
+      const provider = await factory(db, logger);
+      if (provider) providers.push(provider);
+    } catch (err) {
+      logger.error(`[search] provider ${bacId} indisponible (section absente):`, {
+        error: errorMessage(err),
+      });
+    }
+  }
+  return providers;
 }

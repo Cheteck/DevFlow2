@@ -1,23 +1,31 @@
 /**
  * @shell/pages — Page de recherche globale (SSR, sans donnée inventée).
  *
- * La page ne projette que des entrées réellement déclarées par la
- * configuration du Shell (applications accessibles + outils/actions de leurs
- * BAC), filtrées par la même projection de navigation que le rail. Aucun
- * résultat, aucun compteur et aucune suggestion ne sont simulés : quand la
- * recherche ne trouve rien, l'état vide est explicite.
+ * La page agrège : applications accessibles et outils/actions des BAC
+ * (configuration du Shell, même projection que le rail) + hits des
+ * providers modulaires assemblés par le pipeline (chaque BAC expose SA
+ * capacité de recherche via son kernel ; le Shell ne filtre jamais ses
+ * données métier, il classe et présente). Aucun résultat, compteur ou
+ * suggestion n'est simulé : quand la recherche ne trouve rien, l'état vide
+ * est explicite. Taxonomie d'affichage (libellés, onglets, ordre) :
+ * propriété du Shell — les kinds des BAC restent des chaînes namespacées.
  */
 
 import { escapeHtml } from "@mosaix/support";
+import type { SearchHit } from "@mosaix/contracts";
 import type { ShellConfiguration } from "../config/shell-config.js";
 import { resolveBacActions } from "../config/shell-config.js";
 import type { ShellPrimaryNavViewModel } from "../config/view-models.js";
 
-export type SearchTab = "all" | "apps" | "tools";
+export type SearchTab = "all" | "apps" | "tools" | "spaces" | "users";
 
 export interface SearchEntry {
   readonly id: string;
-  readonly kind: "app" | "tool";
+  /**
+   * Kind d'entrée : `app`/`tool` (projection Shell) ou kind namespacé du BAC
+   * fournisseur (`spaces.space`, `solara.profile`, extensible).
+   */
+  readonly kind: string;
   readonly label: string;
   readonly description: string;
   readonly icon: string;
@@ -37,10 +45,54 @@ export interface SearchAppSource {
   readonly icon?: string;
 }
 
+/** Taxonomie d'affichage contrôlée par le Shell pour les kinds connus. */
+const KIND_TAXONOMY: Record<string, { tab: SearchTab; label: string; icon: string }> = {
+  app: { tab: "apps", label: "Applications", icon: "grid_view" },
+  tool: { tab: "tools", label: "Outils", icon: "build" },
+  "spaces.space": { tab: "spaces", label: "Espaces", icon: "workspaces" },
+  "solara.profile": { tab: "users", label: "Utilisateurs", icon: "person" },
+};
+
+/** Onglet canonique d'un kind (null = visible uniquement dans « Tout »). */
+function kindTab(kind: string): SearchTab | null {
+  return KIND_TAXONOMY[kind]?.tab ?? null;
+}
+
+/** Libellé de section pour un kind (repli : dernier segment du kind). */
+function kindSectionLabel(kind: string): string {
+  const known = KIND_TAXONOMY[kind];
+  if (known) return known.label;
+  const tail = kind.split(".").pop() ?? kind;
+  return tail.charAt(0).toUpperCase() + tail.slice(1);
+}
+
+/**
+ * Destination d'un hit provider : href local validé (jamais d'URL externe
+ * ni de `//`), sinon repli déterministe par kind connu.
+ */
+function resolveHitHref(hit: SearchHit): string {
+  const href = hit.href?.trim() ?? "";
+  if (href.startsWith("/") && !href.startsWith("//") && !href.includes("://")) {
+    return href;
+  }
+  if (hit.kind === "spaces.space") {
+    return `/spaces?view=profile&space=${encodeURIComponent(hit.id)}`;
+  }
+  if (hit.kind === "solara.profile") {
+    return `/search?q=${encodeURIComponent(hit.label)}`;
+  }
+  return "#";
+}
+
 export interface BuildSearchEntriesInput {
   readonly config: ShellConfiguration | null;
   readonly apps: readonly SearchAppSource[];
   readonly primaryNav?: ShellPrimaryNavViewModel | undefined;
+  /**
+   * Hits déjà requêtés par le pipeline auprès des providers modulaires
+   * (pushdown query+limit chez chaque BAC). Absent = aucune source métier.
+   */
+  readonly providerHits?: readonly SearchHit[] | undefined;
 }
 
 export interface SearchViewOptions {
@@ -62,7 +114,9 @@ export function normalizeSearchText(value: string): string {
 }
 
 export function normalizeSearchTab(raw: string | null | undefined): SearchTab {
-  return raw === "apps" || raw === "tools" ? raw : "all";
+  return raw === "apps" || raw === "tools" || raw === "spaces" || raw === "users"
+    ? raw
+    : "all";
 }
 
 function renderEntryIcon(icon: string | undefined): string {
@@ -80,7 +134,7 @@ function renderEntryIcon(icon: string | undefined): string {
  * ne sont exposés que pour un BAC visible par le visiteur.
  */
 export function buildSearchEntries(input: BuildSearchEntriesInput): SearchEntry[] {
-  const { config, apps, primaryNav } = input;
+  const { config, apps, primaryNav, providerHits } = input;
   const appById = new Map(apps.map((app) => [app.id, app]));
   const appByRoute = new Map(apps.map((app) => [app.route, app]));
 
@@ -141,6 +195,33 @@ export function buildSearchEntries(input: BuildSearchEntriesInput): SearchEntry[
     }
   }
 
+  // Hits des providers modulaires (déjà filtrés et bornés CHEZ chaque BAC,
+  // pushdown query+limit). Le Shell ne fait que projeter : taxonomie
+  // d'affichage contrôlée ici, href validé, dédup kind+id.
+  for (const hit of providerHits ?? []) {
+    const id = `hit:${hit.kind}:${hit.id}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const taxonomy = KIND_TAXONOMY[hit.kind];
+    entries.push({
+      id,
+      kind: hit.kind,
+      label: hit.label,
+      description:
+        hit.description?.trim()
+          ? hit.description
+          : taxonomy?.tab === "spaces"
+            ? "Espace MosaiX"
+            : taxonomy?.tab === "users"
+              ? "Membre MosaiX · profil public"
+              : "Résultat MosaiX",
+      icon: taxonomy?.icon ?? "search",
+      route: resolveHitHref(hit),
+      group: taxonomy?.label ?? kindSectionLabel(hit.kind),
+      keywords: hit.id,
+    });
+  }
+
   return entries;
 }
 
@@ -185,9 +266,8 @@ export function filterSearchEntries(
   entries: readonly SearchEntry[],
   tab: SearchTab,
 ): SearchEntry[] {
-  if (tab === "apps") return entries.filter((entry) => entry.kind === "app");
-  if (tab === "tools") return entries.filter((entry) => entry.kind === "tool");
-  return [...entries];
+  if (tab === "all") return [...entries];
+  return entries.filter((entry) => kindTab(entry.kind) === tab);
 }
 
 export function countSearchEntries(
@@ -201,6 +281,8 @@ const TAB_LABELS: Record<SearchTab, { label: string; icon: string }> = {
   all: { label: "Tout", icon: "apps" },
   apps: { label: "Applications", icon: "grid_view" },
   tools: { label: "Outils", icon: "build" },
+  spaces: { label: "Espaces", icon: "workspaces" },
+  users: { label: "Utilisateurs", icon: "person" },
 };
 
 function renderTabs(
@@ -217,7 +299,7 @@ function renderTabs(
       const meta = TAB_LABELS[key];
       const count = countSearchEntries(matched, key);
       return `
-        <a href="/search?${params.toString()}" role="tab" aria-selected="${active}" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition ${active ? "bg-primary text-on-primary shadow-sm shadow-primary/20" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container"}">
+        <a href="/search?${params.toString()}" role="tab" aria-selected="${active}" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition ${active ? "bg-primary-solid text-on-primary shadow-sm shadow-primary/20" : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container"}">
           <span class="material-symbols-outlined text-sm" aria-hidden="true">${meta.icon}</span>
           <span>${meta.label}</span>
           <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold ${active ? "bg-on-primary/20" : "bg-surface-variant/50"}">${count}</span>
@@ -226,9 +308,39 @@ function renderTabs(
     .join("");
 
   return `
-    <nav class="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-surface-container-low/70 border border-outline-variant/20" role="tablist" aria-label="Filtrer la recherche">
+    <nav class="grid grid-cols-2 sm:grid-cols-5 gap-1 p-1.5 rounded-2xl bg-surface-container-low/70 border border-outline-variant/20" role="tablist" aria-label="Filtrer la recherche">
       ${links}
     </nav>`;
+}
+
+/** Ordre canonique des sections dans « Tout » (propriété du Shell). */
+const SECTION_KIND_ORDER = ["app", "tool", "spaces.space", "solara.profile"];
+
+/** Résultats groupés par kind pour l'onglet « Tout » (sections stables). */
+function renderGroupedResults(entries: readonly SearchEntry[]): string {
+  const groups = new Map<string, SearchEntry[]>();
+  for (const entry of entries) {
+    const bucket = groups.get(entry.kind) ?? [];
+    bucket.push(entry);
+    groups.set(entry.kind, bucket);
+  }
+  const kinds = [...groups.keys()].sort((a, b) => {
+    const ia = SECTION_KIND_ORDER.indexOf(a);
+    const ib = SECTION_KIND_ORDER.indexOf(b);
+    return (
+      (ia === -1 ? SECTION_KIND_ORDER.length : ia) -
+        (ib === -1 ? SECTION_KIND_ORDER.length : ib) || a.localeCompare(b)
+    );
+  });
+  return `<div class="space-y-5" data-search-results="${entries.length}">${kinds
+    .map(
+      (kind) => `
+    <section class="space-y-2">
+      <h3 class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">${escapeHtml(kindSectionLabel(kind))} · ${groups.get(kind)?.length ?? 0}</h3>
+      <div class="flex flex-col gap-2">${(groups.get(kind) ?? []).map(renderResultRow).join("")}</div>
+    </section>`,
+    )
+    .join("")}</div>`;
 }
 
 function renderResultRow(entry: SearchEntry): string {
@@ -248,7 +360,7 @@ function renderEmptyState(query: string): string {
     <div class="text-center py-10 space-y-2" data-search-empty="query">
       <span class="material-symbols-outlined text-4xl text-primary/40" aria-hidden="true">search_off</span>
       <p class="font-bold text-sm text-on-surface">Aucun résultat pour « ${escapeHtml(query)} »</p>
-      <p class="text-xs text-on-surface-variant">Essayez le nom d'une application ou d'un outil.</p>
+      <p class="text-xs text-on-surface-variant">Essayez le nom d'une application, d'un outil, d'un espace ou d'une personne.</p>
     </div>`;
 }
 
@@ -291,7 +403,9 @@ export function renderSearchView(options: SearchViewOptions): string {
   const visible = filterSearchEntries(matched, options.tab);
   const results =
     visible.length > 0
-      ? `<div class="flex flex-col gap-2" data-search-results="${visible.length}">${visible.map(renderResultRow).join("")}</div>`
+      ? options.tab === "all"
+        ? renderGroupedResults(visible)
+        : `<div class="flex flex-col gap-2" data-search-results="${visible.length}">${visible.map(renderResultRow).join("")}</div>`
       : renderEmptyState(query);
 
   return `
@@ -313,7 +427,7 @@ export function renderSearchView(options: SearchViewOptions): string {
             aria-label="Rechercher dans MosaiX"
             class="w-full pl-11 pr-24 py-3 rounded-2xl bg-surface-container-low border border-outline-variant/25 focus:border-primary/50 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/25 transition"
           />
-          <button type="submit" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-bold transition cursor-pointer">Rechercher</button>
+          <button type="submit" class="absolute right-1.5 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-primary-solid hover:bg-primary/90 text-on-primary text-xs font-bold transition cursor-pointer">Rechercher</button>
         </div>
       </form>
 
@@ -386,13 +500,13 @@ export function renderSearchView(options: SearchViewOptions): string {
               return item.toLowerCase() !== value.toLowerCase();
             });
             items.unshift(value);
-            try { localStorage.setItem(KEY, JSON.stringify(items.slice(0, 8))); } catch (error) {}
+            try { localStorage.setItem(KEY, JSON.stringify(items.slice(0, 8))); } catch (error) { /* stockage indisponible (navigation privée/quota) : historique non persisté, recherche inchangée */ }
           });
         }
 
         if (clear) {
           clear.addEventListener("click", function () {
-            try { localStorage.removeItem(KEY); } catch (error) {}
+            try { localStorage.removeItem(KEY); } catch (error) { /* stockage indisponible : effacement non persisté, render() rafraîchit l'affichage */ }
             render();
           });
         }

@@ -212,3 +212,92 @@ describe("search page — rendering", () => {
     expect(html).toContain('aria-selected="true"');
   });
 });
+
+describe("search page — providers modulaires (hits BAC)", () => {
+  const providerHits = [
+    {
+      id: "space-1",
+      kind: "spaces.space",
+      label: "Bouchemal Informatique",
+      href: "/spaces?view=profile&space=bouchemal-informatique",
+    },
+    { id: "user-9", kind: "solara.profile", label: "Amir Boulghobra" },
+    {
+      id: "user-9",
+      kind: "solara.profile",
+      label: "Amir Boulghobra",
+      href: "https://evil.example/phish",
+    },
+  ];
+
+  it("projette les hits providers avec taxonomie Shell et href validé", () => {
+    const entries = buildSearchEntries({
+      config: CONFIG,
+      apps: APPS,
+      primaryNav: PRIMARY_NAV,
+      providerHits,
+    });
+
+    const space = entries.find((e) => e.kind === "spaces.space");
+    expect(space).toMatchObject({
+      label: "Bouchemal Informatique",
+      group: "Espaces",
+      icon: "workspaces",
+      route: "/spaces?view=profile&space=bouchemal-informatique",
+    });
+
+    // Doublon kind+id écarté ; href externe rejeté → repli /search?q=
+    const users = entries.filter((e) => e.kind === "solara.profile");
+    expect(users).toHaveLength(1);
+    expect(users[0]).toMatchObject({
+      label: "Amir Boulghobra",
+      group: "Utilisateurs",
+      icon: "person",
+      route: "/search?q=Amir%20Boulghobra",
+    });
+  });
+
+  it("filtre par onglets Espaces/Utilisateurs via la taxonomie", () => {
+    const entries = buildSearchEntries({
+      config: CONFIG,
+      apps: APPS,
+      primaryNav: PRIMARY_NAV,
+      providerHits,
+    });
+    expect(filterSearchEntries(entries, "spaces").map((e) => e.label)).toEqual([
+      "Bouchemal Informatique",
+    ]);
+    expect(filterSearchEntries(entries, "users").map((e) => e.label)).toEqual([
+      "Amir Boulghobra",
+    ]);
+    expect(countSearchEntries(entries, "users")).toBe(1);
+    expect(normalizeSearchTab("spaces")).toBe("spaces");
+    expect(normalizeSearchTab("users")).toBe("users");
+  });
+
+  it("onglet Tout : sections groupées dans l'ordre canonique", () => {
+    const entries = buildSearchEntries({
+      config: CONFIG,
+      apps: APPS,
+      primaryNav: PRIMARY_NAV,
+      providerHits,
+    });
+    const html = renderSearchView({ query: "a", tab: "all", entries });
+    // "a" matche large : les trois sections présentes si résultats.
+    if (html.includes("Espaces")) {
+      expect(html.indexOf("Applications")).toBeLessThan(html.indexOf("Espaces"));
+      expect(html.indexOf("Espaces")).toBeLessThan(html.indexOf("Utilisateurs"));
+    }
+    expect(html).toContain('data-search-results="');
+  });
+
+  it("aucun hit provider sans providerHits (comportement historique)", () => {
+    const entries = buildSearchEntries({
+      config: CONFIG,
+      apps: APPS,
+      primaryNav: PRIMARY_NAV,
+    });
+    expect(entries.some((e) => e.kind === "spaces.space")).toBe(false);
+    expect(entries.some((e) => e.kind === "solara.profile")).toBe(false);
+  });
+});

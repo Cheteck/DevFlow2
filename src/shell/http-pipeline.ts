@@ -12,6 +12,8 @@ import type {
   ThemeMode,
   BacExecutionContext,
   ShellExperienceContext,
+  SearchHit,
+  SearchProviderPort,
 } from "@mosaix/contracts";
 import { QueryBuilder } from "@mosaix/orm";
 import { escapeHtml } from "@mosaix/support";
@@ -153,6 +155,14 @@ import { resolveSurfaceContext } from "./navigation/surface-context.js";
 // est assigné par l'initialisation explicite puis lu au moment de la requête.
 let shellConfigLoader!: FileShellConfigLoader;
 let shellConfiguration: ShellConfiguration | null = null;
+
+/**
+ * Providers de recherche modulaire assemblés au boot (registre explicite
+ * bac-wiring, BAC activés uniquement). Vide tant que l'init n'a pas tourné
+ * ou si aucun BAC n'est intégré : la recherche dégrade aux seules entrées
+ * de configuration (applications/outils), jamais en erreur.
+ */
+let searchProviders: SearchProviderPort[] = [];
 
 // Ids BAC activés + BacConfig complète (lot dédup bacs.json, correction
 // HOLD) : état de module issu de la lecture unique
@@ -296,6 +306,7 @@ import { handleMaintenanceGate } from "../server/middleware/maintenance-gate.js"
 import { dispatchApiRequest } from "../server/api-dispatcher.js";
 import { injectReloadClient } from "../server/routes/reload-routes.js";
 import {
+  buildSearchProviders,
   readActivatedBacsConfig,
   wireBacDescriptors,
   type ReadActivatedBacsConfigResult,
@@ -535,6 +546,21 @@ export function initializeShell(): Promise<ShellConfiguration> {
     await wireBacDescriptors(app.dbAdapter, readResult.activatedIds, undefined, {
       bacLabels: buildBacLabels(configResult.config.bacContributions),
     });
+    // Providers de recherche modulaire (même lecture d'activation) :
+    // assemblage fail-closed par factory, jamais bloquant pour le boot.
+    try {
+      searchProviders = await buildSearchProviders(
+        app.dbAdapter,
+        readResult.activatedIds,
+        logger,
+      );
+    } catch (err) {
+      searchProviders = [];
+      logger.error(
+        "[search] assemblage des providers échoué — recherche dégradée aux applications/outils:",
+        { error: err instanceof Error ? err.message : String(err) },
+      );
+    }
 
     // Worker de rappels Booking (ADR-0048 réouvert sur besoin réel) :
     // claim atomique existant consommé par une boucle bornée démarrée au
@@ -729,8 +755,11 @@ function getSharedStyles(mode: ThemeMode): string {
     }
     body {
       font-family: var(--font-sans);
-      background-color: var(--background);
-      color: var(--on-surface);
+      /* Les variables compilées du thème sont --mx-color-* / --color-* :
+         --background/--on-surface n'ont jamais été émises, le fond retombait
+         sur le canvas blanc avant génération des classes Tailwind. */
+      background-color: var(--color-background, var(--mx-color-background, #f8fafc));
+      color: var(--color-on-surface, var(--mx-color-on-surface, #0f172a));
     }
     /* Glass Card — composant signature MosaiX (cf. DESIGN_SYSTEM_SPECS.md).
        Définition UNIQUE et token-based dans src/shell/theme/glass-styles.ts.
@@ -940,6 +969,62 @@ function buildPrimaryNavViewModel(
   // Délégation au registre unique : aucune définition de route ni d'état
   // actif n'est recalculée ici (D01/D04).
   return buildPrimaryNavViewModelFromConfig(config, ssrAuth, activeRoute);
+}
+
+/**
+ * Borne d'attente par provider de recherche : race côté Shell (borne
+ * l'attente de la page, n'annule pas la requête kernel sous-jacente —
+ * aucune infrastructure de cancellation n'existe dans le kernel).
+ */
+function withSearchTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error(`search provider timeout ${ms}ms`)), ms);
+    }),
+  ]);
+}
+
+/**
+ * Agrégation des hits des providers modulaires pour une requête : tous les
+ * providers en parallèle borné, échec d'un provider = section absente
+ * (journalisé), jamais d'erreur page. Requête < 2 caractères : aucun appel
+ * métier (les entrées locales apps/outils restent cherchables par le
+ * matcher pur). Le viewer est exclu de ses propres résultats personnes
+ * (défense en profondeur — les handlers filtrent déjà quand un principal
+ * est présent dans leur contexte kernel).
+ */
+async function loadSearchProviderHits(
+  query: string,
+  principalId: string | undefined,
+): Promise<SearchHit[]> {
+  if (query.length < 2 || searchProviders.length === 0) return [];
+  const tenantId = resolveTenantId();
+  const settled = await Promise.allSettled(
+    searchProviders.map(async (provider) => ({
+      bacId: provider.bacId,
+      hits: await withSearchTimeout(
+        provider.search(
+          { query, limit: 10 },
+          { tenantId, principalId },
+        ),
+        2000,
+      ),
+    })),
+  );
+  const hits: SearchHit[] = [];
+  for (const result of settled) {
+    if (result.status === "fulfilled") {
+      hits.push(...result.value.hits);
+    } else {
+      logger.error("[search] provider en échec (section absente):", {
+        error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+      });
+    }
+  }
+  return principalId
+    ? hits.filter((hit) => !(hit.kind === "solara.profile" && hit.id === principalId))
+    : hits;
 }
 
 /**
@@ -1488,10 +1573,12 @@ async function handleRequest(
         }
         const query = (parsedUrl.searchParams.get("q") ?? "").trim().slice(0, 120);
         const tab = normalizeSearchTab(parsedUrl.searchParams.get("tab"));
+        const providerHits = await loadSearchProviderHits(query, activePrincipalId);
         const entries = buildSearchEntries({
           config: shellConfiguration,
           apps,
           primaryNav,
+          providerHits,
         });
         const searchSecondaryNav = await resolveSecondaryNavViewModel(
           shellConfiguration,
