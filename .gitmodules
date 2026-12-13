@@ -443,3 +443,6 @@
 [submodule "packages/payments"]
 	path = packages/payments
 	url = http://localhost:3400/mosaix/mosaix-payments.git
+[submodule "packages/media"]
+	path = packages/media
+	url = http://localhost:3400/mosaix/mosaix-media.git
