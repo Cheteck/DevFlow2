@@ -269,7 +269,11 @@ export async function startMosaix(options: StartMosaixOptions = {}): Promise<Mos
     basePath,
     kernel: pluginKernelAdapter,
     pluginConfigs,
-    logger,
+    // PluginLoaderOptions.logger is a core `Logger` (meta-as-fields), not
+    // the LoggingPort above: pass a genuine ConsoleLogger so loader and
+    // plugin-context error(meta) is not reinterpreted as an error argument
+    // (Q2-B wiring — the loader adapts it to the sandbox SandboxLogger).
+    logger: new ConsoleLogger(resolveConsoleLevel()),
     ...(options.pluginEngine ? { engine: options.pluginEngine } : {}),
   });
   // Lot P1: exactly one engine per runtime — publish it for Shell/BACs.

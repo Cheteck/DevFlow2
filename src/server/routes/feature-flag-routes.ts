@@ -4,8 +4,11 @@
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
+import { ConsoleLogger } from "@mosaix/core";
 import { platformFeatureFlags } from "../../shell/feature-flags.js";
 import { readLimitedJson } from "../utils/safe-body-parser.js";
+
+const logger = new ConsoleLogger("warn", { component: "feature-flag-routes" });
 
 export async function handleFeatureFlagRoutes(
   req: http.IncomingMessage,
@@ -26,7 +29,9 @@ export async function handleFeatureFlagRoutes(
         return true;
       }
     } catch (e) {
-      console.error("Failed to override feature flag:", e);
+      logger.error("Failed to override feature flag:", {
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
     res.writeHead(400, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ success: false, error: "Payload feature flag invalide" }));

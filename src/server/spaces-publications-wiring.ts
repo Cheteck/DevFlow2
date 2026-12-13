@@ -15,12 +15,17 @@
  * jamais bloquant pour le reste du Shell).
  */
 
+import { ConsoleLogger, type Logger } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import type {
   SpacePublication,
   SpacePublicationsReaderPort,
 } from "../../apps/spaces/src/composition-root.js";
 import { createSolaraCapabilityKernel } from "./solara-capability-wiring.js";
+
+const defaultLogger = new ConsoleLogger("warn", {
+  component: "spaces-publications-wiring",
+});
 
 export const SPACES_PUBLICATIONS_CALLER_APP = "@ijideals/spaces";
 export const SPACES_PUBLICATIONS_CAPABILITY_ID = "solara.feed.read";
@@ -84,6 +89,7 @@ export function createSpacePublicationsReaderFromExecutor(
 
 export async function createSpacesPublicationsReader(
   db: DatabasePort,
+  logger: Logger = defaultLogger,
 ): Promise<SpacePublicationsReaderPort | undefined> {
   try {
     const kernel = await createSolaraCapabilityKernel(db, []);
@@ -103,9 +109,9 @@ export async function createSpacesPublicationsReader(
       ) as Promise<unknown>,
     );
   } catch (error) {
-    console.error(
+    logger.error(
       "[spaces-publications] reader wiring failed; Publications section stays omitted:",
-      error,
+      { error: error instanceof Error ? error.message : String(error) },
     );
     return undefined;
   }

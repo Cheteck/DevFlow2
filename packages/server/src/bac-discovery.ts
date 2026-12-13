@@ -13,6 +13,7 @@ import {
   type BacLoadResult,
   type BacRuntimeInitContext,
 } from "@mosaix/bac-runtime";
+import { ConsoleLogger } from "@mosaix/core";
 import { ApplicationManifestSchema } from "@mosaix/schemas";
 import type { BacManifest } from "@mosaix/contracts/bac";
 import { loadJsonFileFromBase } from "./utils.js";
@@ -23,6 +24,8 @@ import { loadJsonFileFromBase } from "./utils.js";
 export type BacRouteRegistry = Pick<BacApiRuntime, "registerRoute" | "removeByOwner">;
 export type BacMiddlewareRegistry = Pick<BacApiRuntime, "registerMiddleware" | "removeByOwner">;
 export type { BacCompositionContext };
+
+const logger = new ConsoleLogger("warn", { component: "BacDiscovery" });
 
 /**
  * Convention 3 (`apps/<id>/mosaix.json`) : le fichier est validé contre
@@ -140,7 +143,7 @@ export async function discoverAndLoadBacs(
   for (const bacId of enabledBacs) {
     const source = await resolveBacSource(basePath, bacId);
     if (!source) {
-      console.warn(`[BacDiscovery] No BAC source found for "${bacId}" (bacs/${bacId}, apps/${bacId}/bac.manifest.json or apps/${bacId}/mosaix.json)`);
+      logger.warn(`[BacDiscovery] No BAC source found for "${bacId}" (bacs/${bacId}, apps/${bacId}/bac.manifest.json or apps/${bacId}/mosaix.json)`);
       continue;
     }
     sources.set(bacId, source);

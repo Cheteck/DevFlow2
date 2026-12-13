@@ -5,6 +5,7 @@
  * `ServerLifecycle` injecté et expose des résultats HTTP-sérialisables.
  */
 
+import { ConsoleLogger } from "@mosaix/core";
 import {
   DEFAULT_SERVER_CONTROL_CONFIG,
   type ConfigureParams,
@@ -19,6 +20,8 @@ import {
   validateStartParams,
   validateStopParams,
 } from "./validate.js";
+
+const logger = new ConsoleLogger("warn", { component: "ServerControl" });
 
 export interface ServerControl {
   /** Injecte le serveur à contrôler. Idempotent. */
@@ -131,7 +134,9 @@ export function createServerControl(initialConfig: Partial<ServerControlConfig> 
           } catch (cause) {
             status = "running";
             // Le serveur reste joignable : l'échec est journalisé sans casser la réponse déjà envoyée.
-            console.error("[ServerControl] Échec de l'arrêt :", describeError(cause));
+            logger.error("[ServerControl] Échec de l'arrêt :", {
+              error: describeError(cause),
+            });
           }
         },
       );

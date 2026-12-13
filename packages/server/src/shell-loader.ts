@@ -2,7 +2,10 @@
  * @mosaix/server — Chargeur de ShellModule
  */
 
+import { ConsoleLogger } from "@mosaix/core";
 import type { ShellModule } from "@mosaix/contracts";
+
+const logger = new ConsoleLogger("warn", { component: "ShellLoader" });
 
 /** Charge le ShellModule depuis src/shell/shell.ts (convention) */
 export async function loadShellModule(basePath: string): Promise<ShellModule> {
@@ -16,7 +19,9 @@ export async function loadShellModule(basePath: string): Promise<ShellModule> {
     }
     return typeof factory === "function" ? factory() : factory;
   } catch (err) {
-    console.warn(`[ShellLoader] Could not load shell from ${shellPath}, using fallback:`, err);
+    logger.warn(`[ShellLoader] Could not load shell from ${shellPath}, using fallback:`, {
+      error: err instanceof Error ? err.message : String(err),
+    });
     return createFallbackShell();
   }
 }

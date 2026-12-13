@@ -11,6 +11,10 @@ import { Router } from "@mosaix/http";
 import { dispatchApiRequest, type ApiDispatcherContext } from "./api-dispatcher.js";
 import { handleSolaraRoutes } from "./routes/solara-routes.js";
 import {
+  createTrustService,
+  createTrustStore,
+} from "../../packages/trust/src/index.js";
+import {
   setSpaceContextPort,
   type SpaceContextPort,
 } from "../shell/space-context.js";
@@ -493,5 +497,70 @@ describe("dispatch /api/solara/*", () => {
     expect(state.status).toBe(200);
     const req = captured.req as { principal?: { permissions: string[] } };
     expect(req.principal?.permissions).toEqual(["base:perm"]);
+  });
+});
+
+describe("dispatch /api/trust/*", () => {
+  function trustStatementBody(): string {
+    return JSON.stringify({
+      subject: { namespace: "solara", type: "card", id: "card-1" },
+      kind: "author-verified",
+      evidence: [{ kind: "attestation", ref: "evidence://attestation-1" }],
+      observedAt: "2026-12-01T00:00:00.000Z",
+      provenance: { source: "solara", contextRef: "card/card-1" },
+    });
+  }
+
+  it("sans factory injectée → 404 (fail-closed, mirror Solara)", async () => {
+    const { res, state } = makeResponse();
+    const handled = await dispatchApiRequest(
+      makeRequest("POST", "/api/trust/statements", trustStatementBody()) as never,
+      res as never,
+      new URL("http://localhost/api/trust/statements"),
+      makeCtx(),
+    );
+
+    expect(handled).toBe(true);
+    expect(state.status).toBe(404);
+  });
+
+  it("admin tenant default + factory → 201, tenant imposé par le contexte serveur", async () => {
+    const service = createTrustService(createTrustStore());
+    const { res, state } = makeResponse();
+    const handled = await dispatchApiRequest(
+      makeRequest("POST", "/api/trust/statements", trustStatementBody()) as never,
+      res as never,
+      new URL("http://localhost/api/trust/statements"),
+      makeCtx({
+        tenantId: "default",
+        currentUser: { id: "admin-1", role: "admin", permissions: [] },
+        buildTrustServices: () => ({ service }),
+      }),
+    );
+
+    expect(handled).toBe(true);
+    expect(state.status).toBe(201);
+    const { statement } = JSON.parse(state.body) as {
+      statement: { claimedBy: string; provenance: { tenantId: string } };
+    };
+    expect(statement.claimedBy).toBe("admin-1");
+    expect(statement.provenance.tenantId).toBe("default");
+  });
+
+  it("membre (raise seul) → 403 sur record via le dispatcher", async () => {
+    const service = createTrustService(createTrustStore());
+    const { res, state } = makeResponse();
+    await dispatchApiRequest(
+      makeRequest("POST", "/api/trust/statements", trustStatementBody()) as never,
+      res as never,
+      new URL("http://localhost/api/trust/statements"),
+      makeCtx({
+        tenantId: "default",
+        currentUser: { id: "member-1", role: "member", permissions: [] },
+        buildTrustServices: () => ({ service }),
+      }),
+    );
+
+    expect(state.status).toBe(403);
   });
 });

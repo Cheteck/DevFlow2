@@ -19,11 +19,8 @@ import {
   type SubscriptionPaymentIdempotencyPort,
   type SubscriptionPaymentSignaturePort,
   type SubscriptionBillingPeriod,
-  type SubscriptionPlan,
-  SUBSCRIPTION_PAYMENT_EVENTS,
   type SubscriptionPaymentEventType,
 } from "@mosaix/contracts";
-import type { CryptoPort } from "@mosaix/ports-crypto";
 
 /** Default configuration for the subscription payment service. */
 export interface SubscriptionPaymentServiceConfig {
@@ -35,8 +32,6 @@ export interface SubscriptionPaymentServiceConfig {
   idempotency: SubscriptionPaymentIdempotencyPort;
   /** Signature verification port. */
   signatures: SubscriptionPaymentSignaturePort;
-  /** Crypto port for HMAC operations. */
-  crypto: CryptoPort;
   /** Maximum clock skew for timestamp validation (default: 5 minutes). */
   maxClockSkewMs?: number;
   /** Default return URL for 3DS redirects. */
@@ -74,7 +69,18 @@ interface ServiceEvent {
  */
 export class SubscriptionPaymentService {
   private readonly config: Required<SubscriptionPaymentServiceConfig>;
-  private readonly eventHandlers: Map<SubscriptionPaymentEventType, Function[]> = new Map();
+  private readonly eventHandlers: Map<
+    SubscriptionPaymentEventType,
+    Array<(event: ServiceEvent) => void | Promise<void>>
+  > = new Map();
+  /**
+   * Volatile intent store.
+   *
+   * Placeholder until a persistent `SubscriptionPaymentIntentRepository` port is
+   * wired. It keeps the authorize → capture → renewal flow and idempotent replay
+   * functional in-process; swap it for a database-backed store in production.
+   */
+  private readonly intents = new Map<string, SubscriptionPaymentIntent>();
 
   constructor(config: SubscriptionPaymentServiceConfig) {
     this.config = {
@@ -84,7 +90,6 @@ export class SubscriptionPaymentService {
       validation: config.validation,
       idempotency: config.idempotency,
       signatures: config.signatures,
-      crypto: config.crypto,
       defaultReturnUrl: config.defaultReturnUrl,
     };
   }
@@ -392,7 +397,7 @@ export class SubscriptionPaymentService {
     await this.persistIntent(intent);
 
     // Mark subscription as paid
-    await this.config.validation.markSubscriptionPaid(paymentIntentId, paymentIntentId);
+    await this.config.validation.markSubscriptionPaid(intent.subscriptionId, paymentIntentId);
 
     // Emit event
     await this.emitEvent("subscription.payment.intent.captured", paymentIntentId, {
@@ -633,9 +638,7 @@ export class SubscriptionPaymentService {
    * Get payment intent by ID.
    */
   async getPaymentIntent(paymentIntentId: string): Promise<SubscriptionPaymentIntent | null> {
-    // In production, fetch from database
-    // For now, return null (placeholder)
-    return null;
+    return this.intents.get(paymentIntentId) ?? null;
   }
 
   /**
@@ -646,16 +649,9 @@ export class SubscriptionPaymentService {
     billingCycle: "monthly" | "yearly"
   ): { start: string; end: string } {
     const start = new Date(currentStart);
-    const end = new Date(start);
-
-    if (billingCycle === "monthly") {
-      end.setMonth(end.getMonth() + 1);
-    } else {
-      end.setFullYear(end.getFullYear() + 1);
-    }
-
-    // Adjust to end of day
-    end.setHours(23, 59, 59, 999);
+    const nextStart = this.addBillingInterval(start, billingCycle, 1);
+    // The period ends one millisecond before the next one starts.
+    const end = new Date(nextStart.getTime() - 1);
 
     return {
       start: start.toISOString(),
@@ -665,6 +661,9 @@ export class SubscriptionPaymentService {
 
   /**
    * Generate billing periods for a subscription (for UI/persistence).
+   *
+   * Each period is anchored on the subscription start date so that monthly
+   * periods stay aligned (Jan 1 → Feb 1 → Mar 1) regardless of month length.
    */
   generateBillingPeriods(
     subscriptionStart: string,
@@ -672,30 +671,61 @@ export class SubscriptionPaymentService {
     periodsToGenerate: number
   ): SubscriptionBillingPeriod[] {
     const periods: SubscriptionBillingPeriod[] = [];
-    let currentStart = new Date(subscriptionStart);
+    const anchor = new Date(subscriptionStart);
 
     for (let i = 0; i < periodsToGenerate; i++) {
-      const periodEnd = new Date(currentStart);
-      if (billingCycle === "monthly") {
-        periodEnd.setMonth(periodEnd.getMonth() + 1);
-      } else {
-        periodEnd.setFullYear(periodEnd.getFullYear() + 1);
-      }
-      periodEnd.setHours(23, 59, 59, 999);
+      const periodStart = this.addBillingInterval(anchor, billingCycle, i);
+      const nextStart = this.addBillingInterval(anchor, billingCycle, i + 1);
+      // The period ends one millisecond before the next one starts.
+      const periodEnd = new Date(nextStart.getTime() - 1);
 
       periods.push({
-        start: currentStart.toISOString(),
+        start: periodStart.toISOString(),
         end: periodEnd.toISOString(),
-        startDate: currentStart.toISOString().split("T")[0],
+        startDate: periodStart.toISOString().split("T")[0],
         endDate: periodEnd.toISOString().split("T")[0],
+        nextStart: nextStart.toISOString(),
         isProRated: false,
       });
-
-      currentStart = new Date(periodEnd);
-      currentStart.setMilliseconds(currentStart.getMilliseconds() + 1);
     }
 
     return periods;
+  }
+
+  /**
+   * Add whole billing intervals to a date.
+   *
+   * Uses UTC so results do not depend on the server timezone and clamps the
+   * day-of-month (e.g. Jan 31 + 1 month → Feb 28/29) instead of overflowing
+   * into the following month.
+   */
+  private addBillingInterval(
+    base: Date,
+    billingCycle: "monthly" | "yearly",
+    count: number
+  ): Date {
+    const months = billingCycle === "yearly" ? count * 12 : count;
+    return this.addUtcMonths(base, months);
+  }
+
+  private addUtcMonths(base: Date, months: number): Date {
+    const day = base.getUTCDate();
+    const target = new Date(
+      Date.UTC(
+        base.getUTCFullYear(),
+        base.getUTCMonth() + months,
+        1,
+        base.getUTCHours(),
+        base.getUTCMinutes(),
+        base.getUTCSeconds(),
+        base.getUTCMilliseconds()
+      )
+    );
+    const lastDayOfTargetMonth = new Date(
+      Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+    ).getUTCDate();
+    target.setUTCDate(Math.min(day, lastDayOfTargetMonth));
+    return target;
   }
 
   // ──────────────────────────────────────────────────────────────────────────────
@@ -785,7 +815,7 @@ export class SubscriptionPaymentService {
   }
 
   private generateId(): string {
-    return `${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 9)}`;
+    return crypto.randomUUID();
   }
 
   private failedAuthResult(
@@ -860,8 +890,7 @@ export class SubscriptionPaymentService {
   }
 
   private async persistIntent(intent: SubscriptionPaymentIntent): Promise<void> {
-    // Placeholder: in production, persist to database
-    // Could use ORM, repository pattern, or event store
+    this.intents.set(intent.id, intent);
   }
 
   private extractEventType(

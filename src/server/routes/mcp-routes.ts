@@ -45,8 +45,11 @@ import {
   type CommerceModuleLike,
 } from "@mosaix/mcp";
 
+import { ConsoleLogger, type Logger } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import { createMcpClientContainer } from "../mcp-composition.js";
+
+const defaultLogger = new ConsoleLogger("warn", { component: "mcp-routes" });
 
 let gatewayPromise: Promise<MCPGateway> | null = null;
 let gatewayPersistent = false;
@@ -62,6 +65,7 @@ let gatewayPersistent = false;
  */
 async function wirePortfolioClient(
   db?: DatabasePort,
+  logger: Logger = defaultLogger,
 ): Promise<PortfolioBACClient | undefined> {
   const candidates = [
     new URL("../../../apps/portfolio/src/index.ts", import.meta.url).href,
@@ -75,14 +79,14 @@ async function wirePortfolioClient(
       let repository: unknown;
       if (db) {
         if (typeof portfolio.OrmVendableRepository !== "function") {
-          console.error(
+          logger.error(
             "[mcp-routes] OrmVendableRepository not exported by @ijideals/portfolio while a DatabasePort is available — portfolio tools unwired (no silent ephemeral fallback).",
           );
           return undefined;
         }
         repository = new portfolio.OrmVendableRepository(db);
       } else {
-        console.warn(
+        logger.warn(
           "[mcp-routes] portfolio MCP client on ephemeral InMemory store (no DatabasePort handed over).",
         );
         // eslint-disable-next-line no-restricted-syntax -- repli documente quand le serveur ne fournit pas de DatabasePort (warn ci-dessus) ; persistance attendue des qu'un port est fourni.
@@ -97,7 +101,7 @@ async function wirePortfolioClient(
   return undefined;
 }
 
-async function wireSpacesClient(db?: DatabasePort): Promise<SpacesBACClient | undefined> {
+async function wireSpacesClient(db?: DatabasePort, logger: Logger = defaultLogger): Promise<SpacesBACClient | undefined> {
   const candidates = [
     "@ijideals/spaces",
     new URL("../../../apps/spaces/src/index.ts", import.meta.url).href,
@@ -116,11 +120,11 @@ async function wireSpacesClient(db?: DatabasePort): Promise<SpacesBACClient | un
             ? new EphemeralRepositoryCtor()
             : undefined;
       if (!repository) {
-        console.warn("[mcp-routes] spaces MCP client unwired (no repository available).");
+        logger.warn("[mcp-routes] spaces MCP client unwired (no repository available).");
         continue;
       }
       if (db?.capabilities.dialect !== "postgres") {
-        console.warn("[mcp-routes] spaces MCP client on ephemeral in-memory store (no Postgres DatabasePort).");
+        logger.warn("[mcp-routes] spaces MCP client on ephemeral in-memory store (no Postgres DatabasePort).");
       }
       const service = new spaces.SpaceService(repository);
       return createSpacesBACClient(service);
@@ -137,7 +141,7 @@ async function wireSpacesClient(db?: DatabasePort): Promise<SpacesBACClient | un
  * (`commerce.offers`) so MCP publications survive restarts and feed the
  * public vitrine. Otherwise ephemeral InMemory (stdio parity) + warn.
  */
-async function wireCommerceClient(db?: DatabasePort): Promise<CommerceBACClient | undefined> {
+async function wireCommerceClient(db?: DatabasePort, logger: Logger = defaultLogger): Promise<CommerceBACClient | undefined> {
   const candidates = [
     "@ijideals/commerce",
     new URL("../../../apps/commerce/src/index.ts", import.meta.url).href,
@@ -151,7 +155,7 @@ async function wireCommerceClient(db?: DatabasePort): Promise<CommerceBACClient 
           ? new RepositoryCtor(db)
           : undefined;
       if (!repository) {
-        console.warn("[mcp-routes] commerce MCP client on ephemeral in-memory store (no Postgres DatabasePort).");
+        logger.warn("[mcp-routes] commerce MCP client on ephemeral in-memory store (no Postgres DatabasePort).");
       }
       const service = new commerce.CommerceOfferService(repository);
       return createCommerceBACClient(service);
@@ -177,7 +181,7 @@ async function wireCommerceClient(db?: DatabasePort): Promise<CommerceBACClient 
  * user service (tests use a fake), instead of reading a throw-away in-memory
  * repository that would report every real user as "not found".
  */
-async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
+async function wireAppClients(db?: DatabasePort, logger: Logger = defaultLogger): Promise<AppToolClients> {
   const clients: AppToolClients = {};
 
   const build = async (
@@ -224,10 +228,9 @@ async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
         }>(OrderService as never);
         clients.commerceOrders = createCommerceOrderClient(service as never);
       } catch (err) {
-        console.warn(
-          "[mcp-routes] commerce order MCP client unwired:",
-          err instanceof Error ? err.message : String(err),
-        );
+        logger.warn("[mcp-routes] commerce order MCP client unwired:", {
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
   }
@@ -247,10 +250,9 @@ async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
       })({ ...(db ? { databasePort: db } : {}) }).register(container);
       clients.beam = createBeamMessagingClient(container.resolve(BeamService as never) as never);
     } catch (err) {
-      console.warn(
-        "[mcp-routes] beam MCP client unwired:",
-        err instanceof Error ? err.message : String(err),
-      );
+      logger.warn("[mcp-routes] beam MCP client unwired:", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
@@ -269,17 +271,16 @@ async function wireAppClients(db?: DatabasePort): Promise<AppToolClients> {
       })({ ...(db ? { databasePort: db } : {}) }).register(container);
       clients.booking = createBookingClient(container.resolve(BookingService as never) as never);
     } catch (err) {
-      console.warn(
-        "[mcp-routes] booking MCP client unwired:",
-        err instanceof Error ? err.message : String(err),
-      );
+      logger.warn("[mcp-routes] booking MCP client unwired:", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
   return clients;
 }
 
-async function getGateway(db?: DatabasePort): Promise<MCPGateway> {
+async function getGateway(db?: DatabasePort, logger: Logger = defaultLogger): Promise<MCPGateway> {
   const wantsPersistent = db?.capabilities.dialect === "postgres";
   if (!gatewayPromise || (wantsPersistent && !gatewayPersistent)) {
     gatewayPersistent = wantsPersistent;
@@ -287,20 +288,20 @@ async function getGateway(db?: DatabasePort): Promise<MCPGateway> {
       const tools = new MCPToolRegistry();
       const resources = new MCPResourceRegistry();
       const prompts = new MCPPromptRegistry();
-      const appClients = await wireAppClients(db);
+      const appClients = await wireAppClients(db, logger);
       PlatformToolProvider.register(tools, resources);
       AppToolProvider.register(tools, appClients);
       IntelligenceToolProvider.register(tools);
       WorkflowToolProvider.register(tools, prompts);
-      const client = await wirePortfolioClient(db);
+      const client = await wirePortfolioClient(db, logger);
       registerPortfolioTools(tools, client);
       registerPortfolioResources(resources, client);
       registerPortfolioPrompts(prompts);
-      const spacesClient = await wireSpacesClient(db);
+      const spacesClient = await wireSpacesClient(db, logger);
       registerSpacesTools(tools, spacesClient);
       registerSpacesResources(resources, spacesClient);
       registerSpacesPrompts(prompts);
-      const commerceClient = await wireCommerceClient(db);
+      const commerceClient = await wireCommerceClient(db, logger);
       registerCommerceTools(tools, commerceClient);
       registerCommerceResources(resources, commerceClient);
       registerCommercePrompts(prompts);
@@ -333,6 +334,7 @@ export async function handleMcpRoutes(
   res: ServerResponse,
   parsedUrl: URL,
   db?: DatabasePort,
+  logger: Logger = defaultLogger,
 ): Promise<boolean> {
   if (parsedUrl.pathname !== "/api/mcp") {
     return false;
@@ -392,7 +394,7 @@ export async function handleMcpRoutes(
     return true;
   }
 
-  const gateway = await getGateway(db);
+  const gateway = await getGateway(db, logger);
   const authHeader = req.headers["authorization"];
   const response = await gateway.handleRequest(
     message as {

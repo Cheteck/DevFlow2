@@ -4,8 +4,8 @@
  * Tests successful payments, idempotence (retries), renewals, proration, and signature security.
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { SubscriptionPaymentService } from "../../src/services/payment/subscription-payment-service.js";
+import { describe, it, expect, beforeEach } from "vitest";
+import { SubscriptionPaymentService } from "../subscription-payment-service.js";
 import type {
   SubscriptionPaymentProviderPort,
   SubscriptionPaymentValidationPort,
@@ -14,14 +14,33 @@ import type {
   SubscriptionPaymentSigningPayload,
   SubscriptionCancellationResult,
 } from "@mosaix/contracts";
-import type { CryptoPort } from "@mosaix/ports-crypto";
+
+type AuthorizeInput = Parameters<SubscriptionPaymentProviderPort["authorize"]>[0];
+type CaptureInput = Parameters<SubscriptionPaymentProviderPort["capture"]>[0];
+type VoidInput = Parameters<SubscriptionPaymentProviderPort["void"]>[0];
+type RefundInput = Parameters<SubscriptionPaymentProviderPort["refund"]>[0];
+type ValidateSubscriptionInput = Parameters<
+  SubscriptionPaymentValidationPort["validateSubscription"]
+>[0];
+type ComputeProrationInput = Parameters<
+  SubscriptionPaymentValidationPort["computeProration"]
+>[0];
+type ValidateBillingPeriodDatesInput = Parameters<
+  SubscriptionPaymentValidationPort["validateBillingPeriodDates"]
+>[0];
+type CancelSubscriptionWithProrationInput = Parameters<
+  SubscriptionPaymentValidationPort["cancelSubscriptionWithProration"]
+>[0];
+type GetPaymentMethodInput = Parameters<
+  SubscriptionPaymentValidationPort["getPaymentMethod"]
+>[0];
 
 class MockProvider implements SubscriptionPaymentProviderPort {
   public authorizeCalls = 0;
   public captureCalls = 0;
   public refundCalls = 0;
 
-  async authorize(input: any) {
+  async authorize(_input: AuthorizeInput) {
     this.authorizeCalls++;
     return {
       success: true,
@@ -29,30 +48,31 @@ class MockProvider implements SubscriptionPaymentProviderPort {
     };
   }
 
-  async capture(input: any) {
+  async capture(_input: CaptureInput) {
     this.captureCalls++;
     return { success: true };
   }
 
-  async void(input: any) {
+  async void(_input: VoidInput) {
     return { success: true };
   }
 
-  async refund(input: any) {
+  async refund(input: RefundInput) {
     this.refundCalls++;
     return { success: true, refundedAmountMinor: input.amountMinor, providerRef: "ref_refund" };
   }
 
-  verifyWebhook(signature: string, payload: unknown): boolean {
+  verifyWebhook(signature: string, _payload: unknown): boolean {
     return signature === "valid_webhook_sig";
   }
 }
 
 class MockValidation implements SubscriptionPaymentValidationPort {
   public paidMarked = false;
+  public paidMarkedSubscriptionId: string | null = null;
   public canceled = false;
 
-  async validateSubscription(input: any) {
+  async validateSubscription(input: ValidateSubscriptionInput) {
     return {
       valid: true,
       subscription: {
@@ -74,21 +94,24 @@ class MockValidation implements SubscriptionPaymentValidationPort {
     };
   }
 
-  async computeProration(input: any) {
+  async computeProration(_input: ComputeProrationInput) {
     return { proratedAmountMinor: 1450, daysProRated: 15 };
   }
 
-  async validateBillingPeriodDates(input: any) {
+  async validateBillingPeriodDates(_input: ValidateBillingPeriodDatesInput) {
     return { valid: true, overlapping: false };
   }
 
-  async markSubscriptionPaid(subscriptionId: string, paymentIntentId: string) {
+  async markSubscriptionPaid(subscriptionId: string, _paymentIntentId: string) {
     this.paidMarked = true;
+    this.paidMarkedSubscriptionId = subscriptionId;
   }
 
-  async markSubscriptionRenewalFailed(subscriptionId: string, reason: string) {}
+  async markSubscriptionRenewalFailed(_subscriptionId: string, _reason: string) {}
 
-  async cancelSubscriptionWithProration(input: any): Promise<SubscriptionCancellationResult> {
+  async cancelSubscriptionWithProration(
+    input: CancelSubscriptionWithProrationInput,
+  ): Promise<SubscriptionCancellationResult> {
     this.canceled = true;
     return {
       cancellationRef: "cnl_123",
@@ -99,7 +122,7 @@ class MockValidation implements SubscriptionPaymentValidationPort {
     };
   }
 
-  async getPaymentMethod(input: any) {
+  async getPaymentMethod(_input: GetPaymentMethodInput) {
     return { exists: true, provider: "stripe", providerRef: "pm_123" };
   }
 }
@@ -115,7 +138,7 @@ class MockIdempotency implements SubscriptionPaymentIdempotencyPort {
     this.store.set(key, paymentIntentId);
   }
 
-  async getSubscriptionIdempotencyKeys(subscriptionId: string): Promise<string[]> {
+  async getSubscriptionIdempotencyKeys(_subscriptionId: string): Promise<string[]> {
     return Array.from(this.store.keys());
   }
 }
@@ -133,21 +156,9 @@ class MockSignature implements SubscriptionPaymentSignaturePort {
     return { valid: true, keyId: input.keyId };
   }
 
-  async getPublicKey(keyId: string) {
+  async getPublicKey(_keyId: string) {
     return { algorithm: "ed25519", publicKey: "pub_key_mock" };
   }
-}
-
-class MockCrypto implements CryptoPort {
-  async hash(data: string | Buffer): Promise<string> { return "hash"; }
-  async hmac(data: string | Buffer, secret: string): Promise<string> { return "hmac"; }
-  async encrypt(data: string | Buffer, key: Buffer) { return { ciphertext: Buffer.from(""), iv: Buffer.from("") }; }
-  async decrypt(ciphertext: Buffer, key: Buffer, iv: Buffer) { return Buffer.from(""); }
-  async sign(data: string | Buffer, key: string) { return Buffer.from(""); }
-  async verify(data: string | Buffer, sig: Buffer, key: string) { return true; }
-  randomBytes(len: number) { return Buffer.alloc(len); }
-  async verifyPassword(p: string, h: string) { return true; }
-  timingSafeEqual(a: any, b: any) { return true; }
 }
 
 describe("SubscriptionPaymentService", () => {
@@ -156,21 +167,18 @@ describe("SubscriptionPaymentService", () => {
   let validation: MockValidation;
   let idempotency: MockIdempotency;
   let signatures: MockSignature;
-  let crypto: MockCrypto;
 
   beforeEach(() => {
     provider = new MockProvider();
     validation = new MockValidation();
     idempotency = new MockIdempotency();
     signatures = new MockSignature();
-    crypto = new MockCrypto();
 
     service = new SubscriptionPaymentService({
       provider,
       validation,
       idempotency,
       signatures,
-      crypto,
       defaultReturnUrl: "https://mosaix.io/return",
     });
   });
@@ -194,7 +202,9 @@ describe("SubscriptionPaymentService", () => {
 
     const result = await service.createPaymentIntent(input);
     expect(result.success).toBe(true);
-    expect(result.paymentIntent.status).toBe("authorized");
+    // Contract has no "authorized" status: an authorized hold stays "processing"
+    // until it is captured (cf. SubscriptionPaymentStatus).
+    expect(result.paymentIntent.status).toBe("processing");
     expect(result.paymentIntent.amountMinor).toBe(2900);
     expect(provider.authorizeCalls).toBe(1);
   });
@@ -220,10 +230,13 @@ describe("SubscriptionPaymentService", () => {
     expect(first.success).toBe(true);
     expect(provider.authorizeCalls).toBe(1);
 
-    // Retry with same idempotency key
-    // Mock getPaymentIntent needs to return the stored intent or we simulate idempotency hit
-    // In service implementation, checkIdempotencyKey returns intentId, then getPaymentIntent fetches it.
-    // Let's verify checkIdempotencyKey was hit.
+    // Retry with the same idempotency key: the stored intent must be returned
+    // without triggering a second authorization.
+    const second = await service.createPaymentIntent(input);
+    expect(second.success).toBe(true);
+    expect(second.paymentIntent.id).toBe(first.paymentIntent.id);
+    expect(provider.authorizeCalls).toBe(1);
+
     const keyCheck = await idempotency.checkIdempotencyKey("key_idem_retry");
     expect(keyCheck).toBe(first.paymentIntent.id);
   });
@@ -270,13 +283,32 @@ describe("SubscriptionPaymentService", () => {
     expect(renewalResult.amountChargedMinor).toBe(2900);
     expect(provider.authorizeCalls).toBe(1);
     expect(provider.captureCalls).toBe(1);
+    expect(validation.paidMarked).toBe(true);
+    expect(validation.paidMarkedSubscriptionId).toBe("sub_123");
   });
 
   it("should calculate billing periods correctly", async () => {
     const periods = service.generateBillingPeriods("2026-01-01T00:00:00.000Z", "monthly", 3);
     expect(periods.length).toBe(3);
     expect(periods[0].startDate).toBe("2026-01-01");
+    expect(periods[0].endDate).toBe("2026-01-31");
     expect(periods[1].startDate).toBe("2026-02-01");
+    expect(periods[1].endDate).toBe("2026-02-28");
     expect(periods[2].startDate).toBe("2026-03-01");
+    expect(periods[2].endDate).toBe("2026-03-31");
+    expect(periods[0].nextStart).toBe("2026-02-01T00:00:00.000Z");
+  });
+
+  it("should not overflow at end of month", async () => {
+    const periods = service.generateBillingPeriods("2026-01-31T00:00:00.000Z", "monthly", 2);
+    expect(periods[0].startDate).toBe("2026-01-31");
+    // Jan 31 + 1 month is clamped to Feb 28, 2026 (not March 3).
+    expect(periods[1].startDate).toBe("2026-02-28");
+  });
+
+  it("should compute the next billing period without adding a day", async () => {
+    const period = service.calculateNextBillingPeriod("2026-01-01T00:00:00.000Z", "monthly");
+    expect(period.start).toBe("2026-01-01T00:00:00.000Z");
+    expect(period.end).toBe("2026-01-31T23:59:59.999Z");
   });
 });

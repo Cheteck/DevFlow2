@@ -11,7 +11,7 @@ import { createPostgresDatabasePort } from "../../packages/adapters/database-pos
 import { createBookingWiredService } from "../../apps/booking/src/composition-root.js";
 import { createAvenzaWiredService } from "../../apps/avanza/src/composition-root.js";
 import { createBookingSessionPort, createBookingSpaceMembershipReader } from "./booking-session-wiring.js";
-import { createSpacesCapabilityKernel } from "./spaces-bookings-wiring.js";
+import { createSpacesCapabilityKernel, createSpacesBookingsReader } from "./spaces-bookings-wiring.js";
 
 const db = createPostgresDatabasePort(
   process.env.DATABASE_URL ?? "postgresql://mosaix:mosaix@localhost:5432/mosaix_dev",
@@ -147,6 +147,46 @@ check("5 délégation Avenza complète vers le provider Space : session booking 
     && delegated.commitment.providerId === spaceId
     && delegated.commitment.spaceId === spaceId,
   `provider=${delegated.commitment.providerId} space=${delegated.commitment.spaceId ?? "-"}`);
+
+// Smoke kernel Booking dédié (réserve permissions kernel) : le reader
+// Spaces exécute booking.reservation.listByProvider sur le kernel Booking
+// dédié, dont assertProviderRights repasse par le membership reader.
+const spaceSlot = await booking.createSlot({
+  providerId: spaceId,
+  serviceName: "p4cproof",
+  startTime: new Date(Date.now() + 3_600_000).toISOString(),
+  endTime: new Date(Date.now() + 7_200_000).toISOString(),
+  capacity: 5,
+});
+const spaceReservation = await booking.createReservation({
+  slotId: spaceSlot.id,
+  customerId: BOB,
+  customerName: "Bob p4cproof",
+  customerEmail: "bob-p4cproof@example.com",
+});
+const spacesReader = await createSpacesBookingsReader(db);
+let kernelListOk = false;
+let kernelListDetail = "";
+if (spacesReader) {
+  const listed = await spacesReader.listSpaceBookings(spaceId, "default", ALICE);
+  kernelListOk = listed.available && listed.bookings.some((b) => b.id === spaceReservation.id);
+  kernelListDetail = `available=${listed.available} bookings=${listed.bookings.length}`;
+} else {
+  kernelListDetail = "reader undefined (wiring échoué)";
+}
+check("7 kernel Booking dédié : listByProvider du membre retrouve la réservation du Space",
+  kernelListOk, kernelListDetail);
+
+let bobKernelRefused = "";
+try {
+  const listedBob = await spacesReader?.listSpaceBookings(spaceId, "default", BOB);
+  bobKernelRefused = listedBob ? `available=${listedBob.available} n=${listedBob.bookings.length}` : "reader undefined";
+} catch (err) {
+  bobKernelRefused = "ERR:" + (err instanceof Error ? err.name : "?");
+}
+check("8 kernel Booking dédié : tiers non-membre refusé/indisponible (aucune fuite)",
+  bobKernelRefused.startsWith("ERR:") || bobKernelRefused.includes("available=false"),
+  bobKernelRefused);
 
 await cleanup();
 const slotsRest = await db.query<{ n: string }>(

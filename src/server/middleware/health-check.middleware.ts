@@ -51,10 +51,10 @@ function handleHealthCheck(
   status: "healthy" | "degraded" | "unhealthy",
   version: string
 ) {
-    // TODO: P0-2 — Implémenter les vérifications DB/Redis
-    // pour /health/ready et /health/live
-    // (à extraire dans des fonctions séparées)
-    // https://github.com/mosaiX-org/mosaix/blob/main/.project/PRODUCTION_AUDIT.md#2-état-des-lieux-vérifié
+    // TODO(P0-2, 2027-03-31): Implémenter les vérifications DB/Redis pour
+    // /health/ready et /health/live (fonctions séparées). Endpoint non branché
+    // au pipeline à ce jour (0 usage vérifié 2026-12-10) — à traiter lors du
+    // branchement. Réf : PRODUCTION_AUDIT.md §2 (P0-2).
 
   const health: HealthCheck = {
     status,

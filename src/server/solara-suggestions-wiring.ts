@@ -20,12 +20,17 @@
  * (échec visible au boot, jamais bloquant pour le reste du Shell).
  */
 
+import { ConsoleLogger, type Logger } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import type {
   SolaraSuggestedSpace,
   SolaraSuggestionsReaderPort,
 } from "../../apps/solara/src/composition-root.js";
 import { createSpacesCapabilityKernel } from "./spaces-capability-wiring.js";
+
+const defaultLogger = new ConsoleLogger("warn", {
+  component: "solara-suggestions-wiring",
+});
 
 export const SOLARA_SUGGESTIONS_CALLER_APP = "@ijideals/solara";
 export const SOLARA_SUGGESTIONS_CAPABILITY_ID = "spaces.space.read";
@@ -85,6 +90,7 @@ export function createSolaraSuggestionsReaderFromExecutor(
 
 export async function createSolaraSuggestionsReader(
   db: DatabasePort,
+  logger: Logger = defaultLogger,
 ): Promise<SolaraSuggestionsReaderPort | undefined> {
   try {
     const kernel = await createSpacesCapabilityKernel(db, []);
@@ -105,9 +111,9 @@ export async function createSolaraSuggestionsReader(
       ) as Promise<unknown>,
     );
   } catch (error) {
-    console.error(
+    logger.error(
       "[solara-suggestions] reader wiring failed; Suggestions fall back to feed actors:",
-      error,
+      { error: error instanceof Error ? error.message : String(error) },
     );
     return undefined;
   }

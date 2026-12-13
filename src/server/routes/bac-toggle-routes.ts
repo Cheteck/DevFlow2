@@ -82,6 +82,8 @@ import {
   BacTogglePhysicalError,
   type BacToggleCoordinatorLike,
 } from "../bac-toggle-physical.js";
+import { ConsoleLogger } from "@mosaix/core";
+const logger = new ConsoleLogger("info", { component: "BacActivation" });
 
 export const BAC_ADMIN_PERMISSION = "platform:admin:access:platform" as const;
 
@@ -157,7 +159,7 @@ function warnRefusal(
   reason: string,
   extra: Record<string, unknown> = {},
 ): void {
-  console.warn("[bac-activation] Refus toggle BAC", { reason, ...extra });
+  logger.warn("[bac-activation] Refus toggle BAC", { reason, ...extra });
 }
 
 function bacActivationErrorCode(error: unknown): BacActivationErrorCode | undefined {
@@ -477,7 +479,7 @@ export async function handleBacToggleRoutes(
       : service.isEnabled(bacId) === true;
     // Audit du toggle réussi : acteur, BAC, état appliqué, timestamp.
     // Aucun secret/signature/payload dans cette trace.
-    console.info("[bac-activation] Toggle BAC appliqué", {
+    logger.info("[bac-activation] Toggle BAC appliqué", {
       actor: actor.userId,
       bacId,
       enabled: applied,

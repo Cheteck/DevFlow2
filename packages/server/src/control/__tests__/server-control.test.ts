@@ -244,7 +244,7 @@ describe("stop", () => {
 
       expect(control.getSnapshot().status).toBe("running");
       expect(error).toHaveBeenCalledOnce();
-      expect(String(error.mock.calls[0][1])).toContain("stop failed");
+      expect(String(error.mock.calls[0][0])).toContain("stop failed");
     } finally {
       error.mockRestore();
     }

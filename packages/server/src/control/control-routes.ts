@@ -6,8 +6,11 @@
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { ConsoleLogger } from "@mosaix/core";
 import type { ControlAction, ControlBody, ControlResult } from "./types.js";
 import type { ServerControl } from "./server-control.js";
+
+const logger = new ConsoleLogger("warn", { component: "ServerControl" });
 
 const MAX_BODY_BYTES = 8_192;
 const JSON_HEADERS: Readonly<Record<string, string>> = {
@@ -119,7 +122,9 @@ export async function handleControlRequest(
   if (result.afterResponse) {
     res.once("finish", () => {
       void result.afterResponse!().catch((cause: unknown) => {
-        console.error("[ServerControl] Action post-réponse échouée :", cause);
+        logger.error("[ServerControl] Action post-réponse échouée :", {
+          error: cause instanceof Error ? cause.message : String(cause),
+        });
       });
     });
   }

@@ -6,7 +6,7 @@
  */
 
 import { PluginEngine, PluginRegistry, PluginLifecycleManager, WorkspacePluginLoader, StaticPluginLoader, AllowlistTrustPolicy } from "@mosaix/plugin-engine";
-import type { PluginManifest, PluginCapabilityGrant, PluginTrustPolicy } from "@mosaix/plugin-engine";
+import type { PluginManifest, PluginCapabilityGrant, PluginTrustPolicy, SandboxLogger } from "@mosaix/plugin-engine";
 import type { Kernel } from "@mosaix/core";
 import type { Logger } from "@mosaix/core";
 import type { PluginConfigEntry } from "./config-loader.js";
@@ -140,9 +140,16 @@ export async function loadPlugins(
 
   log.info("[PluginLoader] Starting plugin discovery", { basePath });
 
+  // Q2-B: plugin-context logs route to the host logger (adapted below);
+  // absent injection the sandbox default is a documented no-op.
+  const pluginLogger = options.logger ? toSandboxLogger(options.logger) : undefined;
+
   // Lot P1: ONE engine per runtime — injected by the composition root
   // when provided, otherwise created here under the built-in allowlist.
-  const engine = options.engine ?? new PluginEngine({ trustPolicy: createBuiltinTrustPolicy() });
+  const engine = options.engine ?? new PluginEngine({
+    trustPolicy: createBuiltinTrustPolicy(),
+    ...(pluginLogger ? { logger: pluginLogger } : {}),
+  });
 
   // Workspace scan is discovery-only on the server path (Lot P1/P2):
   // activation happens exclusively through pluginConfigs above, under
@@ -150,6 +157,7 @@ export async function loadPlugins(
   const workspaceLoader = new WorkspacePluginLoader(engine, {
     pluginsDir: `${basePath}/plugins`,
     autoActivate: false,
+    ...(pluginLogger ? { logger: pluginLogger } : {}),
   });
 
   // Create a static loader for built-in plugins
@@ -250,11 +258,14 @@ export async function loadPlugins(
               rawSettings: pluginConfig.config ?? {},
               grants,
               instanceFactory: createInstanceFactory(pluginConfig.name, kernel, pluginConfig.config ?? {}),
+              // Per-call override: also covers an externally injected engine.
+              ...(pluginLogger ? { logger: pluginLogger } : {}),
             }
           : {
               rawSettings: pluginConfig.config ?? {},
               grants,
               basePath: `${pluginConfig.basePath ?? basePath}/plugins/${pluginConfig.name}`,
+              ...(pluginLogger ? { logger: pluginLogger } : {}),
             });
 
         loadedPlugins.push(pluginConfig.name);
@@ -377,6 +388,27 @@ async function createPluginManifestFromConfig(
     }
     return null;
   }
+}
+
+/**
+ * Adapt the loader's core `Logger` (`error(message, fields?)`) to the
+ * `SandboxLogger` seam the plugin sandbox consumes
+ * (`error(message, error?, meta?)`, Q2-B — structurally the used subset
+ * of `LoggingPort`). Host-side adapter: plugin-engine never imports a
+ * concrete logger implementation.
+ */
+function toSandboxLogger(log: Logger): SandboxLogger {
+  return {
+    info: (message, meta) => log.info(message, meta),
+    warn: (message, meta) => log.warn(message, meta),
+    error: (message, error, meta) =>
+      log.error(message, {
+        ...meta,
+        ...(error !== undefined
+          ? { error: error instanceof Error ? error.message : String(error) }
+          : {}),
+      }),
+  };
 }
 
 function createNoopLogger(): Logger {

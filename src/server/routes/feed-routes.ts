@@ -8,9 +8,12 @@
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
+import { ConsoleLogger } from "@mosaix/core";
 import type { FeedService } from "../../shell/feed-service.js";
 import type { DistributedEventBackplane } from "../../shell/event-backplane.js";
 import type { UserProfile } from "../../shell/profiles.js";
+
+const logger = new ConsoleLogger("warn", { component: "feed-routes" });
 
 export async function handleFeedRoutes(
   req: http.IncomingMessage,
@@ -42,7 +45,7 @@ export async function handleFeedRoutes(
       : undefined;
     const category = parsedUrl.searchParams.get("category") || undefined;
 
-    let paginated = null; try { paginated = await feedService.getFeed({ limit, cursor, category }); } catch (err) { console.warn("[Feed] Get feed error:", err); }
+    let paginated = null; try { paginated = await feedService.getFeed({ limit, cursor, category }); } catch (err) { logger.warn("[Feed] Get feed error:", { error: err instanceof Error ? err.message : String(err) }); }
     if (paginated && paginated.items.length > 0) {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
