@@ -19,7 +19,7 @@ import {
   type VisitStorePort,
 } from "@mosaix/analytics";
 // FEAT-04 & FEAT-05
-import { auctionService, deliveryPartnerService } from "@ijideals/commerce";
+import { auctionService, deliveryPartnerService, InMemoryAuctionRepository } from "@ijideals/commerce";
 // FEAT-10
 import { spaceBusinessRegistryService } from "@ijideals/spaces";
 // FEAT-11
@@ -122,6 +122,9 @@ describe("Backlog 2026-09-24 Features Suite", () => {
   // 🔴 FEAT-04: Enchères
   describe("FEAT-04: English Auction Engine with Reserve & Anti-Sniping [CŒUR + Plugins]", () => {
     it("handles bids, tamper-evident audit trail, and anti-sniping", async () => {
+      // Phase 2: the service no longer creates volatile storage lazily —
+      // the test composition injects the in-memory adapter explicitly.
+      auctionService.setRepository(new InMemoryAuctionRepository());
       const auction = await auctionService.createAuction({
         vendableId: "vend_rare_vase",
         vendableTitle: "Vase Antique Céramique",

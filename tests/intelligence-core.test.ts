@@ -98,7 +98,7 @@ describe("IJIDeals Intelligence Core — Advanced Runtime & Human Review", () =>
 
     const resAi = await descriptor.render(ctxAdmin);
     expect(resAi.contentHtml).toContain("IJIDeals Intelligence");
-    expect(resAi.contentHtml).toContain("Policies Rego");
+    expect(resAi.contentHtml).toContain("Politiques");
     expect(resAi.contentHtml).toContain("Audit");
     expect(resAi.contentHtml).toContain("Plateforme");
 
@@ -107,6 +107,7 @@ describe("IJIDeals Intelligence Core — Advanced Runtime & Human Review", () =>
       request: { query: { tab: "audit" } },
     } as unknown as import("@mosaix/contracts").BacExecutionContext;
     const resAudit = await descriptor.render(ctxAudit);
-    expect(resAudit.contentHtml).toContain("Journal d'Audit");
+    expect(resAudit.contentHtml).toContain("Journal d'audit");
+    expect(resAudit.contentHtml).toContain("/api/imperia/audit-logs");
   });
 });

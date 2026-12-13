@@ -2,14 +2,14 @@ import { describe, it, expect } from "vitest";
 import type { HttpRequest } from "@mosaix/sdk";
 import {
   ImperiaGovernanceController,
-} from "../apps/imperia/src/infrastructure/imperia-controller.js";
+} from "../apps/imperia/src/presentation/http/imperia-controller.js";
 import {
   registerPluginAction,
-} from "../apps/imperia/src/domain/plugin-manager.service.js";
+} from "../apps/imperia/src/application/plugin-manager.service.js";
 
 describe("Imperia Governance Plugin Action OCP Extension", () => {
   it("allows registering custom plugin actions without modifying executePluginAction", async () => {
-    registerPluginAction("sync_manifest", (_pluginId, _manager) => {
+    registerPluginAction("sync_manifest", () => {
       return {
         id: "p1",
         name: "Synced Plugin",

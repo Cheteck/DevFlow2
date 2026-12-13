@@ -8,6 +8,8 @@ import {
   createSolidarityDescriptor,
   registerSolidaritySubView,
 } from "../apps/solidarity/src/presentation/solidarity-view.js";
+import { SpaceService } from "../apps/spaces/src/application/space-service.js";
+import { InMemorySpaceRepository } from "../apps/spaces/src/infrastructure/in-memory-space-repository.js";
 
 describe("Spaces & Solidarity Presentation Views OCP SubView Registry Extension", () => {
   it("allows registering custom subviews for Spaces BAC without modifying createSpacesDescriptor", async () => {
@@ -15,7 +17,9 @@ describe("Spaces & Solidarity Presentation Views OCP SubView Registry Extension"
       return `<div class="custom-analytics-view">Spaces Analytics Dashboard</div>`;
     });
 
-    const descriptor = createSpacesDescriptor();
+    const descriptor = createSpacesDescriptor({
+      spaceService: new SpaceService(new InMemorySpaceRepository()),
+    });
     const mockContext: Partial<BacExecutionContext> = {
       request: { query: { view: "analytics" } } as unknown as BacExecutionContext["request"],
       user: { id: "user1", role: "member", roles: ["member"] } as unknown as BacExecutionContext["user"],

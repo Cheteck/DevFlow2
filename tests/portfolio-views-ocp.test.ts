@@ -10,7 +10,10 @@ describe("Portfolio Presentation Views OCP Extension", () => {
       return `<div class="custom-supplier-view">Supplier Feed SubView</div>`;
     });
 
-    const view = createPortfolioView();
+    const serviceStub = {
+      searchPage: async () => ({ items: [], total: 0 }),
+    } as never;
+    const view = createPortfolioView(serviceStub);
     const result = await view.render({
       query: { view: "supplier_feed" },
     });

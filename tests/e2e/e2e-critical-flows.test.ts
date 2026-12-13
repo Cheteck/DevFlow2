@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { UserService, User, UserRepository } from "../../apps/citadelle/src/domain/user-service.js";
-import { ProposalService } from "../../apps/portfolio/src/domain/proposal-service.js";
+import { UserService } from "../../apps/citadelle/src/application/user-service.js";
+import { User } from "../../apps/citadelle/src/domain/user.js";
+import type { UserRepository } from "../../apps/citadelle/src/application/ports/user-repository.port.js";
+import { ProposalService } from "../../apps/portfolio/src/application/proposal-service.js";
 import { InMemoryProposalRepository } from "../../apps/portfolio/src/infrastructure/in-memory-proposal-repository.js";
-import { PortfolioService } from "../../apps/portfolio/src/domain/portfolio-service.js";
-import { CommerceOfferService } from "../../apps/commerce/src/domain/commerce-offer.model.js";
-import { SatimPaymentPort } from "../../apps/commerce/src/domain/satim-payment-port.js";
-import { SolaraSocialService } from "../../apps/solara/src/domain/social.model.js";
+import { PortfolioService } from "../../apps/portfolio/src/application/portfolio-service.js";
+import { CommerceOfferService } from "../../apps/commerce/src/application/offer.service.js";
+import { SatimPaymentPort } from "../../apps/commerce/src/infrastructure/satim-payment.adapter.js";
+import { SolaraSocialService } from "../../apps/solara/src/application/social.service.js";
+import {
+  InMemorySocialRepository,
+  InMemorySocialProfileRepository,
+} from "../../apps/solara/src/infrastructure/persistence/memory/in-memory-social-repository.js";
 import { IntelligenceRuntime, ProviderRouter } from "@mosaix/intelligence";
 import { TypeSafeJevProvider } from "@mosaix/adapter-intelligence-typesafe";
 
@@ -133,7 +139,10 @@ describe("End-to-End Multi-BAC Critical Workflows Integration Suite", () => {
   });
 
   it("Flow 4: Solara Social Feed & Intelligence Core IJIDeals Integration Workflow", async () => {
-    const socialService = new SolaraSocialService();
+    const socialService = new SolaraSocialService(
+      new InMemorySocialRepository(),
+      new InMemorySocialProfileRepository(),
+    );
     const post = await socialService.createPost({
       authorType: "citizen",
       authorId: "usr_merchant_001",
@@ -149,7 +158,7 @@ describe("End-to-End Multi-BAC Critical Workflows Integration Suite", () => {
     const router = new ProviderRouter();
     router.register(new TypeSafeJevProvider());
 
-    const runtime = new IntelligenceRuntime(router);
+    const runtime = new IntelligenceRuntime({ router });
     const decisionResult = await runtime.decide({
       capability: "commerce.product.classify",
       state: { title: post.title },
