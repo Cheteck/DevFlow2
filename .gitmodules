@@ -431,3 +431,6 @@
 [submodule "apps/avanza"]
 	path = apps/avanza
 	url = http://localhost:3400/IJIDeals/avanza.git
+[submodule "apps/shifty"]
+	path = apps/shifty
+	url = http://localhost:3400/IJIDeals/shifty.git
