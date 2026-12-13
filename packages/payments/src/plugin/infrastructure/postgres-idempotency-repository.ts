@@ -8,8 +8,8 @@ import type {
   PluginPaymentIdempotencyPort,
   PluginPaymentOperationType,
   PluginPaymentEntityType,
-  PluginIdempotencyRecord,
 } from "@mosaix/contracts";
+import { QueryBuilder } from "@mosaix/orm";
 import type { DatabasePort } from "@mosaix/ports-database";
 
 export class PostgresPluginIdempotencyRepository implements PluginPaymentIdempotencyPort {
@@ -25,13 +25,15 @@ export class PostgresPluginIdempotencyRepository implements PluginPaymentIdempot
     operationType: PluginPaymentOperationType,
     key: string
   ): Promise<string | null> {
-    const result = await this.db.query<{ entity_id: string }>(
-      `SELECT entity_id FROM "${this.schema}".idempotency_keys
-       WHERE tenant_id = $1 AND operation_type = $2 AND idempotency_key = $3
-       AND (expires_at IS NULL OR expires_at > NOW())
-       LIMIT 1`,
-      [tenantId, operationType, key]
-    );
+    const compiled = QueryBuilder.table(`${this.schema}.idempotency_keys`, this.db.capabilities.dialect)
+      .select("entity_id")
+      .where("tenant_id", "=", tenantId)
+      .where("operation_type", "=", operationType)
+      .where("idempotency_key", "=", key)
+      .whereGroup((g) => g.whereNull("expires_at").orWhereExpression("expires_at > NOW()"))
+      .limit(1)
+      .toSQL();
+    const result = await this.db.query<{ entity_id: string }>(compiled.sql, compiled.params);
     return result[0]?.entity_id ?? null;
   }
 
@@ -43,23 +45,28 @@ export class PostgresPluginIdempotencyRepository implements PluginPaymentIdempot
     entityType: PluginPaymentEntityType
   ): Promise<void> {
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
-    await this.db.execute(
-      `INSERT INTO "${this.schema}".idempotency_keys
-       (tenant_id, operation_type, idempotency_key, entity_id, entity_type, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (tenant_id, operation_type, idempotency_key) DO NOTHING`,
-      [tenantId, operationType, key, entityId, entityType, expiresAt]
-    );
+    const compiled = QueryBuilder.table(`${this.schema}.idempotency_keys`, this.db.capabilities.dialect)
+      .insert({
+        tenant_id: tenantId,
+        operation_type: operationType,
+        idempotency_key: key,
+        entity_id: entityId,
+        entity_type: entityType,
+        expires_at: expiresAt,
+      })
+      .onConflict(["tenant_id", "operation_type", "idempotency_key"], [])
+      .toSQL();
+    await this.db.execute(compiled.sql, compiled.params);
   }
 
   async getPluginIdempotencyKeys(pluginId: string): Promise<string[]> {
-    const result = await this.db.query<{ idempotency_key: string }>(
-      `SELECT DISTINCT ik.idempotency_key
-       FROM "${this.schema}".idempotency_keys ik
-       JOIN "${this.schema}".payments p ON ik.entity_id = p.payment_id
-       WHERE p.plugin_id = $1`,
-      [pluginId]
-    );
+    const compiled = QueryBuilder.table(`${this.schema}.idempotency_keys AS ik`, this.db.capabilities.dialect)
+      .distinct()
+      .select("ik.idempotency_key")
+      .join(`${this.schema}.payments AS p`, "ik.entity_id", "=", "p.payment_id")
+      .where("p.plugin_id", "=", pluginId)
+      .toSQL();
+    const result = await this.db.query<{ idempotency_key: string }>(compiled.sql, compiled.params);
     return (result as unknown as { idempotency_key: string }[]).map((r: { idempotency_key: string }) => r.idempotency_key);
   }
 }
