@@ -434,3 +434,6 @@
 [submodule "apps/shifty"]
 	path = apps/shifty
 	url = http://localhost:3400/IJIDeals/shifty.git
+[submodule "apps/_template"]
+	path = apps/_template
+	url = http://localhost:3400/IJIDeals/_template.git
