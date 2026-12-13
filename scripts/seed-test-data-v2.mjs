@@ -677,7 +677,9 @@ try {
   const followers = [
     ['seed-follower-1', U2.id, 'user', mainSpace.id, 'space'],
     ['seed-follower-2', U3.id, 'user', mainSpace.id, 'space'],
-    ['seed-follower-3', mainSpace.id, 'space', U1.id, 'user'],
+    // Abonné personne de U1 (jamais son propre Space : un Space possédé par
+    // le viewer ne doit pas apparaître dans ses abonnés).
+    ['seed-follower-3', U2.id, 'user', U1.id, 'user'],
     ['seed-follower-4', U1.id, 'user', wilayaSpace.id, 'space'],
     ['seed-follower-5', U3.id, 'user', U2.id, 'user'],
     ['seed-follower-6', U2.id, 'user', U3.id, 'user'],
