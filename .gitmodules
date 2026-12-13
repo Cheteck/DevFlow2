@@ -458,3 +458,6 @@
 [submodule "packages/infrastructure-contracts"]
 	path = packages/infrastructure-contracts
 	url = http://localhost:3400/mosaix/mosaix-infrastructure-contracts.git
+[submodule "packages/reload-planner"]
+	path = packages/reload-planner
+	url = http://localhost:3400/mosaix/mosaix-reload-planner.git
