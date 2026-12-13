@@ -452,3 +452,6 @@
 [submodule "packages/ui"]
 	path = packages/ui
 	url = http://localhost:3400/mosaix/mosaix-ui.git
+[submodule "packages/image-processing"]
+	path = packages/image-processing
+	url = http://localhost:3400/mosaix/mosaix-image-processing.git
