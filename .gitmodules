@@ -461,3 +461,6 @@
 [submodule "packages/reload-planner"]
 	path = packages/reload-planner
 	url = http://localhost:3400/mosaix/mosaix-reload-planner.git
+[submodule "packages/payments-domain"]
+	path = packages/payments-domain
+	url = http://localhost:3400/mosaix/mosaix-payments-domain.git
