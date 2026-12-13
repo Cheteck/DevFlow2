@@ -39,6 +39,14 @@ describe("home page", () => {
       countOccurrences(html, "window.toggleMobileDrawer = function"),
     ).toBeLessThanOrEqual(1);
   });
+
+  it("ne réserve pas la largeur d'une sidebar secondaire absente", () => {
+    // Régression NAV-02 : sans sidebar rendue, `lg:ml-[336px]` laissait
+    // 264 px de gouttière morte à gauche du contenu.
+    expect(html).not.toContain('id="mosaix-secondary-sidebar"');
+    expect(html).toContain("lg:ml-[72px]");
+    expect(html).not.toContain("lg:ml-[336px]");
+  });
 });
 
 describe("bac page", () => {

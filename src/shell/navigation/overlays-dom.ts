@@ -52,13 +52,26 @@ export function attachOverlayDomBindings(
     const openIds = controller.openIds();
     const top = openIds[openIds.length - 1];
     const panel = top ? resolvePanel(top) : null;
+    // Ne verrouille le document que si le panneau existe réellement.
+    // Un identifiant orphelin (panneau absent du DOM) ne doit jamais bloquer
+    // le scroll ni rendre la page `inert` : c'était un piège clavier.
+    const isActive = openIds.length > 0 && panel !== null;
 
     for (const id of Object.keys(options.triggerIds ?? {})) {
       triggerFor(id)?.setAttribute("aria-expanded", String(openIds.includes(id)));
     }
     for (const sibling of Array.from(doc.body.children)) {
       if (sibling.hasAttribute("data-overlay-root")) continue;
-      if (openIds.length === 0) {
+      if (isActive && panel && (sibling === panel || sibling.contains(panel))) {
+        // Le panneau ouvert et sa chaîne d'ancêtres restent interactifs.
+        if (previouslyInert.has(sibling)) {
+          if (previouslyInert.get(sibling)) sibling.setAttribute("inert", "");
+          else sibling.removeAttribute("inert");
+          previouslyInert.delete(sibling);
+        }
+        continue;
+      }
+      if (!isActive) {
         if (previouslyInert.has(sibling)) {
           if (previouslyInert.get(sibling)) sibling.setAttribute("inert", "");
           else sibling.removeAttribute("inert");
@@ -69,7 +82,7 @@ export function attachOverlayDomBindings(
         sibling.setAttribute("inert", "");
       }
     }
-    doc.body.style.overflow = openIds.length > 0 ? "hidden" : previousOverflow;
+    doc.body.style.overflow = isActive ? "hidden" : previousOverflow;
     if (panel) {
       (focusables(panel)[0] ?? panel).focus();
     }

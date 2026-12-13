@@ -106,7 +106,6 @@ export function renderShellHeader(ctx: ShellHeaderContext): string {
           <span class="hidden sm:inline">Accueil</span>
         </a>
         <span class="text-outline-variant/40" aria-hidden="true">/</span>
-        ${breadcrumb.category ? `<span class="truncate hidden md:inline font-medium">${escapeHtml(breadcrumb.category)}</span><span class="text-outline-variant/40 hidden md:inline" aria-hidden="true">/</span>` : ""}
         <h1 class="font-bold text-sm text-on-surface truncate" aria-current="page">${escapeHtml(breadcrumb.label)}</h1>
       </nav>`
     : `<div class="flex flex-col min-w-0">
@@ -121,7 +120,7 @@ export function renderShellHeader(ctx: ShellHeaderContext): string {
         <span class="material-symbols-outlined text-lg" aria-hidden="true">menu</span>
       </button>
       <button type="button" onclick="toggleSecondarySidebar(this)" class="hidden lg:flex p-2 min-h-[36px] min-w-[36px] rounded-xl hover:bg-surface-variant/40 transition text-on-surface-variant hover:text-on-surface cursor-pointer shrink-0" title="Masquer / afficher le panneau latéral" aria-label="Masquer ou afficher le panneau latéral" aria-controls="mosaix-secondary-sidebar" aria-expanded="true" data-shell-secondary-toggle>
-        <span class="material-symbols-outlined text-lg" aria-hidden="true">menu_open</span>
+        <span class="material-symbols-outlined text-lg" aria-hidden="true">view_sidebar</span>
       </button>
       <a href="/" class="md:hidden w-9 h-9 rounded-xl bg-gradient-to-tr from-primary via-primary-hover to-secondary flex items-center justify-center shrink-0 shadow-md shadow-primary/25" aria-label="MosaiX — Accueil">
         <span class="material-symbols-outlined text-lg text-surface-container-lowest" aria-hidden="true">auto_awesome</span>

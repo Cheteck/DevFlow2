@@ -23,10 +23,15 @@ import {
   DatabaseManager,
   resolveDatabaseConfig,
   type DatabaseConfig,
+  type DatabaseEngine,
+  type PersistenceContext,
 } from "@mosaix/database";
+import { ConsoleLogger } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import * as fs from "node:fs";
 import * as path from "node:path";
+
+const logger = new ConsoleLogger("warn", { component: "database" });
 
 export interface DatabaseBootstrapOptions {
   /** Defaults to `process.cwd()`. Relative SQLite paths resolve under it. */
@@ -40,6 +45,22 @@ export interface DatabaseBootstrapResult {
   identityStore: IdentityStore;
   manager: DatabaseManager;
   config: DatabaseConfig;
+  /** Resolved engine (ADR-0044), derived from the connection config. */
+  engine: DatabaseEngine;
+}
+
+/**
+ * Build the `PersistenceContext` (ADR-0044 §3.2) the Shell injects into BAC
+ * composition roots: the resolved engine + the live `DatabasePort`.
+ */
+export function persistenceContext(
+  result: DatabaseBootstrapResult,
+): PersistenceContext {
+  return { engine: result.engine, db: result.dbAdapter };
+}
+
+function engineOf(config: DatabaseConfig): DatabaseEngine {
+  return config.connection === "pgsql" ? "postgres" : "sqlite";
 }
 
 let cachedBootstrap: { key: string; result: DatabaseBootstrapResult } | null = null;
@@ -116,7 +137,9 @@ export function initDatabase(
     void Promise.resolve()
       .then(() => stale.manager.close())
       .catch((err) => {
-        console.warn("[database] failed to close stale connection:", err);
+        logger.warn("[database] failed to close stale connection:", {
+          error: err instanceof Error ? err.message : String(err),
+        });
       });
   }
   const manager = new DatabaseManager(
@@ -133,7 +156,13 @@ export function initDatabase(
       ? new PostgresIdentityStoreAdapter(dbAdapter)
       : new SQLiteIdentityStoreAdapter(dbAdapter);
 
-  const result: DatabaseBootstrapResult = { dbAdapter, identityStore, manager, config };
+  const result: DatabaseBootstrapResult = {
+    dbAdapter,
+    identityStore,
+    manager,
+    config,
+    engine: engineOf(config),
+  };
   cachedBootstrap = { key, result };
   return result;
 }

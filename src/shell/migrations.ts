@@ -15,6 +15,7 @@
  * BAC providers, otherwise the planner rejects ledger entries applied by
  * `mosaix migrate` as missing from the registry (boot crash).
  */
+import { ConsoleLogger } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import { tableExists } from "@mosaix/database";
 import {
@@ -26,6 +27,8 @@ import {
 } from "@mosaix/migrations";
 import { createShellMigrationRegistry } from "./migration-registry.js";
 import { registerBacMigrations } from "../server/bac-migrations.js";
+
+const logger = new ConsoleLogger("info", { component: "migrations" });
 
 /**
  * Runtime passed to the Planner: the Planner compiles the migrations, it
@@ -57,7 +60,7 @@ export async function runShellMigrations(db: DatabasePort): Promise<RunResult> {
   const runner = new MigrationRunner(db, store);
   const result = await runner.run(plan);
   if (result.applied.length > 0) {
-    console.log(
+    logger.info(
       `[migrations] applied: ${result.applied.join(", ")} (batch ${result.batchId})`,
     );
   }

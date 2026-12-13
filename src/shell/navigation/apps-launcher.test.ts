@@ -103,6 +103,14 @@ describe("renderAppsLauncher", () => {
     expect(html).not.toContain("/hidden");
   });
 
+  it("n'est visible qu'en mobile (le rail primaire couvre md+)", () => {
+    const html = renderAppsLauncher(PRIMARY_NAV);
+
+    // À partir de md, le rail primaire (hidden md:flex) expose déjà les BAC :
+    // le lanceur doit disparaître pour éviter le doublon dans l'en-tête.
+    expect(html).toMatch(/class="relative md:hidden"[^>]*id="apps-launcher"/);
+  });
+
   it("marks the current BAC and exposes a search entry point", () => {
     const html = renderAppsLauncher(PRIMARY_NAV);
 

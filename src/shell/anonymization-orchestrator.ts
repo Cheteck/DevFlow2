@@ -12,6 +12,7 @@ import * as crypto from "node:crypto";
  * avoir réellement répondu.
  */
 
+import { ConsoleLogger } from "@mosaix/core";
 import type { DatabasePort } from "@mosaix/ports-database";
 import { QueryBuilder, type SQLDialect } from "@mosaix/orm";
 import { initDatabase } from "./database-bootstrap.js";
@@ -37,6 +38,10 @@ export interface AnonymizationContributor {
     request: AnonymizationRequestInfo,
   ): Promise<Record<string, number | string>>;
 }
+
+const logger = new ConsoleLogger("warn", {
+  component: "AnonymizationOrchestrator",
+});
 
 const contributors = new Map<string, AnonymizationContributor>();
 
@@ -83,9 +88,9 @@ export class AnonymizationOrchestrator {
       } catch (err) {
         failed = true;
         details[`${contributor.context}Error`] = String(err);
-        console.error(
+        logger.error(
           `[AnonymizationOrchestrator] contributor ${contributor.context} failed:`,
-          err,
+          { error: err instanceof Error ? err.message : String(err) },
         );
       }
     }
@@ -109,7 +114,9 @@ export class AnonymizationOrchestrator {
       } catch (err) {
         failed = true;
         details.socialFeedError = String(err);
-        console.error("[AnonymizationOrchestrator] shell feed failed:", err);
+        logger.error("[AnonymizationOrchestrator] shell feed failed:", {
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
 

@@ -1,5 +1,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { ConsoleLogger } from "@mosaix/core";
+
+const logger = new ConsoleLogger("warn", { component: "composition" });
 
 export interface CompositionContextConfig {
   id: string;
@@ -39,7 +42,9 @@ export class CompositionManager {
             this.compositions.set(def.id, def);
           }
         } catch (err) {
-          console.warn(`[composition] Failed to parse composition file: ${file}`, err);
+          logger.warn(`[composition] Failed to parse composition file: ${file}`, {
+            error: err instanceof Error ? err.message : String(err),
+          });
         }
       }
     }

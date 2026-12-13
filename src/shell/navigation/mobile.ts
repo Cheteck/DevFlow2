@@ -389,14 +389,14 @@ export function renderMobileNavigationClientScript(): string {
       showPanel(id);
       openedAt = Date.now();
       if (controller.openIds().length === 1 && !navigating) {
-        try { history.pushState({ mosaixOverlay: id }, ''); historyPushed = true; } catch (e) {}
+        try { history.pushState({ mosaixOverlay: id }, ''); historyPushed = true; } catch (e) { /* history inaccessible (contexte sandboxé) : panneau déjà affiché, historyPushed reste à false */ }
       }
     },
     onClose: function (id) {
       hidePanel(id);
       if (controller.openIds().length === 0 && historyPushed && !navigating) {
         historyPushed = false;
-        try { history.back(); } catch (e) {}
+        try { history.back(); } catch (e) { /* retour arrière refusé (état déjà consommé) : fermeture du panneau déjà effectuée */ }
       }
     },
     onRestoreFocus: function (id, triggerId) {
@@ -416,6 +416,7 @@ export function renderMobileNavigationClientScript(): string {
 
   // Ouverture / fermeture : une seule porte d'entrée pour tous les déclencheurs.
   function toggle(id) {
+    if (!document.getElementById(id)) return;
     if (controller.isOpen(id)) controller.close(id);
     else controller.open(id, triggerIds[id]);
   }
@@ -523,7 +524,12 @@ export function renderMobileNavigationClientScript(): string {
   // Palette : IDs canoniques (T1/D09). Les fonts de repli restent dans le
   // script historique mais ne sont jamais les seuls à résoudre l'action.
   window.__mosaixNavPalette = {
-    open: function () { controller.open('${MOBILE_PANEL_IDS.palette}', triggerIds['${MOBILE_PANEL_IDS.palette}']); },
+    open: function () {
+      // Un panneau absent du DOM ne doit ni verrouiller le scroll ni rendre
+      // la page inerte : on sort avant tout effet de bord.
+      if (!document.getElementById('${MOBILE_PANEL_IDS.palette}')) return;
+      controller.open('${MOBILE_PANEL_IDS.palette}', triggerIds['${MOBILE_PANEL_IDS.palette}']);
+    },
     close: function () { controller.close('${MOBILE_PANEL_IDS.palette}'); }
   };
   var paletteInput = document.getElementById('mosaix-cmd-input');
@@ -638,7 +644,7 @@ export function renderMobileNavigationClientScript(): string {
   initMobileNotch();
 
   window.addEventListener('pagehide', function () {
-    cleanups.forEach(function (fn) { try { fn(); } catch (e) {} });
+    cleanups.forEach(function (fn) { try { fn(); } catch (e) { /* un cleanup en échec ne doit pas empêcher les suivants ni le vidage de la liste */ } });
     cleanups.length = 0;
   }, { once: true });
   }

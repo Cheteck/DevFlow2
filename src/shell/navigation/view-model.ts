@@ -159,21 +159,30 @@ export function buildSecondaryNavViewModelFromConfig(
   );
   if (!bac) return undefined;
 
+  // Source unique : `resolveBacActions` a déjà fusionné l'ancien `actionGroups`
+  // et reporté `group` / `groupLabel` sur chaque action.
+  const resolvedActions = resolveBacActions(bac);
+
+  // Un seul item actif par niveau (règle de `active.ts`) : deux actions peuvent
+  // partager le même chemin (`/spaces` et `/spaces?view=mine`), seule la plus
+  // spécifique doit être surlignée.
+  const activeItemId = resolveActiveItemId(
+    resolvedActions.flatMap((action) =>
+      action.route ? [{ id: action.id, route: action.route }] : [],
+    ),
+    currentUrl,
+  );
   const toViewModelAction = (action: BacAction): ShellActionViewModel => ({
     id: action.id,
     label: action.label,
     icon: action.icon,
     route: withSpaceContextParam(action.route, currentUrl),
     type: action.type,
-    active: isNavItemActive(action.route, currentUrl),
+    active: action.id === activeItemId,
     badge: action.badge,
     badgeClass: action.badgeClass,
     permission: action.permission,
   });
-
-  // Source unique : `resolveBacActions` a déjà fusionné l'ancien `actionGroups`
-  // et reporté `group` / `groupLabel` sur chaque action.
-  const resolvedActions = resolveBacActions(bac);
   const grouped = new Map<string, { label: string; icon?: string; actions: BacAction[] }>();
   for (const action of resolvedActions) {
     if (!action.group) continue;

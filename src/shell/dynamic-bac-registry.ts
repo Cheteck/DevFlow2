@@ -3,7 +3,10 @@
  * Manages runtime registration, dynamic loaders, and discovery for Bounded App Contexts.
  */
 
+import { ConsoleLogger } from "@mosaix/core";
 import type { BacDescriptor } from "@mosaix/contracts";
+
+const logger = new ConsoleLogger("warn", { component: "DynamicBacRegistry" });
 
 export interface BacPluginRegistration {
   id: string;
@@ -57,9 +60,9 @@ export class DynamicBacRegistry {
       try {
         listener(plugin);
       } catch (err) {
-        console.error(
+        logger.error(
           `[DynamicBacRegistry] Listener error on plugin ${plugin.id}:`,
-          err,
+          { error: err instanceof Error ? err.message : String(err) },
         );
       }
     }
@@ -91,9 +94,9 @@ export class DynamicBacRegistry {
       this.register(registration);
       return registration;
     } catch (err) {
-      console.error(
+      logger.error(
         `[DynamicBacRegistry] Failed to load dynamic module [${id}]:`,
-        err,
+        { error: err instanceof Error ? err.message : String(err) },
       );
       return existing;
     }

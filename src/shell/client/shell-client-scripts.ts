@@ -28,7 +28,7 @@ export function renderShellConfirmModal(): string {
           <button id="shell-confirm-cancel" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-outline-variant/30 hover:bg-surface-variant/40 text-xs font-semibold text-on-surface transition cursor-pointer">
             Annuler
           </button>
-          <button id="shell-confirm-ok" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-bold transition shadow-md shadow-primary/20 cursor-pointer">
+          <button id="shell-confirm-ok" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-primary-solid hover:bg-primary/90 text-on-primary text-xs font-bold transition shadow-md shadow-primary/20 cursor-pointer">
             Confirmer
           </button>
         </div>
@@ -98,7 +98,9 @@ export function getShellClientScripts(): string {
             const cancelBtn = document.getElementById('shell-confirm-cancel');
             
             if (!modal || !titleEl || !msgEl || !okBtn || !cancelBtn) {
-              resolve(window.confirm(title + "\\n" + message));
+              // Modale absente (page dégradée) : refuser la confirmation
+              // plutôt que retomber sur le confirm natif bloquant (fail-closed).
+              resolve(false);
               return;
             }
             
@@ -146,7 +148,7 @@ export function getShellClientScripts(): string {
             const btn = document.getElementById('lang-btn-' + l);
             if (btn) {
               if (l === locale) {
-                btn.className = 'px-2.5 py-1 rounded-lg transition bg-primary text-on-primary font-bold';
+                btn.className = 'px-2.5 py-1 rounded-lg transition bg-primary-solid text-on-primary font-bold';
               } else {
                 btn.className = 'px-2.5 py-1 rounded-lg transition text-on-surface-variant hover:bg-surface-variant/30';
               }
@@ -173,8 +175,12 @@ export function getShellClientScripts(): string {
 
         window.switchActiveSpace = async function(spaceId) {
           try {
-            await fetch('/api/space/switch?spaceId=' + encodeURIComponent(spaceId || ''), { method: 'POST' });
-            window.showToast(spaceId ? 'Espace actif sélectionné' : 'Retour au compte personnel', 'info');
+            const res = await fetch('/api/space/switch?spaceId=' + encodeURIComponent(spaceId || ''), { method: 'POST' });
+            if (!res.ok) {
+              window.showToast('Cet espace est inaccessible ou la session a expiré', 'warning');
+            } else {
+              window.showToast(spaceId ? 'Espace actif sélectionné' : 'Retour au compte personnel', 'info');
+            }
             setTimeout(() => window.location.reload(), 300);
           } catch {
             window.location.reload();
@@ -242,6 +248,7 @@ export function getShellClientScripts(): string {
           const btn = document.getElementById('user-menu-button');
           if (!drawer) return;
           drawer.classList.remove('translate-x-full', 'pointer-events-none');
+          drawer.removeAttribute('inert');
           drawer.setAttribute('aria-hidden', 'false');
           if (backdrop) {
             backdrop.classList.remove('opacity-0', 'pointer-events-none');
@@ -256,6 +263,7 @@ export function getShellClientScripts(): string {
           const btn = document.getElementById('user-menu-button');
           if (!drawer) return;
           drawer.classList.add('translate-x-full', 'pointer-events-none');
+          drawer.setAttribute('inert', '');
           drawer.setAttribute('aria-hidden', 'true');
           if (backdrop) {
             backdrop.classList.add('opacity-0', 'pointer-events-none');
@@ -321,6 +329,8 @@ export function getShellClientScripts(): string {
           const shouldOpen = typeof open === 'boolean' ? open : panel.classList.contains('hidden');
           const triggerBtn = trigger || document.querySelector('[aria-controls="secondary-nav-mobile"]');
           window.setOverlayOpen(panel, triggerBtn || null, shouldOpen);
+          if (shouldOpen) panel.removeAttribute('inert');
+          else panel.setAttribute('inert', '');
           panel.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
         };
 
@@ -349,19 +359,70 @@ export function getShellClientScripts(): string {
 
         // Command Palette & Dev Inspector Wiring — IDs canoniques (T1/D09).
         window.openCommandPalette = function() {
-          if (window.__mosaixNavPalette) return window.__mosaixNavPalette.open();
           const modal = document.getElementById('mosaix-cmd-palette');
+          // La palette peut ne pas être rendue sur certaines pages : dans ce
+          // cas on ne verrouille surtout pas le document.
+          if (!modal) return;
+          if (window.__mosaixNavPalette) return window.__mosaixNavPalette.open();
+          window.setOverlayOpen(modal, null, true);
           const input = document.getElementById('mosaix-cmd-input');
-          if (modal) {
-            window.setOverlayOpen(modal, null, true);
-            if (input) setTimeout(() => input.focus(), 50);
-          }
+          if (input) setTimeout(function () { input.focus(); }, 50);
         };
 
         window.closeCommandPalette = function() {
           if (window.__mosaixNavPalette) return window.__mosaixNavPalette.close();
           const modal = document.getElementById('mosaix-cmd-palette');
           if (modal) window.setOverlayOpen(modal, null, false);
+        };
+
+        // Filtrage de la palette : les entrées sont rendues côté serveur,
+        // aucune donnée n'est inventée côté client.
+        window.filterCommandPalette = function(value) {
+          const query = String(value || '').trim().toLowerCase();
+          const items = Array.prototype.slice.call(
+            document.querySelectorAll('#mosaix-cmd-results .cmd-item')
+          );
+          let visible = 0;
+          items.forEach(function (item) {
+            const match = !query || item.textContent.toLowerCase().indexOf(query) !== -1;
+            item.classList.toggle('hidden', !match);
+            if (match) visible++;
+          });
+          const sections = Array.prototype.slice.call(
+            document.querySelectorAll('#mosaix-cmd-results [data-cmd-section]')
+          );
+          sections.forEach(function (section) {
+            const hasVisible = section.querySelector('.cmd-item:not(.hidden)') !== null;
+            section.classList.toggle('hidden', !hasVisible);
+          });
+          const count = document.getElementById('mosaix-cmd-count');
+          if (count) count.textContent = visible + (visible > 1 ? ' résultats' : ' résultat');
+          const empty = document.getElementById('mosaix-cmd-empty');
+          if (empty) empty.classList.toggle('hidden', visible !== 0);
+        };
+
+        window.handleCommandPaletteKeydown = function(event) {
+          const items = Array.prototype.slice.call(
+            document.querySelectorAll('#mosaix-cmd-results .cmd-item:not(.hidden)')
+          );
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (!items.length) return;
+            const current = items.indexOf(document.activeElement);
+            const next = event.key === 'ArrowDown'
+              ? (current + 1) % items.length
+              : (current - 1 + items.length) % items.length;
+            items[next].focus();
+          } else if (event.key === 'Enter') {
+            const active = document.activeElement;
+            if (active && active.classList && active.classList.contains('cmd-item')) {
+              event.preventDefault();
+              active.click();
+            }
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            window.closeCommandPalette();
+          }
         };
 
         window.closeDevInspector = function() {
@@ -436,11 +497,11 @@ export function getShellClientScripts(): string {
 
           try {
             localStorage.setItem("mosaix_theme_mode", validMode);
-          } catch (e) {}
+          } catch (e) { /* storage unavailable (private mode/quota): theme already applied above, persistence is best-effort */ }
 
           try {
             fetch("/api/theme?mode=" + validMode, { method: "POST" });
-          } catch (e) {}
+          } catch (e) { /* best-effort server persist: local theme + localStorage already applied, retried on next toggle */ }
 
           window.dispatchEvent(new CustomEvent("mosaix:theme-changed", {
             detail: { mode: validMode, effectiveMode: effectiveMode }
@@ -514,7 +575,7 @@ export function getShellClientScripts(): string {
                   sel.appendChild(opt);
                 });
               })
-              .catch(function() {});
+              .catch(function() { /* best-effort: palette list stays unpopulated, current theme unaffected */ });
           }
           if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', fill);
@@ -532,7 +593,7 @@ export function getShellClientScripts(): string {
                 window.setTheme("system");
               }
             });
-          } catch (e) {}
+          } catch (e) { /* older engine without MediaQueryList.addEventListener: OS theme changes just won't re-apply live */ }
         }
 
         // Cross-tab theme sync
@@ -571,7 +632,7 @@ export function getShellClientScripts(): string {
         document.addEventListener('keydown', function(e) {
           if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
             e.preventDefault();
-            const modal = document.getElementById('command-palette-modal');
+            const modal = document.getElementById('mosaix-cmd-palette');
             if (modal && !modal.classList.contains('hidden')) {
               window.closeCommandPalette();
             } else {
@@ -655,7 +716,7 @@ export function getShellClientScripts(): string {
           container.querySelectorAll('details[data-nav-group]').forEach(function(group) {
             const id = group.getAttribute('data-nav-group') || '';
             let collapsed = false;
-            try { collapsed = window.localStorage.getItem(prefix + id) === '0'; } catch (e) {}
+            try { collapsed = window.localStorage.getItem(prefix + id) === '0'; } catch (e) { /* stockage indisponible (navigation privée) : repli déplié, état SSR conservé */ }
             if (group.querySelector('[aria-current="page"]')) collapsed = false;
             if (collapsed) group.removeAttribute('open');
             // Seul un clic utilisateur mémorise l'état : les basculements
@@ -665,7 +726,7 @@ export function getShellClientScripts(): string {
             if (!summary) return;
             summary.addEventListener('click', function() {
               window.setTimeout(function() {
-                try { window.localStorage.setItem(prefix + id, group.open ? '1' : '0'); } catch (e) {}
+                try { window.localStorage.setItem(prefix + id, group.open ? '1' : '0'); } catch (e) { /* stockage indisponible : bascule affichée à l'écran, préférence non mémorisée */ }
               }, 0);
             });
           });
@@ -763,6 +824,22 @@ export function getShellClientScripts(): string {
             document.removeEventListener('keydown', onKeyDown);
           });
         })();
+
+        // UX-03 : le raccourci de la palette est « ⌘K » sur macOS et
+        // « Ctrl+K » ailleurs. Le SSR rend « Ctrl+K » (majorité des postes) ;
+        // ce normaliseur ne fait que l'adapter sur Mac.
+        window.normalizeShortcutLabels = function() {
+          const platform = (navigator.platform || navigator.userAgent || '');
+          const isMac = /Mac|iPhone|iPad|iPod/.test(platform);
+          document.querySelectorAll('[data-mosaix-shortcut="command"]').forEach(function(el) {
+            el.textContent = isMac ? '⌘K' : 'Ctrl+K';
+          });
+        };
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', window.normalizeShortcutLabels);
+        } else {
+          window.normalizeShortcutLabels();
+        }
 
         // Initialize active locale, presence status, and theme mode
         setTimeout(() => {

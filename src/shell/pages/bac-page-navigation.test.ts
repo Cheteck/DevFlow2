@@ -57,14 +57,17 @@ const SECONDARY_NAV: ShellSecondaryNavViewModel = {
   ],
 };
 
-function render(secondaryNav?: ShellSecondaryNavViewModel): string {
+function render(
+  secondaryNav?: ShellSecondaryNavViewModel,
+  overrides?: { appName?: string; primaryNav?: ShellPrimaryNavViewModel },
+): string {
   return renderBacPage({
     activeMode: "light",
     sharedStyles: "",
     themeStyle: "",
     matchedApp: {
       id: "solidarity",
-      name: "MosaiX Solidarity",
+      name: overrides?.appName ?? "MosaiX Solidarity",
       route: "/solidarity",
       category: "Modules",
     },
@@ -82,7 +85,7 @@ function render(secondaryNav?: ShellSecondaryNavViewModel): string {
       profile: USER,
     },
     navProfile: USER,
-    primaryNav: PRIMARY_NAV,
+    primaryNav: overrides?.primaryNav ?? PRIMARY_NAV,
     secondaryNav,
   });
 }
@@ -117,5 +120,64 @@ describe("renderBacPage — header navigation", () => {
 
     expect(html).toContain('id="apps-launcher"');
     expect(html).toContain("MosaiX Solidarity");
+  });
+
+  it("rend un fil d'Ariane à deux niveaux : Accueil / {BAC}", () => {
+    const html = render(SECONDARY_NAV);
+    const breadcrumb = html.match(
+      /<nav aria-label="Fil d'Ariane"[\s\S]*?<\/nav>/,
+    )?.[0] ?? "";
+
+    // Régression UX : la catégorie technique (« Modules ») n'est pas une
+    // destination, elle ne doit plus apparaître entre Accueil et le BAC.
+    expect(breadcrumb).not.toContain("Modules");
+    expect(breadcrumb).toContain("Accueil");
+    expect(breadcrumb).toMatch(/<h1[^>]*>MosaiX Solidarity<\/h1>/);
+  });
+
+  it("préfère le libellé de navigation primaire au nom technique du manifeste", () => {
+    const html = render(SECONDARY_NAV, {
+      appName: "MosaiX Imperia Control Plane & Governance",
+      primaryNav: {
+        ...PRIMARY_NAV,
+        items: [
+          {
+            id: "imperia",
+            label: "Gouvernance",
+            route: "/imperia",
+            icon: "account_balance",
+            active: true,
+            visible: true,
+          },
+        ],
+        activeItemId: "imperia",
+      },
+    });
+    const breadcrumb = html.match(
+      /<nav aria-label="Fil d'Ariane"[\s\S]*?<\/nav>/,
+    )?.[0] ?? "";
+
+    expect(breadcrumb).toMatch(/<h1[^>]*>Gouvernance<\/h1>/);
+    expect(breadcrumb).not.toContain("Control Plane");
+  });
+
+  it("ne ré-emboîte pas le contenu BAC dans un conteneur supplémentaire", () => {
+    const html = render(SECONDARY_NAV);
+
+    // Régression design : `main` ne doit plus envelopper le contenu dans un
+    // glass-card + bac-content-section (card-in-card). Le contenu BAC gère ses
+    // propres cartes.
+    expect(html).toContain('id="main-content"');
+    expect(html).toContain('<main id="main-content" tabindex="-1" class="px-4 py-5');
+    expect(html).not.toContain("bac-content-section");
+    expect(html).not.toContain('<div class="glass-card rounded-2xl space-y-6">');
+    expect(html).toContain("<p>Contenu</p>");
+  });
+
+  it("réserve la largeur de la sidebar secondaire quand elle est rendue", () => {
+    const html = render(SECONDARY_NAV);
+
+    expect(html).toContain('id="mosaix-secondary-sidebar"');
+    expect(html).toContain("lg:ml-[336px]");
   });
 });

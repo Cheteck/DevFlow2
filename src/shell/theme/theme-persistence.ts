@@ -11,12 +11,15 @@
  * All functions accept an optional `DatabasePort` (default: the shell SQLite
  * adapter) so tests run against `:memory:` without touching `data/`.
  */
+import { ConsoleLogger } from "@mosaix/core";
 import { Model, Repository } from "@mosaix/orm";
 import type { DatabasePort } from "@mosaix/ports-database";
 import { ThemeDiscovery } from "@mosaix/theme";
 import * as path from "node:path";
 import { initDatabase } from "../database-bootstrap.js";
 import { setActiveThemeId } from "./theme-bridge.js";
+
+const logger = new ConsoleLogger("warn", { component: "theme" });
 
 export const PLATFORM_THEME_KEY = "platform_theme_id";
 export const FALLBACK_THEME_ID = "mosaix-default";
@@ -101,17 +104,16 @@ export async function getPlatformThemeId(
       return stored;
     }
     if (stored) {
-      console.warn(
+      logger.warn(
         `[theme] stored ${PLATFORM_THEME_KEY}="${stored}" is not a known theme — ignoring`,
       );
     }
     // No valid theme stored in DB
     return null;
   } catch (err) {
-    console.warn(
-      "[theme] cannot read platform theme:",
-      err instanceof Error ? err.message : err,
-    );
+    logger.warn("[theme] cannot read platform theme:", {
+      error: err instanceof Error ? err.message : err,
+    });
     return null;
   }
 }
@@ -140,10 +142,9 @@ export async function applyPersistedPlatformTheme(
     try {
       setActiveThemeId(themeId);
     } catch (err) {
-      console.warn(
-        "[theme] cannot activate persisted theme:",
-        err instanceof Error ? err.message : err,
-      );
+      logger.warn("[theme] cannot activate persisted theme:", {
+        error: err instanceof Error ? err.message : err,
+      });
     }
   }
   return themeId;

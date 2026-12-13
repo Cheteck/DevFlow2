@@ -6,7 +6,10 @@ import type {
   FeatureFlagDefinition,
   FeatureFlagUserContext,
 } from "@mosaix/ports-feature-flags";
+import { ConsoleLogger } from "@mosaix/core";
 import { registerFeatureFlagsProvider } from "@mosaix/sdk";
+
+const logger = new ConsoleLogger("warn", { component: "FeatureFlags" });
 
 const FEATURE_FLAGS_FILE = path.resolve(
   process.cwd(),
@@ -349,7 +352,9 @@ export class PersistentFeatureFlagsManager {
         "utf-8",
       );
     } catch (e) {
-      console.error("[FeatureFlags] Failed to persist flags to disk:", e);
+      logger.error("[FeatureFlags] Failed to persist flags to disk:", {
+        error: e instanceof Error ? e.message : String(e),
+      });
     } finally {
       this.isSaving = false;
       if (this.pendingSave) {

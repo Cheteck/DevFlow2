@@ -1,7 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CompositionOverrideManager } from "@mosaix/core";
+import { CompositionOverrideManager, ConsoleLogger } from "@mosaix/core";
 import type { BlockPlacementOverride, BlockWrapperType } from "@mosaix/contracts";
+
+const logger = new ConsoleLogger("info", { component: "MosaiXRuntime" });
 
 export const OVERRIDES_FILE_PATH = path.resolve(process.cwd(), ".mosaix", "composition-overrides.json");
 
@@ -14,7 +16,9 @@ export function saveCompositionOverridesToFile(manager: CompositionOverrideManag
     const store = manager.getStore(surfaceId);
     fs.writeFileSync(OVERRIDES_FILE_PATH, JSON.stringify({ [surfaceId]: store }, null, 2), "utf-8");
   } catch (e) {
-    console.error("[MosaiX Runtime] Failed to save composition overrides file:", e);
+    logger.error("[MosaiX Runtime] Failed to save composition overrides file:", {
+      error: e instanceof Error ? e.message : String(e),
+    });
   }
 }
 
@@ -83,11 +87,13 @@ export function loadCompositionOverridesFromFile(manager: CompositionOverrideMan
             }
           }
         }
-        console.log(`[MosaiX Runtime] Loaded composition overrides from ${OVERRIDES_FILE_PATH}`);
+        logger.info(`[MosaiX Runtime] Loaded composition overrides from ${OVERRIDES_FILE_PATH}`);
       }
     }
   } catch (e) {
-    console.error("[MosaiX Runtime] Failed to load composition overrides file:", e);
+    logger.error("[MosaiX Runtime] Failed to load composition overrides file:", {
+      error: e instanceof Error ? e.message : String(e),
+    });
   }
 }
 

@@ -10,12 +10,15 @@ import {
   type MigrationContext,
   type MigrationProvider,
 } from "@mosaix/migrations";
+import { migration as createRefreshTokenUses } from "./migrations/create_refresh_token_uses.js";
 
 export const MOBILE_BRIDGE_MIGRATION_ID =
   "shell.mobile.v1.001_create_mobile_bridge_tables";
+export const MOBILE_BRIDGE_REFRESH_TOKEN_USES_MIGRATION_ID =
+  "shell.mobile.v1.002_create_refresh_token_uses";
 
 /* checksum:begin */
-export const MIGRATION_CHECKSUM = "8ea8f667263944fafca234659302671147b7096da4fb2cd5e9a47d5cdddc7793";
+export const MIGRATION_CHECKSUM = "ff6760e266e7bfc3a6cbe1892159c909da102b908acc3c15439c98225100d797";
 /* checksum:end */
 
 export class MobileBridgeMigrationProvider implements MigrationProvider {
@@ -28,7 +31,7 @@ export class MobileBridgeMigrationProvider implements MigrationProvider {
       {
         id: MOBILE_BRIDGE_MIGRATION_ID,
         checksum: MIGRATION_CHECKSUM,
-        legacyChecksums: ["f15538e064f8e49d"],
+        legacyChecksums: ["f15538e064f8e49d", "8ea8f667263944fafca234659302671147b7096da4fb2cd5e9a47d5cdddc7793"],
         up: (context: MigrationContext) => {
           context.schema.createTable(
             "oauth_auth_codes",
@@ -126,6 +129,7 @@ export class MobileBridgeMigrationProvider implements MigrationProvider {
           "table:refresh_token_sessions",
         ],
       },
+      createRefreshTokenUses,
     ];
   }
 }

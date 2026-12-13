@@ -3,6 +3,7 @@ import * as crypto from "node:crypto";
  * @mosaix/shell — Feed Service with Keyset Pagination
  */
 
+import { Model, Repository } from "@mosaix/orm";
 import type { DatabasePort } from "@mosaix/ports-database";
 import { initDatabase } from "./database-bootstrap.js";
 
@@ -32,8 +33,26 @@ export interface PaginatedFeedResponse {
  * externe (ex: apps/solara) ou par une contribution déclarative.
  * Conservé pour la rétrocompatibilité pendant la migration progressive.
  */
+class ShellFeedRow extends Model {
+  static override tableName = "shell_feed";
+
+  declare type: string;
+  declare author: string;
+  title!: string | null;
+  declare content: string;
+  category!: string | null;
+  tags!: string | null;
+  declare likes: number;
+  declare timestamp: number;
+  space_id!: string | null;
+}
+
 export class FeedService {
-  constructor(private readonly db: DatabasePort) {}
+  private readonly repo: Repository<ShellFeedRow>;
+
+  constructor(private readonly db: DatabasePort) {
+    this.repo = new Repository(db, ShellFeedRow);
+  }
 
   async addItem(
     item: Omit<ShellFeedItem, "id" | "timestamp" | "likes"> & {
@@ -47,22 +66,18 @@ export class FeedService {
       ...item,
     };
 
-    await this.db.execute(
-      `INSERT INTO shell_feed (id, type, author, title, content, category, tags, likes, timestamp, space_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        fullItem.id,
-        fullItem.type,
-        fullItem.author,
-        fullItem.title ?? null,
-        fullItem.content,
-        fullItem.category ?? "general",
-        JSON.stringify(fullItem.tags || []),
-        fullItem.likes,
-        fullItem.timestamp,
-        fullItem.spaceId ?? null,
-      ],
-    );
+    await this.repo.create({
+      id: fullItem.id,
+      type: fullItem.type,
+      author: fullItem.author,
+      title: fullItem.title ?? null,
+      content: fullItem.content,
+      category: fullItem.category ?? "general",
+      tags: JSON.stringify(fullItem.tags || []),
+      likes: fullItem.likes,
+      timestamp: fullItem.timestamp,
+      space_id: fullItem.spaceId ?? null,
+    });
 
     return fullItem;
   }
@@ -75,28 +90,32 @@ export class FeedService {
     } = {},
   ): Promise<PaginatedFeedResponse> {
     const limit = Math.min(Math.max(options.limit || 20, 1), 100);
-    const params: unknown[] = [];
-    let sql = `SELECT id, type, author, title, content, category, tags, likes, timestamp, space_id as spaceId FROM shell_feed`;
-    const conditions: string[] = [];
+    const qb = this.repo
+      .query()
+      .select(
+        "id",
+        "type",
+        "author",
+        "title",
+        "content",
+        "category",
+        "tags",
+        "likes",
+        "timestamp",
+        "space_id",
+      )
+      .orderBy("timestamp", "DESC")
+      .limit(limit + 1);
 
     if (options.category && options.category !== "all") {
-      conditions.push(`category = ?`);
-      params.push(options.category);
+      qb.where("category", "=", options.category);
     }
 
     if (options.cursor) {
-      conditions.push(`timestamp < ?`);
-      params.push(options.cursor);
+      qb.where("timestamp", "<", options.cursor);
     }
 
-    if (conditions.length > 0) {
-      sql += ` WHERE ${conditions.join(" AND ")}`;
-    }
-
-    sql += ` ORDER BY timestamp DESC LIMIT ?`;
-    params.push(limit + 1);
-
-    const rows = await this.db.query<Record<string, unknown>>(sql, params);
+    const rows = await this.repo.executeQuery(qb);
     const hasMore = rows.length > limit;
     const resultRows = hasMore ? rows.slice(0, limit) : rows;
 
@@ -110,7 +129,7 @@ export class FeedService {
       tags: typeof r.tags === "string" ? JSON.parse(r.tags) : [],
       likes: Number(r.likes || 0),
       timestamp: Number(r.timestamp),
-      spaceId: r.spaceId ? String(r.spaceId) : undefined,
+      spaceId: r.space_id ? String(r.space_id) : undefined,
     }));
 
     const nextCursor =

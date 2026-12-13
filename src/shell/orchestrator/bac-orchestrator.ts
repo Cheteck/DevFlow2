@@ -10,8 +10,11 @@ import type {
   BacRenderResult,
   PlatformSettings,
 } from "@mosaix/contracts";
+import { ConsoleLogger } from "@mosaix/core";
 import { escapeHtml } from "@mosaix/support";
 import { isBacActivationEnabled } from "../bac-access.js";
+
+const logger = new ConsoleLogger("warn", { component: "BacOrchestrator" });
 
 export class BacOrchestrator {
   private descriptors = new Map<string, BacDescriptor>();
@@ -130,7 +133,9 @@ export class BacOrchestrator {
         this.register(desc);
         return desc;
       } catch (err) {
-        console.warn(`[BacOrchestrator] Could not load dynamic descriptor for [${cleanId}]:`, err);
+        logger.warn(`[BacOrchestrator] Could not load dynamic descriptor for [${cleanId}]:`, {
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
     return undefined;

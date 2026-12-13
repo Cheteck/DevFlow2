@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { resolveBacAccess, registerBacAccessRule } from "./bac-access.js";
+import {
+  parseBacAccessKey,
+  resolveBacAccess,
+  registerBacAccessRule,
+} from "./bac-access.js";
 import type { SsrAuthContext } from "./ssr-auth-context.js";
 
 type ConfiguredBac = {
@@ -31,5 +35,16 @@ describe("Spaces — politique SSR du dashboard", () => {
         kind: "allowed",
       });
     }
+  });
+
+  it("autorise ?view=dashboard&page=modules (page = sous-page, pas une clé d'accès)", () => {
+    const parsed = parseBacAccessKey(
+      new URLSearchParams("view=dashboard&page=modules"),
+      "spaces",
+    );
+    expect(parsed).toEqual({ key: "dashboard", ambiguous: false });
+    expect(resolveBacAccess(member, "spaces", parsed.key)).toEqual({
+      kind: "allowed",
+    });
   });
 });

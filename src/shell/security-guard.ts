@@ -14,7 +14,9 @@
  * supprimé.
  */
 
-import type { ReadonlyAppConfig } from "@mosaix/core";
+import { ConsoleLogger, type ReadonlyAppConfig } from "@mosaix/core";
+
+const logger = new ConsoleLogger("warn", { component: "SecurityGuard" });
 
 export class SecurityGuard {
   private readonly config: ReadonlyAppConfig | undefined;
@@ -164,13 +166,13 @@ export class SecurityGuard {
     const check = this.validateEnvironment();
     if (!check.valid) {
       const errorMsg = `[SECURITY BREACH PREVENTION] Cannot start server:\n${check.errors.join("\n")}`;
-      console.error(errorMsg);
+      logger.error(errorMsg);
       if (this.isProductionEnvironment()) {
         throw new Error(errorMsg);
       }
     }
     for (const w of check.warnings) {
-      console.warn(`[SecurityGuard] ${w}`);
+      logger.warn(`[SecurityGuard] ${w}`);
     }
   }
 

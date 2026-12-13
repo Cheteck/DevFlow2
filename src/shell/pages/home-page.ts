@@ -108,7 +108,7 @@ ${renderHeadBlock("Midnight Pulse", activeMode, renderThemeStyleTag(activeMode),
         if (localStorage.getItem('mosaix_secondary_sidebar_collapsed') === 'true') {
           document.documentElement.classList.add('sidebar-collapsed');
         }
-      } catch (e) {}
+      } catch (e) { /* stockage indisponible (navigation privée) : thème et sidebar SSR déjà rendus conservés */ }
     })();
   </script>
 </head>

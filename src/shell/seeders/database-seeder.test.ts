@@ -32,11 +32,14 @@ describe("migrate + seed flow (CLI-only)", () => {
       "shell.mobile.v1.001_create_mobile_bridge_tables",
     );
     expect(pendingBefore).toContain(
+      "shell.mobile.v1.002_create_refresh_token_uses",
+    );
+    expect(pendingBefore).toContain(
       "shell.features.v1.001_create_feature_flags_table",
     );
 
     const migrated = await runShellMigrations(db);
-    expect(migrated.applied).toHaveLength(5);
+    expect(migrated.applied).toHaveLength(6);
 
     await expect(getPendingMigrationIds(db)).resolves.toEqual([]);
   });

@@ -367,7 +367,7 @@ function editorialColumn(): string {
   return `
     <aside class="hidden lg:flex lg:w-[480px] xl:w-[540px] flex-col justify-between border-r border-outline-variant/20 bg-surface-container-low/50 p-12 auth-bg-grid relative">
       <div class="flex items-center gap-2 text-on-surface-variant">
-        <span aria-hidden="true" class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+        <span aria-hidden="true" class="w-2 h-2 rounded-full bg-primary-solid animate-pulse"></span>
         <span class="text-xs font-mono font-semibold tracking-wider uppercase">MosaiX Gateway</span>
       </div>
 
@@ -432,7 +432,7 @@ function tabSwitcher(active: "login" | "register", safeNext: string): string {
   const link = (href: string, label: string, isActive: boolean) => `
       <a href="${href}?next=${q}"${isActive ? ' aria-current="page"' : ""}
          class="relative z-10 flex-1 min-h-[44px] px-4 rounded-xl text-xs font-mono font-semibold flex items-center justify-center gap-2 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isActive ? "text-on-surface" : "text-on-surface-variant hover:text-on-surface"}">
-        <span aria-hidden="true" class="w-1.5 h-1.5 rounded-full ${isActive ? "bg-primary animate-pulse" : "bg-outline-variant"}"></span>
+        <span aria-hidden="true" class="w-1.5 h-1.5 rounded-full ${isActive ? "bg-primary-solid animate-pulse" : "bg-outline-variant"}"></span>
         ${label}
       </a>`;
   return `
@@ -517,7 +517,7 @@ function passwordToggle(prefix: string): string {
 
 function submitButton(prefix: string, id: string, label: string): string {
   return `
-    <button type="submit" id="${id}" class="auth-submit w-full min-h-[48px] px-6 rounded-xl font-bold tracking-wide text-sm flex items-center justify-center gap-2.5 bg-primary text-on-primary hover:bg-primary/90 shadow-lg shadow-primary/20 hover:shadow-primary/35 active:scale-[0.99] transition-all cursor-pointer" aria-disabled="false">
+    <button type="submit" id="${id}" class="auth-submit w-full min-h-[48px] px-6 rounded-xl font-bold tracking-wide text-sm flex items-center justify-center gap-2.5 bg-primary-solid text-on-primary hover:bg-primary/90 shadow-lg shadow-primary/20 hover:shadow-primary/35 active:scale-[0.99] transition-all cursor-pointer" aria-disabled="false">
       <span id="${prefix}-btn-text">${label}</span>
       <span id="${prefix}-btn-icon" class="flex items-center">${icon(ICON.arrow, "w-4 h-4 shrink-0", 2.5)}</span>
       <span class="auth-spinner hidden w-4 h-4 border-2 border-on-primary border-t-transparent rounded-full animate-spin" id="${prefix}-btn-spinner" aria-hidden="true"></span>
@@ -546,7 +546,7 @@ ${renderHeadBlock(title, activeMode, renderThemeStyleTag(activeMode), sharedStyl
           document.documentElement.classList.remove('dark');
           if (savedTheme === 'dark') document.documentElement.classList.add('dark');
         }
-      } catch (e) {}
+      } catch (e) { /* stockage indisponible (navigation privée) : le thème SSR déjà rendu est conservé */ }
     })();
   </script>
   ${AUTH_EXTRA_STYLES}
@@ -968,7 +968,7 @@ export function renderRegisterPage(opts: AuthPageOptions): string {
       </div>
       <div class="pt-2">
         <a href="/login?next=${encodeURIComponent(safeNext)}"
-          class="auth-submit inline-flex items-center justify-center gap-2 w-full min-h-[48px] px-6 rounded-xl font-bold tracking-wide text-sm bg-primary text-on-primary hover:bg-primary/90 shadow-lg shadow-primary/25 transition-all">
+          class="auth-submit inline-flex items-center justify-center gap-2 w-full min-h-[48px] px-6 rounded-xl font-bold tracking-wide text-sm bg-primary-solid text-on-primary hover:bg-primary/90 shadow-lg shadow-primary/25 transition-all">
           Aller à la connexion
           ${icon(ICON.arrow, "w-4 h-4", 2.5)}
         </a>

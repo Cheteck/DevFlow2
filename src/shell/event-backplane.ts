@@ -3,6 +3,9 @@ import * as crypto from "node:crypto";
  * @mosaix/shell — Distributed Event Backplane & Realtime Broadcast
  * Bridges local events to multi-node SSE / Redis PubSub cluster channels.
  */
+import { ConsoleLogger } from "@mosaix/core";
+
+const logger = new ConsoleLogger("info", { component: "EventBackplane" });
 
 export interface DistributedEventMessage {
   id: string;
@@ -45,7 +48,7 @@ export class DistributedEventBackplane {
 
   setClusterAdapter(adapter: ClusterTransportAdapter): void {
     this.clusterAdapter = adapter;
-    console.info(
+    logger.info(
       `[EventBackplane] Cluster transport adapter attached for node ${this.nodeId}`,
     );
   }
@@ -69,9 +72,9 @@ export class DistributedEventBackplane {
     // 2. Relay to external cluster transport if configured (Redis / NATS)
     if (this.clusterAdapter) {
       this.clusterAdapter.publish(topic, message).catch((err) => {
-        console.error(
+        logger.error(
           `[EventBackplane] Cluster publication error on [${topic}]:`,
-          err,
+          { error: err instanceof Error ? err.message : String(err) },
         );
       });
     }
@@ -96,9 +99,9 @@ export class DistributedEventBackplane {
         try {
           listener(message);
         } catch (err) {
-          console.error(
+          logger.error(
             `[EventBackplane] Error in topic listener [${message.topic}]:`,
-            err,
+            { error: err instanceof Error ? err.message : String(err) },
           );
         }
       }

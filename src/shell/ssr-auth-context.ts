@@ -13,10 +13,13 @@
 
 import type * as http from "node:http";
 import type { URL } from "node:url";
+import { ConsoleLogger } from "@mosaix/core";
 import { getCookieValue } from "@mosaix/support";
 import { SESSION_COOKIE_NAME } from "@mosaix/http";
 import { getSharedAuthComposition } from "../../bootstrap/auth-composition.js";
 import type { UserProfile } from "./profiles.js";
+
+const logger = new ConsoleLogger("warn", { component: "ssr-auth" });
 
 export type SsrAuthContext =
   | { kind: "anonymous" }
@@ -159,7 +162,9 @@ export async function buildSsrAuthContext(
       // A store failure must never resolve to an authenticated context.
       // Fail closed to anonymous; the outage stays visible in server logs.
       const session = await sessionManager.get(sessionId).catch((err: unknown) => {
-        console.error("[ssr-auth] session store failure, failing closed:", err);
+        logger.error("[ssr-auth] session store failure, failing closed:", {
+          error: err instanceof Error ? err.message : String(err),
+        });
         return null;
       });
       if (!session) return null;
@@ -188,9 +193,9 @@ export async function buildSsrAuthContext(
           try {
             identityProfile = await deps.resolveIdentity(session.identityId);
           } catch (err) {
-            console.error(
+            logger.error(
               "[ssr-auth] identity resolution failure, using neutral profile:",
-              err,
+              { error: err instanceof Error ? err.message : String(err) },
             );
           }
         }
@@ -204,7 +209,9 @@ export async function buildSsrAuthContext(
         };
       }
     } catch (err) {
-      console.error("[ssr-auth] session resolution failure, failing closed:", err);
+      logger.error("[ssr-auth] session resolution failure, failing closed:", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
     // Invalid/expired/revoked/forged session → anonymous.
     // Never upgrade to an authenticated state here.

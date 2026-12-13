@@ -1,23 +1,34 @@
-import { afterEach, describe, expect, it } from "vitest";
+/**
+ * @shell — Lot 7 P1 : provenance du tenant résolue par requête.
+ * resolveTenantId lit l'environnement à chaque appel (aucun cache de
+ * démarrage) ; le repli "default" documenté vit uniquement ici.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveTenantId } from "./tenant-context.js";
 
-const previous = process.env.MOSAIX_TENANT_ID;
-
 afterEach(() => {
-  if (previous === undefined) delete process.env.MOSAIX_TENANT_ID;
-  else process.env.MOSAIX_TENANT_ID = previous;
+  vi.unstubAllEnvs();
 });
 
-describe("resolveTenantId — source serveur", () => {
-  it("retombe sur le tenant par défaut sans configuration", () => {
-    delete process.env.MOSAIX_TENANT_ID;
+describe("resolveTenantId (provenance par requête)", () => {
+  it("lit MOSAIX_TENANT_ID à chaque appel, sans cache de démarrage", () => {
+    vi.stubEnv("MOSAIX_TENANT_ID", "tenant-un");
+    expect(resolveTenantId()).toBe("tenant-un");
+
+    vi.stubEnv("MOSAIX_TENANT_ID", "tenant-deux");
+    expect(resolveTenantId()).toBe("tenant-deux");
+  });
+
+  it("valeur configurée trouée (espaces) puis repli documenté unique", () => {
+    vi.stubEnv("MOSAIX_TENANT_ID", "  tenant-trois  ");
+    expect(resolveTenantId()).toBe("tenant-trois");
+
+    vi.stubEnv("MOSAIX_TENANT_ID", "   ");
     expect(resolveTenantId()).toBe("default");
   });
 
-  it("utilise la configuration serveur et ignore les espaces vides", () => {
-    process.env.MOSAIX_TENANT_ID = "  ";
-    expect(resolveTenantId()).toBe("default");
-    process.env.MOSAIX_TENANT_ID = "tenant-prod";
-    expect(resolveTenantId()).toBe("tenant-prod");
+  it("jamais de valeur client : seule la configuration serveur compte", () => {
+    vi.stubEnv("MOSAIX_TENANT_ID", "tenant-serveur");
+    expect(resolveTenantId()).toBe("tenant-serveur");
   });
 });

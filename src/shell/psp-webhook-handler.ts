@@ -5,8 +5,11 @@
 
 import * as crypto from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { ConsoleLogger } from "@mosaix/core";
 import { DistributedEventBackplane } from "./event-backplane.js";
 import { sendProblemResponse } from "./http-errors.js";
+
+const logger = new ConsoleLogger("warn", { component: "PspWebhookHandler" });
 
 export interface PspWebhookEvent {
   id: string;
@@ -73,7 +76,7 @@ export function dispatchPspEvent(event: PspWebhookEvent, backplane: PspEventBack
   if (handler) {
     handler(event, backplane);
   } else {
-    console.warn(`[PspWebhookHandler] Unhandled webhook event type: ${event.type}`);
+    logger.warn(`[PspWebhookHandler] Unhandled webhook event type: ${event.type}`);
   }
 }
 
