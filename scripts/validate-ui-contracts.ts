@@ -12,6 +12,15 @@ const errors: string[] = [];
 for (const entry of entries) {
   if (!entry.isDirectory() || entry.name.startsWith("_")) continue;
   const appPath = path.join(appsDir, entry.name);
+
+  // A directory without package.json is not a workspace application (same
+  // rule as AppConformanceValidator). Example: apps/experience-manager is a
+  // runtime BAC descriptor loaded via config/bacs.json, not a UI package.
+  if (!fs.existsSync(path.join(appPath, "package.json"))) {
+    console.log(`[Validate UI Contracts] Skipping non-workspace directory: ${entry.name}`);
+    continue;
+  }
+
   const manifestPath = path.join(appPath, "mosaix.json");
 
   if (!fs.existsSync(manifestPath)) {

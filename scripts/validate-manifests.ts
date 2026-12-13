@@ -10,6 +10,8 @@ interface Manifest {
   routes?: { prefix?: string };
 }
 
+const SEMVER_RE = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+
 function discoverManifests(): { filePath: string; manifest: Manifest }[] {
   const results: { filePath: string; manifest: Manifest }[] = [];
   const appsDir = path.resolve(process.cwd(), "apps");
@@ -102,6 +104,13 @@ function main() {
   for (const { filePath, manifest } of discovered) {
     if (!manifest.id || !manifest.version) {
       console.error(`[Validate Manifests] Invalid manifest at ${filePath}: missing 'id' or 'version'.`);
+      process.exit(1);
+    }
+
+    if (!SEMVER_RE.test(manifest.version)) {
+      console.error(
+        `[Validate Manifests] Invalid manifest at ${filePath}: version "${manifest.version}" must be SemVer (x.y.z[-pre][+build]).`,
+      );
       process.exit(1);
     }
 

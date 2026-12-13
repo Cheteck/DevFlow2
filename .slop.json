@@ -36,6 +36,21 @@
       "ruleId": "SLOP-P0-04",
       "path": "src/start.ts",
       "reason": "Server startup boot console info"
+    },
+    {
+      "ruleId": "SLOP-P0-04",
+      "path": "apps/citadelle/src/infrastructure/console-logger-adapter.ts",
+      "reason": "Implementation of LoggingPort for Citadelle — the sanctioned console sink, not a direct call site"
+    },
+    {
+      "ruleId": "SLOP-P0-01",
+      "path": "packages/events/src/outbox-daemon.ts",
+      "reason": "Poll jitter — randomness is intentional here, not ID generation"
+    },
+    {
+      "ruleId": "SLOP-P0-01",
+      "path": "scripts/import-gsmarena.ts",
+      "reason": "Retry backoff jitter in a one-off import script — randomness is intentional"
     }
   ]
 }

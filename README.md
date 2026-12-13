@@ -395,7 +395,7 @@ MOSAIX_AUTH_SECRET=base64:<32-bytes>      # JWT signing, required
 
 | Document | Description |
 | -------- | ----------- |
-| **[Architecture Guide](docs/architecture.md)** | Hexagonal architecture, BAC boundaries, ports/adapters |
+| **[Architecture Guide (BAC Developer Portal)](apps/developer-portal/docs/architecture/IJIDEALS-DEVELOPER-PORTAL-ARCHITECTURE.md)** | Phase 1 : Documentation Foundation — domaines, contrats, modèle de données, frontières |
 | **[BAC Development](docs/bacs/README.md)** | Creating, testing, and publishing BACs |
 | **[Plugin System](docs/plugins-guide.md)** | Extending functionality through plugins |
 | **[Theming](docs/themes.md)** | Design tokens, theme creation, dark mode |

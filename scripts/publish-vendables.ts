@@ -18,7 +18,7 @@
  */
 import { createPostgresDatabasePort } from "../packages/adapters/database-postgres/src/index.js";
 import { PortfolioService } from "../apps/portfolio/src/application/portfolio-service.js";
-import { PostgresVendableRepository } from "../apps/portfolio/src/infrastructure/postgres-vendable-repository.js";
+import { OrmVendableRepository } from "../apps/portfolio/src/infrastructure/vendable-repository-orm.js";
 import { VendableWorkflow } from "../apps/portfolio/src/application/vendable-workflow.js";
 import type { Vendable } from "../apps/portfolio/src/domain/vendable.js";
 
@@ -92,7 +92,7 @@ async function main(): Promise<void> {
   const workflow = new VendableWorkflow();
 
   try {
-    const service = new PortfolioService(new PostgresVendableRepository(db, TENANT));
+    const service = new PortfolioService(new OrmVendableRepository(db));
     const all = await service.listVendables();
     const scope = all.filter((v) => v.identity.reference.startsWith(PREFIX));
 

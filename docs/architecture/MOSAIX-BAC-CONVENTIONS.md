@@ -663,7 +663,7 @@ validateurs :
   "events": ["portfolio.vendable.created", "portfolio.vendable.published"],
   "experience": {
     "appCard": {
-      "title": "Catalogue & Vendables",
+      "title": "Mosaix Porfolio",
       "icon": "asset:portfolio",
       "description": "Fiches vendables PIM : informations, caractéristiques, médias et publication (sans prix ni stock)"
     },

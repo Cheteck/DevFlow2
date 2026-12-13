@@ -51,8 +51,8 @@
       "requiresAuth": true,
       "adminOnly": true,
       "actions": [
-        { "id": "pay-runs", "label": "Paies", "icon": "schedule", "route": "/payroll/runs", "type": "navigate", "permission": "payroll:view:payslips" },
-        { "id": "pay-admin", "label": "Admin Paie", "icon": "admin_panel_settings", "route": "/payroll/admin", "type": "navigate", "permission": "payroll:admin:manage" }
+        { "id": "pay-runs", "label": "Paies", "icon": "schedule", "route": "/payroll/runs", "type": "navigate", "permission": "payroll:view:payslips:tenant" },
+        { "id": "pay-admin", "label": "Admin Paie", "icon": "admin_panel_settings", "route": "/payroll/admin", "type": "navigate", "permission": "payroll:admin:manage:tenant" }
       ]
     },
     {

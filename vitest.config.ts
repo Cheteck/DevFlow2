@@ -11,6 +11,8 @@ const aliases: Array<{ find: string | RegExp; replacement: string }> = [
   { find: "@mosaix/theme", replacement: path.resolve(__dirname, "./packages/theme/src/index.ts") },
   { find: "@mosaix/contracts/bac", replacement: path.resolve(__dirname, "./packages/contracts/src/bac/index.ts") },
   { find: "@mosaix/contracts", replacement: path.resolve(__dirname, "./packages/contracts/src/index.ts") },
+  { find: "@mosaix/infrastructure-contracts", replacement: path.resolve(__dirname, "./packages/infrastructure-contracts/src/index.ts") },
+  { find: "@mosaix/infrastructure-runtime", replacement: path.resolve(__dirname, "./packages/infrastructure-runtime/src/index.ts") },
   { find: "@mosaix/schemas", replacement: path.resolve(__dirname, "./packages/schemas/src/index.ts") },
   { find: "@mosaix/security", replacement: path.resolve(__dirname, "./packages/security/src/index.ts") },
   { find: "@mosaix/types", replacement: path.resolve(__dirname, "./packages/types/src/index.ts") },
@@ -33,7 +35,6 @@ const aliases: Array<{ find: string | RegExp; replacement: string }> = [
   { find: "@mosaix/conformance", replacement: path.resolve(__dirname, "./packages/conformance/src/index.ts") },
   { find: "@mosaix/database", replacement: path.resolve(__dirname, "./packages/database/src/index.ts") },
   { find: "@mosaix/filesystem", replacement: path.resolve(__dirname, "./packages/filesystem/src/index.ts") },
-  { find: "@mosaix/gateway", replacement: path.resolve(__dirname, "./packages/gateway/src/index.ts") },
   { find: "@mosaix/mcp", replacement: path.resolve(__dirname, "./packages/mcp/src/index.ts") },
   { find: "@mosaix/mobile-bridge", replacement: path.resolve(__dirname, "./packages/mobile-bridge/src/index.ts") },
   { find: "@mosaix/orchestration", replacement: path.resolve(__dirname, "./packages/orchestration/src/index.ts") },
@@ -89,8 +90,6 @@ export default defineConfig({
       "**/.mosaix/**",
       "apps/_template/**",
       "chatgpt-web-mcp/**",
-      // Tests node:test (.mjs) avec leur propre runner (package.json: node --test) :
-      // le glob vitest racine les ramassait à tort ("No test suite found").
       "packages/create-mosaix-platform/tests/**",
     ],
   },

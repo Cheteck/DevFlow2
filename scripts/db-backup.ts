@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createCliApplication } from "../bootstrap/index.js";
+import { checkpointSqliteWal } from "@mosaix/database";
 
 const BACKUP_DIR = path.join(process.cwd(), ".mosaix", "backups");
 
@@ -51,7 +52,7 @@ export async function createBackup(): Promise<BackupResult> {
     const filepath = path.join(dir, filename);
 
     // config is a union; when connection is pgsql we have connectionString
-    const connStr = (config as { connectionString?: string }).connectionString;
+    const connStr = (config as any).connectionString as string | undefined;
     if (!connStr) {
       throw new Error("Missing Postgres connection string (DATABASE_URL)");
     }
@@ -108,7 +109,7 @@ export async function createBackup(): Promise<BackupResult> {
     const walPath = `${dbPath}-wal`;
     if (fs.existsSync(walPath)) {
       try {
-        app.dbAdapter.execute("PRAGMA wal_checkpoint(FULL)").catch(() => {});
+        checkpointSqliteWal(app.dbAdapter).catch(() => {});
       } catch {
         /* ignore */
       }
@@ -183,9 +184,8 @@ export async function restoreBackup(filepath: string, targetDbName?: string): Pr
 
   if (filepath.endsWith(".sql")) {
     // config is a union; when connection is pgsql we have connectionString
-    const connStr = (config as { connectionString?: string }).connectionString;
-    const dbName =
-      targetDbName || (connStr ? (connStr.split("/").pop()?.split("?")[0] ?? "mosaix") : "mosaix");
+    const connStr = (config as any).connectionString as string | undefined;
+    const dbName = targetDbName || (connStr ? connStr.split("/").pop()?.split("?")[0]! : "mosaix");
     const connectionStringOrDb = connStr ?? dbName;
 
     try {
@@ -207,7 +207,7 @@ export async function restoreBackup(filepath: string, targetDbName?: string): Pr
     }
   } else if (filepath.endsWith(".sqlite")) {
     // config is a union; when connection is sqlite we have database
-    const dbPath = path.resolve(process.cwd(), (config as { database?: string }).database || "data/mosaix.sqlite");
+    const dbPath = path.resolve(process.cwd(), (config as any).database || "data/mosaix.sqlite");
     fs.copyFileSync(filepath, dbPath);
   } else {
     throw new Error("Unsupported backup format for restore");

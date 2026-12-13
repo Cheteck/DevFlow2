@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createPostgresDatabasePort } from "../packages/adapters/database-postgres/src/index.js";
 import { PortfolioService } from "../apps/portfolio/src/application/portfolio-service.js";
-import { PostgresVendableRepository } from "../apps/portfolio/src/infrastructure/postgres-vendable-repository.js";
+import { OrmVendableRepository } from "../apps/portfolio/src/infrastructure/vendable-repository-orm.js";
 import type { Vendable } from "../apps/portfolio/src/domain/vendable.js";
 
 const SOURCE = "phones/Xiaomi.json";
@@ -244,7 +244,7 @@ async function main(): Promise<void> {
     "postgresql://mosaix:mosaix@localhost:5432/mosaix_dev";
   const db = createPostgresDatabasePort(url);
   try {
-    const service = new PortfolioService(new PostgresVendableRepository(db));
+    const service = new PortfolioService(new OrmVendableRepository(db));
     const used = new Set<string>();
     let imported = 0;
     const failures: Array<{ model: string; reason: string }> = [];
