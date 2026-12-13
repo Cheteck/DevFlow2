@@ -455,3 +455,6 @@
 [submodule "packages/image-processing"]
 	path = packages/image-processing
 	url = http://localhost:3400/mosaix/mosaix-image-processing.git
+[submodule "packages/infrastructure-contracts"]
+	path = packages/infrastructure-contracts
+	url = http://localhost:3400/mosaix/mosaix-infrastructure-contracts.git
