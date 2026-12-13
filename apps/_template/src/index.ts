@@ -57,9 +57,8 @@ export const MANIFEST = {
       icon: "🧩",
       description: "Template d'application modulaire MosaiX",
     },
-    frontend: { entrypoint: "./frontend/src/index.ts" },
   },
-} as const;
+} satisfies ApplicationManifest;
 
 // =============================================================
 // SECTION 2 — ADAPTERS
@@ -85,7 +84,7 @@ export class TemplateServiceProvider {
     const tenant = container.resolve<TenantIdentity>("tenant");
 
     const app = MosaixApp.register(
-      { manifest: MANIFEST as unknown as ApplicationManifest, tenant },
+      { manifest: MANIFEST, tenant },
       kernel,
     );
 
@@ -118,7 +117,7 @@ export async function createTemplateApp(
   adapters: TemplateAdapters = {},
 ): Promise<{ container: Container; router: Router; app: MosaixApp }> {
   return createBoundedAppBootstrap({
-    manifest: MANIFEST as unknown as ApplicationManifest,
+    manifest: MANIFEST,
     tenant,
     kernel,
     provider: new TemplateServiceProvider(adapters),

@@ -67,7 +67,7 @@
   ],
   "experience": {
     "appCard": {
-      "title": "Shifty — Paiements",
+      "title": "MosaiX Shifty",
       "icon": "💳",
       "description": "Exécution des paiements, remboursements, ledger, wallets et escrow multi-PSP, isolée par tenant/Space",
       "showInNavigation": true
