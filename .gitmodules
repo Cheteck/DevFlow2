@@ -425,3 +425,6 @@
 [submodule "packages/experience-engine"]
 	path = packages/experience-engine
 	url = http://localhost:3400/mosaix/mosaix-experience-engine.git
+[submodule "apps/geon"]
+	path = apps/geon
+	url = http://localhost:3400/IJIDeals/geon.git
