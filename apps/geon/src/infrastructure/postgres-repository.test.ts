@@ -171,6 +171,36 @@ describe("PostgresGeonRepository — listPlaces window", () => {
     const dataCall = calls.find((c) => c.sql.includes(`FROM "geon_places"`) && !c.sql.toUpperCase().includes("COUNT("));
     expect(dataCall?.sql.toUpperCase()).not.toContain("LIMIT");
   });
+
+  it("pushes the readable filter into SQL (visibility/owner/space) before pagination", async () => {
+    const { db, calls } = fakeDatabase({ places: [placeRow("p1")], totalPlaces: 1 });
+    const repo = new PostgresGeonRepository({ databasePort: db });
+
+    await repo.listPlaces({
+      limit: 2,
+      readableBy: { userId: "user-9", spaceId: "space-9", transverse: false },
+    });
+
+    const dataCall = calls.find((c) => c.sql.includes(`FROM "geon_places"`) && !c.sql.toUpperCase().includes("COUNT("));
+    expect(dataCall?.sql).toContain(`"visibility" = $1 OR "ownerId" = $2`);
+    expect(dataCall?.params).toContain("user-9");
+    expect(dataCall?.params).toContain("space-9");
+    // Le comptage subit le même filtre (total lisible, pas de fenêtre tronquée).
+    const countCall = calls.find((c) => c.sql.toUpperCase().includes("COUNT("));
+    expect(countCall?.sql).toContain(`"visibility" = $1`);
+  });
+
+  it("skips the readable filter for transverse rights holders", async () => {
+    const { db, calls } = fakeDatabase({ places: [placeRow("p1")], totalPlaces: 1 });
+    const repo = new PostgresGeonRepository({ databasePort: db });
+
+    await repo.listPlaces({
+      readableBy: { userId: "admin-1", transverse: true },
+    });
+
+    const dataCall = calls.find((c) => c.sql.includes(`FROM "geon_places"`) && !c.sql.toUpperCase().includes("COUNT("));
+    expect(dataCall?.sql).not.toContain(`"ownerId" = $`);
+  });
 });
 
 describe("PostgresGeonRepository — searchLocationsNearby executes the given limit", () => {

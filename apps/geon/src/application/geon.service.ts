@@ -44,6 +44,13 @@ import type {
   AreaType,
   PrivacyLevel,
   GeoAreaGeometry,
+  TerritorialEntity,
+  TerritorialKind,
+  TerritorialName,
+  CreateTerritorialEntityInput,
+  PostalCode,
+  CreatePostalCodeInput,
+  ReverseGeocodingEnrichedResult,
 } from "../domain/types.js";
 import type {
   PlaceRepositoryPort,
@@ -51,6 +58,8 @@ import type {
   LocationRepositoryPort,
   AreaRepositoryPort,
   ExternalReferenceRepositoryPort,
+  TerritorialEntityRepositoryPort,
+  PostalCodeRepositoryPort,
   GeocodingProviderPort,
   RoutingProviderPort,
   DomainEventPort,
@@ -65,6 +74,8 @@ import {
   isValidPrivacyLevel,
   calculateGeodesicDistance,
   validateAreaGeometry,
+  toAsciiName,
+  toConfidenceLevel,
 } from "../domain/models.js";
 import {
   PlaceNotFoundError,
@@ -76,6 +87,8 @@ import {
   InvalidCoordinatesError,
   PermissionDeniedError,
   DuplicateSlugError,
+  TerritorialEntityNotFoundError,
+  TerritorialKindNotFoundError,
 } from "../domain/types.js";
 import {
   hasPermission,
@@ -83,6 +96,7 @@ import {
   canReadPlace,
   canReadArea,
   canReadLocation as canReadLocationByRule,
+  readableScopeFor,
   type AuthorizationContext,
 } from "../domain/authorization.js";
 import {
@@ -130,11 +144,39 @@ export class GeonDomainService {
     private readonly defaultGeocodingProvider: string,
     private readonly defaultRoutingProvider: string,
     eventPort?: DomainEventPort,
+    territorialRepo?: TerritorialEntityRepositoryPort,
+    postalCodeRepo?: PostalCodeRepositoryPort,
   ) {
     this.eventPort = eventPort;
+    this.territorialRepo = territorialRepo;
+    this.postalCodeRepo = postalCodeRepo;
   }
 
   private eventPort?: DomainEventPort;
+  private readonly territorialRepo?: TerritorialEntityRepositoryPort;
+  private readonly postalCodeRepo?: PostalCodeRepositoryPort;
+
+  private requireTerritorialRepo(): TerritorialEntityRepositoryPort {
+    if (!this.territorialRepo) {
+      throw new InvalidCoordinatesError("Référentiel territorial non câblé sur ce service Geon");
+    }
+    return this.territorialRepo;
+  }
+
+  private requirePostalCodeRepo(): PostalCodeRepositoryPort {
+    if (!this.postalCodeRepo) {
+      throw new InvalidCoordinatesError("Référentiel codes postaux non câblé sur ce service Geon");
+    }
+    return this.postalCodeRepo;
+  }
+
+  /** Valide l'existence d'une entité territoriale référencée (FK applicative). */
+  private async assertTerritorialEntityExists(territorialEntityId?: UUID): Promise<void> {
+    if (!territorialEntityId) return;
+    const repo = this.requireTerritorialRepo();
+    const entity = await repo.getTerritorialEntity(territorialEntityId);
+    if (!entity) throw new TerritorialEntityNotFoundError(territorialEntityId);
+  }
 
   /**
    * Branche (ou remplace) le port d'événements après construction (G3,
@@ -169,6 +211,7 @@ export class GeonDomainService {
     if (input.visibility && !isValidPlaceVisibility(input.visibility)) {
       throw new InvalidCoordinatesError(`Visibilité invalide: ${input.visibility}`);
     }
+    await this.assertTerritorialEntityExists(input.territorialEntityId);
 
     const slug = toPlaceSlug(input.name);
     const isAvailable = await this.placeRepo.isSlugAvailable(slug, input.spaceId);
@@ -193,6 +236,7 @@ export class GeonDomainService {
       addresses: UUID[];
       locations: UUID[];
       primaryLocationId?: UUID;
+      territorialEntityId?: UUID;
       areas: UUID[];
       externalReferences: ExternalReference[];
       metadata?: Record<string, unknown>;
@@ -214,6 +258,7 @@ export class GeonDomainService {
       addresses: [],
       locations: [],
       primaryLocationId: undefined,
+      territorialEntityId: input.territorialEntityId,
       areas: [],
       externalReferences: [],
       metadata: input.metadata,
@@ -369,6 +414,9 @@ export class GeonDomainService {
     // Filtrer par spaceId si pas permission tenant-wide
     const searchParams = {
       ...params,
+      // Filtrage lisible AVANT pagination au repository (critère d'activation
+      // 2026-12-11) ; valeur imposée par le service, jamais celle de l'appelant.
+      readableBy: readableScopeFor(auth),
       limit: resolvePageLimit(params.limit),
       offset: resolveOffset(params.offset),
     };
@@ -395,6 +443,7 @@ export class GeonDomainService {
     }
     const searchParams: Partial<SpatialSearchParams> = {
       ...params,
+      readableBy: readableScopeFor(auth),
       limit: resolvePageLimit(params.limit),
       offset: resolveOffset(params.offset),
       center,
@@ -415,6 +464,7 @@ export class GeonDomainService {
     }
     const searchParams: Partial<SpatialSearchParams> = {
       ...params,
+      readableBy: readableScopeFor(auth),
       limit: resolvePageLimit(params.limit),
       offset: resolveOffset(params.offset),
       ...(!hasPermission(auth, "geon:place:read:tenant") && auth.spaceId
@@ -440,6 +490,7 @@ export class GeonDomainService {
     const offset = resolveOffset(params.offset);
     const searchParams: Partial<SpatialSearchParams> = {
       ...params,
+      readableBy: readableScopeFor(auth),
       limit,
       offset,
       ...(!hasPermission(auth, "geon:place:read:tenant") && auth.spaceId
@@ -479,6 +530,7 @@ export class GeonDomainService {
     if (!isValidAddressType(input.type)) {
       throw new InvalidCoordinatesError(`Type d'adresse invalide: ${input.type}`);
     }
+    await this.assertTerritorialEntityExists(input.territorialEntityId);
 
     const now = new Date().toISOString();
     const addressId = `addr-${randomUUID()}` as UUID;
@@ -497,6 +549,7 @@ export class GeonDomainService {
       thoroughfareType: input.thoroughfareType,
       dependentLocality: input.dependentLocality,
       locality: input.locality,
+      territorialEntityId: input.territorialEntityId,
       dependentAdministrativeArea: input.dependentAdministrativeArea,
       administrativeArea: input.administrativeArea,
       postalCode: input.postalCode,
@@ -854,6 +907,7 @@ export class GeonDomainService {
         throw new PermissionDeniedError("externalReference", "create", { areaId: input.areaId });
       }
     }
+    await this.assertTerritorialEntityExists(input.territorialEntityId);
 
     const now = new Date().toISOString();
     const refId = `extref-${randomUUID()}` as UUID;
@@ -862,6 +916,7 @@ export class GeonDomainService {
       id: refId,
       placeId: input.placeId,
       areaId: input.areaId,
+      territorialEntityId: input.territorialEntityId,
       entityType: input.entityType,
       entityId: input.entityId,
       relationship: input.relationship,
@@ -915,6 +970,329 @@ export class GeonDomainService {
       if (area) areas.push(area);
     }
     return areas;
+  }
+
+  // ============================================================
+  // TERRITORIAL ENTITIES (référentiel, v1.003 — T2)
+  // ============================================================
+
+  async createTerritorialEntity(
+    input: CreateTerritorialEntityInput,
+    auth: AuthorizationContext,
+  ): Promise<TerritorialEntity> {
+    if (!hasPermission(auth, "geon:territorial:manage:platform")) {
+      throw new PermissionDeniedError("territorialEntity", "create");
+    }
+    const repo = this.requireTerritorialRepo();
+
+    const kind = await repo.getTerritorialKind(input.kind);
+    if (!kind || !kind.isActive) throw new TerritorialKindNotFoundError(input.kind);
+
+    if (!input.name || input.name.trim().length < 1) {
+      throw new InvalidCoordinatesError("Le nom de l'entité territoriale est requis");
+    }
+
+    const inputCountryCode = input.countryCode?.trim().toUpperCase();
+    let countryCode: string | undefined;
+    if (input.kind === "country") {
+      if (input.parentId) {
+        throw new InvalidCoordinatesError("Une entité kind=country est une racine (parentId interdit)");
+      }
+      if (!inputCountryCode || inputCountryCode.length !== 2) {
+        throw new InvalidCoordinatesError("countryCode ISO alpha-2 requis pour kind=country");
+      }
+      countryCode = inputCountryCode;
+    } else if (input.parentId) {
+      const parent = await repo.getTerritorialEntity(input.parentId);
+      if (!parent) throw new TerritorialEntityNotFoundError(input.parentId);
+      if (inputCountryCode && parent.countryCode && inputCountryCode !== parent.countryCode) {
+        throw new InvalidCoordinatesError(
+          `countryCode hérité du parent (${parent.countryCode}), valeur divergente refusée: ${inputCountryCode}`,
+        );
+      }
+      countryCode = inputCountryCode ?? parent.countryCode;
+    } else {
+      countryCode = inputCountryCode;
+    }
+
+    const code = input.code?.trim().toUpperCase() || undefined;
+    const codeAuthority = input.codeAuthority?.trim() || undefined;
+    if (code && !codeAuthority) {
+      throw new InvalidCoordinatesError("codeAuthority est requis quand un code officiel est fourni");
+    }
+    if (input.validFrom && input.validUntil && input.validFrom >= input.validUntil) {
+      throw new InvalidCoordinatesError("validFrom doit être antérieur à validUntil");
+    }
+
+    const now = new Date().toISOString();
+    const entityId = `terr-${randomUUID()}` as UUID;
+    const entity: TerritorialEntity = {
+      id: entityId,
+      parentId: input.parentId,
+      countryCode,
+      kind: input.kind,
+      code,
+      codeAuthority,
+      name: input.name.trim(),
+      nameAscii: toAsciiName(input.name),
+      slug: toPlaceSlug(input.name),
+      status: "active",
+      population: input.population,
+      populationYear: input.populationYear,
+      timezone: input.timezone,
+      centroid: input.centroid,
+      bbox: input.bbox,
+      iso3166Alpha3: input.iso3166Alpha3?.trim().toUpperCase(),
+      iso3166Numeric: input.iso3166Numeric?.trim(),
+      capitalName: input.capitalName,
+      phoneCode: input.phoneCode,
+      currencyCode: input.currencyCode?.trim().toUpperCase(),
+      tld: input.tld,
+      flagEmoji: input.flagEmoji,
+      continentCode: input.continentCode?.trim().toUpperCase(),
+      languages: input.languages,
+      provenance: input.provenance,
+      providerId: input.providerId,
+      providerEntityId: input.providerEntityId,
+      confidence: input.confidence !== undefined ? toConfidenceLevel(input.confidence) : undefined,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      metadata: input.metadata,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const names: TerritorialName[] = (input.names ?? []).map((n) => ({
+      id: `terrname-${randomUUID()}` as UUID,
+      territorialEntityId: entityId,
+      language: n.language,
+      script: n.script,
+      name: n.name,
+      nameAscii: toAsciiName(n.name),
+      type: n.type ?? "alternate",
+      isPreferred: n.isPreferred ?? false,
+      createdAt: now,
+    }));
+
+    await repo.createTerritorialEntity(entity, names);
+    await this.publishEvent("geon.territorial.created", {
+      territorialEntityId: entityId,
+      kind: entity.kind,
+      countryCode: entity.countryCode,
+      parentId: entity.parentId,
+    });
+
+    return (await repo.getTerritorialEntity(entityId)) ?? { ...entity, names };
+  }
+
+  async getTerritorialEntity(id: UUID, auth: AuthorizationContext): Promise<TerritorialEntity | undefined> {
+    if (!hasPermission(auth, "geon:territorial:read:tenant")) {
+      throw new PermissionDeniedError("territorialEntity", "read");
+    }
+    return this.requireTerritorialRepo().getTerritorialEntity(id);
+  }
+
+  async listTerritorialEntities(
+    filters: {
+      countryCode?: string;
+      parentId?: UUID;
+      kind?: string;
+      status?: TerritorialEntity["status"];
+      query?: string;
+      limit?: number;
+      offset?: number;
+    },
+    auth: AuthorizationContext,
+  ): Promise<{
+    entities: TerritorialEntity[];
+    total: number;
+    limit: number;
+    offset: number;
+    hasMore: boolean;
+  }> {
+    if (!hasPermission(auth, "geon:territorial:read:tenant")) {
+      throw new PermissionDeniedError("territorialEntity", "read");
+    }
+    const limit = resolvePageLimit(filters.limit);
+    const offset = resolveOffset(filters.offset);
+    const result = await this.requireTerritorialRepo().listTerritorialEntities({
+      ...filters,
+      countryCode: filters.countryCode?.trim().toUpperCase(),
+      limit,
+      offset,
+    });
+    return {
+      entities: result.entities,
+      total: result.total,
+      limit,
+      offset,
+      hasMore: offset + result.entities.length < result.total,
+    };
+  }
+
+  async getTerritorialAncestors(id: UUID, auth: AuthorizationContext): Promise<TerritorialEntity[]> {
+    if (!hasPermission(auth, "geon:territorial:read:tenant")) {
+      throw new PermissionDeniedError("territorialEntity", "read");
+    }
+    const repo = this.requireTerritorialRepo();
+    const entity = await repo.getTerritorialEntity(id);
+    if (!entity) throw new TerritorialEntityNotFoundError(id);
+    return repo.getTerritorialAncestors(id);
+  }
+
+  async findTerritorialEntitiesByPoint(
+    point: Coordinates,
+    auth: AuthorizationContext,
+  ): Promise<TerritorialEntity[]> {
+    if (!hasPermission(auth, "geon:territorial:read:tenant")) {
+      throw new PermissionDeniedError("territorialEntity", "read");
+    }
+    const repo = this.requireTerritorialRepo();
+    const containing = await repo.findTerritorialEntitiesByPoint(point);
+    return this.sortTerritorialBySpecificity(containing);
+  }
+
+  /** Trie de la plus spécifique (plus d'ancêtres) à la plus générale. */
+  private async sortTerritorialBySpecificity(
+    entities: readonly TerritorialEntity[],
+  ): Promise<TerritorialEntity[]> {
+    const repo = this.requireTerritorialRepo();
+    const depths = new Map<UUID, number>();
+    for (const entity of entities) {
+      depths.set(entity.id, (await repo.getTerritorialAncestors(entity.id)).length);
+    }
+    return [...entities].sort((a, b) => (depths.get(b.id) ?? 0) - (depths.get(a.id) ?? 0));
+  }
+
+  async attachAreaToTerritorialEntity(
+    territorialEntityId: UUID,
+    areaId: UUID,
+    auth: AuthorizationContext,
+    isPrimary = true,
+  ): Promise<void> {
+    if (!hasPermission(auth, "geon:territorial:manage:platform")) {
+      throw new PermissionDeniedError("territorialEntity", "attachArea");
+    }
+    const repo = this.requireTerritorialRepo();
+    const entity = await repo.getTerritorialEntity(territorialEntityId);
+    if (!entity) throw new TerritorialEntityNotFoundError(territorialEntityId);
+    const area = await this.areaRepo.getArea(areaId);
+    if (!area) throw new AreaNotFoundError(areaId);
+    await repo.addAreaToTerritorialEntity(territorialEntityId, areaId, isPrimary);
+  }
+
+  async listTerritorialKinds(auth: AuthorizationContext): Promise<TerritorialKind[]> {
+    if (!hasPermission(auth, "geon:territorial:read:tenant")) {
+      throw new PermissionDeniedError("territorialEntity", "read");
+    }
+    return this.requireTerritorialRepo().listTerritorialKinds();
+  }
+
+  // ============================================================
+  // POSTAL CODES
+  // ============================================================
+
+  async createPostalCode(input: CreatePostalCodeInput, auth: AuthorizationContext): Promise<PostalCode> {
+    if (!hasPermission(auth, "geon:territorial:manage:platform")) {
+      throw new PermissionDeniedError("postalCode", "create");
+    }
+    const repo = this.requirePostalCodeRepo();
+    await this.assertTerritorialEntityExists(input.territorialEntityId);
+
+    const countryCode = input.countryCode?.trim().toUpperCase();
+    if (!countryCode || countryCode.length !== 2) {
+      throw new InvalidCoordinatesError("countryCode ISO alpha-2 requis pour un code postal");
+    }
+    const code = input.code?.trim().toUpperCase();
+    if (!code) throw new InvalidCoordinatesError("Le code postal est requis");
+
+    const postalCode: PostalCode = {
+      id: `postal-${randomUUID()}` as UUID,
+      countryCode,
+      code,
+      territorialEntityId: input.territorialEntityId,
+      label: input.label,
+      coordinates: input.coordinates,
+      accuracy: input.accuracy,
+      provenance: input.provenance,
+      providerId: input.providerId,
+      metadata: input.metadata,
+      createdAt: new Date().toISOString(),
+    };
+    await repo.createPostalCode(postalCode);
+    return postalCode;
+  }
+
+  async getPostalCodes(
+    countryCode: string,
+    code: string,
+    auth: AuthorizationContext,
+  ): Promise<PostalCode[]> {
+    if (!hasPermission(auth, "geon:territorial:read:tenant")) {
+      throw new PermissionDeniedError("postalCode", "read");
+    }
+    return this.requirePostalCodeRepo().getPostalCodesByCountryAndCode(
+      countryCode.trim().toUpperCase(),
+      code.trim().toUpperCase(),
+    );
+  }
+
+  /**
+   * T3 — Géocodage inverse enrichi : résolution territoriale locale
+   * (entités contenantes + pays déduit + code postal le plus proche),
+   * complétée par le fournisseur externe s'il est câblé. Sans fournisseur,
+   * le résultat local reste complet (jamais d'échec pour absence de provider).
+   */
+  async reverseGeocodeEnriched(
+    coordinates: Coordinates,
+    options: { language?: string; postalRadiusMeters?: number; countryCode?: string } = {},
+    auth: AuthorizationContext,
+  ): Promise<ReverseGeocodingEnrichedResult> {
+    if (!hasPermission(auth, "geon:geocoding:use:tenant")) {
+      throw new PermissionDeniedError("geocoding", "reverseEnriched");
+    }
+    if (!hasPermission(auth, "geon:territorial:read:tenant")) {
+      throw new PermissionDeniedError("territorialEntity", "read");
+    }
+    const terrRepo = this.requireTerritorialRepo();
+    const postalRepo = this.requirePostalCodeRepo();
+
+    const containing = await this.sortTerritorialBySpecificity(
+      await terrRepo.findTerritorialEntitiesByPoint(coordinates),
+    );
+
+    let country: TerritorialEntity | undefined = containing.find((e) => e.kind === "country");
+    if (!country) {
+      for (const entity of containing) {
+        const ancestors = await terrRepo.getTerritorialAncestors(entity.id);
+        country = ancestors.find((a) => a.kind === "country");
+        if (country) break;
+      }
+    }
+
+    const postalCode = await postalRepo.findNearestPostalCode(
+      coordinates,
+      options.postalRadiusMeters ?? 25_000,
+      options.countryCode ?? country?.countryCode,
+    );
+
+    let providerResult: ReverseGeocodingResult | undefined;
+    try {
+      providerResult = await this.reverseGeocode(coordinates, {
+        ...(options.language !== undefined ? { language: options.language } : {}),
+      });
+    } catch (err) {
+      if (!(err instanceof GeocodingError)) throw err;
+      providerResult = undefined;
+    }
+
+    return {
+      coordinates,
+      territorialEntities: containing,
+      country,
+      postalCode,
+      providerResult,
+    };
   }
 
   // ============================================================

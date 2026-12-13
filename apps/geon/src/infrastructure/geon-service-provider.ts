@@ -124,6 +124,8 @@ export class GeonServiceProvider implements ServiceProvider {
     container.instance("geonLocationRepository", repo);
     container.instance("geonAreaRepository", repo);
     container.instance("geonExternalReferenceRepository", repo);
+    container.instance("geonTerritorialRepository", repo);
+    container.instance("geonPostalCodeRepository", repo);
 
     // ─── Providers maps ───
     const geocodingProviders = new Map<string, GeocodingProviderPort>();
@@ -155,6 +157,8 @@ export class GeonServiceProvider implements ServiceProvider {
       this.options.defaultGeocodingProvider,
       this.options.defaultRoutingProvider,
       eventPort,
+      repo,
+      repo,
     );
 
     container.instance("geonService", geonService);

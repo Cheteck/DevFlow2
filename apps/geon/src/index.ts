@@ -33,6 +33,12 @@ import {
   parseUpdateAddressInput,
   parseUpdatePlaceInput,
   parseByEntityInput,
+  parseCreateTerritorialEntityInput,
+  parseListTerritorialEntitiesInput,
+  parseCreatePostalCodeInput,
+  parsePostalCodeLookupInput,
+  parseCoordinates,
+  parseReverseEnrichedInput,
 } from "./application/geon-schemas.js";
 import type { AuthorizationContext } from "./domain/authorization.js";
 
@@ -195,6 +201,26 @@ export class GeonAppServiceProvider {
               }
             }
             break;
+          case "territorial":
+            switch (action) {
+              case "create": return svc.createTerritorialEntity(parseCreateTerritorialEntityInput(input), requireAuth());
+              case "get": return svc.getTerritorialEntity(parseIdInput(input), requireAuth());
+              case "list": return svc.listTerritorialEntities(parseListTerritorialEntitiesInput(input), requireAuth());
+              case "search": return svc.listTerritorialEntities(parseListTerritorialEntitiesInput(input), requireAuth());
+              case "ancestors": return svc.getTerritorialAncestors(parseIdInput(input), requireAuth());
+              case "byPoint": return svc.findTerritorialEntitiesByPoint(parseCoordinates(input), requireAuth());
+              case "listKinds": return svc.listTerritorialKinds(requireAuth());
+            }
+            break;
+          case "postalCodes":
+            switch (action) {
+              case "create": return svc.createPostalCode(parseCreatePostalCodeInput(input), requireAuth());
+              case "get": {
+                const envelope = parsePostalCodeLookupInput(input);
+                return svc.getPostalCodes(envelope.countryCode, envelope.code, requireAuth());
+              }
+            }
+            break;
           case "geocoding":
             switch (action) {
               case "forward": {
@@ -204,6 +230,14 @@ export class GeonAppServiceProvider {
               case "reverse": {
                 const envelope = parseReverseGeocodeInput(input);
                 return svc.reverseGeocode(envelope.coordinates, envelope.options, envelope.providerId);
+              }
+              case "reverseEnriched": {
+                const envelope = parseReverseEnrichedInput(input);
+                return svc.reverseGeocodeEnriched(envelope.coordinates, {
+                  ...(envelope.language !== undefined ? { language: envelope.language } : {}),
+                  ...(envelope.postalRadiusMeters !== undefined ? { postalRadiusMeters: envelope.postalRadiusMeters } : {}),
+                  ...(envelope.countryCode !== undefined ? { countryCode: envelope.countryCode } : {}),
+                }, requireAuth());
               }
             }
             break;
@@ -222,6 +256,20 @@ export class GeonAppServiceProvider {
     }
 
     // Enregistrer les événements de domaine
+    app.registerEventSchema({
+      type: "geon.territorial.created",
+      version: "1.0.0",
+      schema: {
+        type: "object",
+        properties: {
+          territorialEntityId: { type: "string" },
+          kind: { type: "string" },
+          countryCode: { type: "string" },
+          parentId: { type: "string" },
+        },
+        required: ["territorialEntityId"],
+      },
+    });
     app.registerEventSchema({
       type: "geon.place.created",
       version: "1.0.0",

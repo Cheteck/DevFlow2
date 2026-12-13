@@ -54,6 +54,22 @@ export function toDistanceMeters(value: number): DistanceMeters {
 }
 
 /**
+ * Normalise un nom territorial pour la recherche préfixe (`nameAscii`) :
+ * minuscules, sans diacritiques, séparateurs collapsés en espaces.
+ * Fonction unique utilisée par les saisies, les imports et les requêtes —
+ * jamais réimplémentée ailleurs.
+ */
+export function toAsciiName(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+/**
  * Génère un slug URL-safe à partir d'un nom.
  */
 export function toPlaceSlug(value: string): string {

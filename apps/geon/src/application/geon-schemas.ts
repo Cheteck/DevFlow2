@@ -52,6 +52,9 @@ import {
   type RoutingParams,
   type DistanceMatrixParams,
   type RadiusMeters,
+  type CreateTerritorialEntityInput,
+  type CreatePostalCodeInput,
+  type TerritorialEntity,
 } from "../domain/types.js";
 import { validateAreaGeometry } from "../domain/models.js";
 
@@ -156,6 +159,7 @@ export const structuredAddressSchema = z.object({
   thoroughfareType: z.string().optional(),
   dependentLocality: z.string().optional(),
   locality: z.string().optional(),
+  territorialEntityId: idSchema.optional(),
   dependentAdministrativeArea: z.string().optional(),
   administrativeArea: z.string().optional(),
   postalCode: z.string().optional(),
@@ -176,6 +180,7 @@ const externalReferenceSchema = z.object({
   id: idSchema,
   placeId: idSchema.optional(),
   areaId: idSchema.optional(),
+  territorialEntityId: idSchema.optional(),
   entityType: z.string().trim().min(1),
   entityId: idSchema,
   relationship: z.enum(EXTERNAL_REFERENCE_RELATIONSHIPS),
@@ -188,6 +193,7 @@ const externalReferenceSchema = z.object({
 const createExternalReferenceSchema = z.object({
   placeId: idSchema.optional(),
   areaId: idSchema.optional(),
+  territorialEntityId: idSchema.optional(),
   entityType: z.string().trim().min(1),
   entityId: idSchema,
   relationship: z.enum(EXTERNAL_REFERENCE_RELATIONSHIPS),
@@ -211,6 +217,7 @@ export const createAddressSchema = z.object({
   thoroughfareType: z.string().optional(),
   dependentLocality: z.string().optional(),
   locality: z.string().optional(),
+  territorialEntityId: idSchema.optional(),
   dependentAdministrativeArea: z.string().optional(),
   administrativeArea: z.string().optional(),
   postalCode: z.string().optional(),
@@ -259,6 +266,7 @@ export const createPlaceSchema = z.object({
   type: z.enum([...PLACE_TYPES]),
   customType: z.string().optional(),
   visibility: z.enum(PLACE_VISIBILITIES).optional(),
+  territorialEntityId: idSchema.optional(),
   primaryAddress: createAddressSchema.optional(),
   additionalAddresses: z.array(createAddressSchema).optional(),
   primaryLocation: createLocationSchema.optional(),
@@ -299,6 +307,7 @@ export const updatePlacePatchSchema = z.object({
   status: z.enum(PLACE_STATUSES).optional(),
   visibility: z.enum(PLACE_VISIBILITIES).optional(),
   primaryAddressId: idSchema.optional(),
+  territorialEntityId: idSchema.optional(),
   addresses: z.array(idSchema).optional(),
   locations: z.array(idSchema).optional(),
   primaryLocationId: idSchema.optional(),
@@ -570,6 +579,136 @@ export interface ContainsAreaInput {
 }
 
 // ============================================================
+// Entités territoriales + codes postaux (v1.003 — T2)
+// ============================================================
+
+export const TERRITORIAL_ENTITY_STATUSES = ["active", "historical", "merged"] as const satisfies readonly TerritorialEntity["status"][];
+export const TERRITORIAL_NAME_TYPES_SCHEMA = ["official", "alternate", "historic", "short", "colloquial"] as const;
+
+export const createTerritorialNameSchema = z.object({
+  language: z.string().trim().min(1),
+  script: z.string().optional(),
+  name: z.string().trim().min(1),
+  type: z.enum(TERRITORIAL_NAME_TYPES_SCHEMA).optional(),
+  isPreferred: z.boolean().optional(),
+});
+
+/** `CreateTerritorialEntityInput` : `kind` et `name` requis (kind validé contre le catalogue par le service). */
+export const createTerritorialEntitySchema = z.object({
+  parentId: idSchema.optional(),
+  countryCode: z.string().trim().optional(),
+  kind: z.string().trim().min(1),
+  code: z.string().trim().min(1).optional(),
+  codeAuthority: z.string().trim().min(1).optional(),
+  name: z.string().trim().min(1),
+  names: z.array(createTerritorialNameSchema).optional(),
+  population: z.number().int().nonnegative().optional(),
+  populationYear: z.number().int().optional(),
+  timezone: z.string().optional(),
+  centroid: coordinatesSchema.optional(),
+  bbox: z.object({
+    minLon: longitudeSchema,
+    minLat: latitudeSchema,
+    maxLon: longitudeSchema,
+    maxLat: latitudeSchema,
+  }).optional(),
+  iso3166Alpha3: z.string().optional(),
+  iso3166Numeric: z.string().optional(),
+  capitalName: z.string().optional(),
+  phoneCode: z.string().optional(),
+  currencyCode: z.string().optional(),
+  tld: z.string().optional(),
+  flagEmoji: z.string().optional(),
+  continentCode: z.string().optional(),
+  languages: z.array(z.string()).optional(),
+  provenance: z.enum(GEO_PROVENANCES).optional(),
+  providerId: z.string().optional(),
+  providerEntityId: z.string().optional(),
+  confidence: confidenceSchema.optional(),
+  validFrom: dateTimeStringSchema.optional(),
+  validUntil: dateTimeStringSchema.optional(),
+  metadata: metadataSchema.optional(),
+});
+
+/** Filtres de `listTerritorialEntities` / `search` (query = préfixe normalisé). */
+export const listTerritorialEntitiesSchema = z.object({
+  countryCode: z.string().trim().optional(),
+  parentId: idSchema.optional(),
+  kind: z.string().trim().min(1).optional(),
+  status: z.enum(TERRITORIAL_ENTITY_STATUSES).optional(),
+  query: z.string().optional(),
+  limit: z.number().int().nonnegative().optional(),
+  offset: z.number().int().nonnegative().optional(),
+});
+
+/** `CreatePostalCodeInput` : `countryCode` et `code` requis. */
+export const createPostalCodeSchema = z.object({
+  countryCode: z.string().trim().min(1),
+  code: z.string().trim().min(1),
+  territorialEntityId: idSchema.optional(),
+  label: z.string().optional(),
+  coordinates: coordinatesSchema.optional(),
+  accuracy: z.number().finite().nonnegative().optional(),
+  provenance: z.enum(GEO_PROVENANCES).optional(),
+  providerId: z.string().optional(),
+  metadata: metadataSchema.optional(),
+});
+
+export const postalCodeLookupSchema = z.object({
+  countryCode: z.string().trim().min(1),
+  code: z.string().trim().min(1),
+});
+
+export const reverseEnrichedInputSchema = z.object({
+  coordinates: coordinatesSchema,
+  language: z.string().optional(),
+  postalRadiusMeters: z.number().finite().nonnegative().optional(),
+  countryCode: z.string().optional(),
+  providerId: providerIdSchema.optional(),
+});
+
+export interface ReverseEnrichedInput {
+  readonly coordinates: Coordinates;
+  readonly language?: string;
+  readonly postalRadiusMeters?: number;
+  readonly countryCode?: string;
+  readonly providerId?: string;
+}
+
+export function parseReverseEnrichedInput(input: unknown): ReverseEnrichedInput {
+  return parseOrThrow(reverseEnrichedInputSchema, input, "reverseGeocodeEnriched");
+}
+
+export interface PostalCodeLookupInput {
+  readonly countryCode: string;
+  readonly code: string;
+}
+
+export function parseCreateTerritorialEntityInput(input: unknown): CreateTerritorialEntityInput {
+  return parseOrThrow(createTerritorialEntitySchema, input, "createTerritorialEntity");
+}
+
+export function parseListTerritorialEntitiesInput(input: unknown): {
+  countryCode?: string;
+  parentId?: UUID;
+  kind?: string;
+  status?: TerritorialEntity["status"];
+  query?: string;
+  limit?: number;
+  offset?: number;
+} {
+  return parseOrThrow(listTerritorialEntitiesSchema, input, "listTerritorialEntities");
+}
+
+export function parseCreatePostalCodeInput(input: unknown): CreatePostalCodeInput {
+  return parseOrThrow(createPostalCodeSchema, input, "createPostalCode");
+}
+
+export function parsePostalCodeLookupInput(input: unknown): PostalCodeLookupInput {
+  return parseOrThrow(postalCodeLookupSchema, input, "getPostalCodes");
+}
+
+// ============================================================
 // Carte des schémas d'entrée des 21 capabilities (`manifest.ts`)
 // Valeurs `PayloadValidator`-compatibles (safeParse structurel).
 // ============================================================
@@ -592,8 +731,18 @@ export const geonCapabilityInputSchemas = {
   "geon.areas.get": idInputSchema,
   "geon.areas.contains": containsAreaInputSchema,
   "geon.areas.listByEntity": byEntityInputSchema,
+  "geon.territorial.create": createTerritorialEntitySchema,
+  "geon.territorial.get": idInputSchema,
+  "geon.territorial.list": listTerritorialEntitiesSchema,
+  "geon.territorial.search": listTerritorialEntitiesSchema,
+  "geon.territorial.ancestors": idInputSchema,
+  "geon.territorial.byPoint": coordinatesSchema,
+  "geon.territorial.listKinds": z.object({}).passthrough(),
+  "geon.postalCodes.create": createPostalCodeSchema,
+  "geon.postalCodes.get": postalCodeLookupSchema,
   "geon.geocoding.forward": forwardGeocodeInputSchema,
   "geon.geocoding.reverse": reverseGeocodeInputSchema,
+  "geon.geocoding.reverseEnriched": reverseEnrichedInputSchema,
   "geon.distance.calculate": calculateDistanceInputSchema,
   "geon.routing.getRoute": getRouteInputSchema,
 } as const;

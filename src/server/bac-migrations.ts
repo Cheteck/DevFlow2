@@ -97,6 +97,7 @@ import { migration as bookingPaymentOrphansMigration } from "../../apps/booking/
 import { migration as shiftyTablesMigration } from "../../apps/shifty/src/infrastructure/migrations/20261212190000_create_shifty_tables.js";
 import { migration as geonTablesMigration } from "../../apps/geon/src/infrastructure/migrations/20261202000000_create_geon_tables.js";
 import { migration as geonIdColumnsMigration } from "../../apps/geon/src/infrastructure/migrations/20261212183000_alter_geon_id_columns.js";
+import { migration as geonTerritorialSchemaMigration } from "../../apps/geon/src/infrastructure/migrations/20261213000000_create_geon_territorial_schema.js";
 import { migration as commerceSchemaMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926092000_move_to_commerce_schema.js";
 import { migration as commerceHardeningMigration } from "../../apps/commerce/src/infrastructure/migrations/20260926110000_harden_commerce.js";
 import { migration as commerceOrderStatusMigration } from "../../apps/commerce/src/infrastructure/migrations/20261013000000_order_pending_payment.js";
@@ -216,7 +217,7 @@ export function createBacMigrationProviders(): readonly MigrationProvider[] {
       bookingPaymentOrphansMigration,
     ]),
     new ManifestMigrationProvider("shifty", [shiftyTablesMigration]),
-    new ManifestMigrationProvider("geon", [geonTablesMigration, geonIdColumnsMigration]),
+    new ManifestMigrationProvider("geon", [geonTablesMigration, geonIdColumnsMigration, geonTerritorialSchemaMigration]),
     new CitadellePostgresMigrationProvider(),
     new CommercePostgresMigrationProvider(),
     new ManifestMigrationProvider("commerce", [

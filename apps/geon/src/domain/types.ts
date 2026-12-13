@@ -295,6 +295,8 @@ export interface StructuredAddress {
   readonly thoroughfareType?: string;
   readonly dependentLocality?: string;
   readonly locality?: string;
+  /** Rattachement territorial canonique (entité territoriale Geon), si résolu. */
+  readonly territorialEntityId?: UUID;
   readonly dependentAdministrativeArea?: string;
   readonly administrativeArea?: string;
   readonly postalCode?: string;
@@ -362,6 +364,8 @@ export interface Place {
   readonly addresses: UUID[];
   readonly locations: UUID[];
   readonly primaryLocationId?: UUID;
+  /** Entité territoriale dans laquelle le lieu est situé (la plus spécifique résolue). */
+  readonly territorialEntityId?: UUID;
   readonly areas: UUID[];
   readonly externalReferences: ExternalReference[];
   readonly metadata?: Record<string, unknown>;
@@ -391,6 +395,7 @@ export interface CreatePlaceInput {
   readonly tags?: string[];
   readonly spaceId?: UUID;
   readonly ownerId?: UUID;
+  readonly territorialEntityId?: UUID;
 }
 
 /**
@@ -471,6 +476,165 @@ export type CreateAreaInput = Omit<GeoArea, "id" | "createdAt" | "updatedAt">;
  */
 export type UpdateAreaInput = Partial<Omit<GeoArea, "id" | "createdAt" | "updatedAt">>;
 
+// ============================================================
+// Entités territoriales (référentiel géographique — v1.003)
+// Distinctes des Place : une entité territoriale est une unité
+// administrative ou de peuplement (pays, wilaya, commune, ville,
+// quartier…) avec hiérarchie parentId, codes officiels et noms
+// multilingues. Voir conception cible §2/§12.
+// ============================================================
+
+export const TERRITORIAL_KIND_CATEGORIES = ["administrative", "settlement", "geographic", "custom"] as const;
+
+export type TerritorialKindCategory = (typeof TERRITORIAL_KIND_CATEGORIES)[number];
+
+/** Type territorial du catalogue en base (`geon_territorial_kinds`). */
+export interface TerritorialKind {
+  readonly code: string;
+  readonly label: string;
+  readonly category: TerritorialKindCategory;
+  readonly isSystem: boolean;
+  readonly isActive: boolean;
+  readonly metadata?: Record<string, unknown>;
+  readonly createdAt: string;
+}
+
+export type TerritorialEntityStatus = "active" | "historical" | "merged";
+
+export const TERRITORIAL_NAME_TYPES = ["official", "alternate", "historic", "short", "colloquial"] as const;
+
+export type TerritorialNameType = (typeof TERRITORIAL_NAME_TYPES)[number];
+
+export interface TerritorialName {
+  readonly id: UUID;
+  readonly territorialEntityId: UUID;
+  readonly language: string;
+  readonly script?: string;
+  readonly name: string;
+  readonly nameAscii: string;
+  readonly type: TerritorialNameType;
+  readonly isPreferred: boolean;
+  readonly createdAt: string;
+}
+
+export interface TerritorialEntity {
+  readonly id: UUID;
+  readonly parentId?: UUID;
+  readonly mergedIntoId?: UUID;
+  /** ISO 3166-1 alpha-2 dénormalisé ; null pour les racines transfrontalières. */
+  readonly countryCode?: string;
+  readonly kind: string;
+  readonly code?: string;
+  readonly codeAuthority?: string;
+  readonly name: string;
+  readonly nameAscii: string;
+  readonly slug: string;
+  readonly status: TerritorialEntityStatus;
+  readonly population?: number;
+  readonly populationYear?: number;
+  readonly timezone?: string;
+  readonly centroid?: Coordinates;
+  readonly bbox?: { readonly minLon: number; readonly minLat: number; readonly maxLon: number; readonly maxLat: number };
+  readonly iso3166Alpha3?: string;
+  readonly iso3166Numeric?: string;
+  readonly capitalName?: string;
+  readonly phoneCode?: string;
+  readonly currencyCode?: string;
+  readonly tld?: string;
+  readonly flagEmoji?: string;
+  readonly continentCode?: string;
+  readonly languages?: readonly string[];
+  readonly provenance?: GeoProvenance;
+  readonly providerId?: string;
+  readonly providerEntityId?: string;
+  readonly confidence?: ConfidenceLevel;
+  readonly verifiedAt?: string;
+  readonly verifiedBy?: UUID;
+  readonly validFrom?: string;
+  readonly validUntil?: string;
+  readonly metadata?: Record<string, unknown>;
+  readonly names?: readonly TerritorialName[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CreateTerritorialNameInput {
+  readonly language: string;
+  readonly script?: string;
+  readonly name: string;
+  readonly type?: TerritorialNameType;
+  readonly isPreferred?: boolean;
+}
+
+export interface CreateTerritorialEntityInput {
+  readonly parentId?: UUID;
+  /** Requis pour kind=country ; hérité du parent sinon (jamais libre pour un enfant). */
+  readonly countryCode?: string;
+  readonly kind: string;
+  readonly code?: string;
+  readonly codeAuthority?: string;
+  readonly name: string;
+  readonly names?: readonly CreateTerritorialNameInput[];
+  readonly population?: number;
+  readonly populationYear?: number;
+  readonly timezone?: string;
+  readonly centroid?: Coordinates;
+  readonly bbox?: TerritorialEntity["bbox"];
+  readonly iso3166Alpha3?: string;
+  readonly iso3166Numeric?: string;
+  readonly capitalName?: string;
+  readonly phoneCode?: string;
+  readonly currencyCode?: string;
+  readonly tld?: string;
+  readonly flagEmoji?: string;
+  readonly continentCode?: string;
+  readonly languages?: readonly string[];
+  readonly provenance?: GeoProvenance;
+  readonly providerId?: string;
+  readonly providerEntityId?: string;
+  readonly confidence?: ConfidenceLevel;
+  readonly validFrom?: string;
+  readonly validUntil?: string;
+  readonly metadata?: Record<string, unknown>;
+}
+
+export interface PostalCode {
+  readonly id: UUID;
+  readonly countryCode: string;
+  readonly code: string;
+  readonly territorialEntityId?: UUID;
+  readonly label?: string;
+  readonly coordinates?: Coordinates;
+  readonly accuracy?: number;
+  readonly provenance?: GeoProvenance;
+  readonly providerId?: string;
+  readonly metadata?: Record<string, unknown>;
+  readonly createdAt: string;
+}
+
+export interface CreatePostalCodeInput {
+  readonly countryCode: string;
+  readonly code: string;
+  readonly territorialEntityId?: UUID;
+  readonly label?: string;
+  readonly coordinates?: Coordinates;
+  readonly accuracy?: number;
+  readonly provenance?: GeoProvenance;
+  readonly providerId?: string;
+  readonly metadata?: Record<string, unknown>;
+}
+
+/**
+ * Référence géographique stable échangée avec les autres BACs :
+ * discriminée par l'objet visé ; un champ complémentaire est un
+ * contexte documenté, jamais une seconde cible.
+ */
+export type GeographicReference =
+  | { readonly kind: "territorial"; readonly territorialEntityId: UUID }
+  | { readonly kind: "place"; readonly placeId: UUID; readonly territorialEntityId?: UUID }
+  | { readonly kind: "location"; readonly locationId: UUID; readonly placeId?: UUID }
+  | { readonly kind: "area"; readonly areaId: UUID; readonly territorialEntityId?: UUID };
+
 /**
  * Référence vers une entité métier externe ou source externe.
  */
@@ -478,6 +642,7 @@ export interface ExternalReference {
   readonly id: UUID;
   readonly placeId?: UUID;
   readonly areaId?: UUID;
+  readonly territorialEntityId?: UUID;
   readonly entityType: string;
   readonly entityId: UUID;
   readonly relationship: "owns" | "operates" | "serves" | "hosts" | "references" | "custom";
@@ -537,6 +702,23 @@ export interface GeocodingMatch {
 }
 
 /**
+ * Résultat de géocodage inverse enrichi (T3) : résolution territoriale
+ * locale (entités contenantes + pays + code postal le plus proche),
+ * complétée si disponible par le fournisseur externe.
+ */
+export interface ReverseGeocodingEnrichedResult {
+  readonly coordinates: Coordinates;
+  /** Entités territoriales contenant le point, de la plus spécifique à la plus générale. */
+  readonly territorialEntities: readonly TerritorialEntity[];
+  /** Entité pays (kind=country) déduite, si résolue. */
+  readonly country?: TerritorialEntity;
+  /** Code postal le plus proche dans le rayon demandé, si résolu. */
+  readonly postalCode?: PostalCode;
+  /** Résultat fournisseur externe, si un fournisseur est câblé et répond. */
+  readonly providerResult?: ReverseGeocodingResult;
+}
+
+/**
  * Suggestion d'adresse (autocomplétion).
  */
 export interface AddressSuggestion {
@@ -566,6 +748,16 @@ export interface SpatialSearchParams {
   readonly offset?: number;
   readonly sortBy?: "distance" | "name" | "createdAt" | "relevance";
   readonly sortOrder?: "asc" | "desc";
+  /**
+   * Filtre de lisibilité poussé au repository (avant pagination) :
+   * seuls les lieux lisibles par cet acteur sont comptés et paginés.
+   * Absent = aucun filtrage (appelants directs du repository).
+   */
+  readonly readableBy?: {
+    readonly userId: UUID;
+    readonly spaceId?: UUID;
+    readonly transverse: boolean;
+  };
 }
 
 /**
@@ -719,6 +911,7 @@ export interface GeoFilters {
   readonly tags?: string[];
   readonly spaceId?: UUID;
   readonly visibility?: PlaceVisibility[];
+  readonly readableBy?: SpatialSearchParams["readableBy"];
 }
 
 /**
@@ -810,6 +1003,34 @@ export class PermissionDeniedError extends GeonError {
   constructor(resource: string, action: string, details?: Record<string, unknown>) {
     super(`Permission refusée: ${action} sur ${resource}`, "PERMISSION_DENIED", { resource, action, ...details });
     this.name = "PermissionDeniedError";
+  }
+}
+
+export class TerritorialEntityNotFoundError extends GeonError {
+  constructor(entityId: UUID) {
+    super(`Entité territoriale non trouvée: ${entityId}`, "TERRITORIAL_ENTITY_NOT_FOUND", { entityId });
+    this.name = "TerritorialEntityNotFoundError";
+  }
+}
+
+export class TerritorialKindNotFoundError extends GeonError {
+  constructor(kind: string) {
+    super(`Type territorial inconnu ou inactif: ${kind}`, "TERRITORIAL_KIND_NOT_FOUND", { kind });
+    this.name = "TerritorialKindNotFoundError";
+  }
+}
+
+export class PostalCodeNotFoundError extends GeonError {
+  constructor(countryCode: string, code: string) {
+    super(`Code postal non trouvé: ${countryCode}/${code}`, "POSTAL_CODE_NOT_FOUND", { countryCode, code });
+    this.name = "PostalCodeNotFoundError";
+  }
+}
+
+export class TerritorialCycleError extends GeonError {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, "TERRITORIAL_CYCLE", details);
+    this.name = "TerritorialCycleError";
   }
 }
 

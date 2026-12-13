@@ -140,6 +140,69 @@
       ]
     },
     {
+      "id": "geon.territorial.create",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:manage:platform"
+      ]
+    },
+    {
+      "id": "geon.territorial.get",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:read:tenant"
+      ]
+    },
+    {
+      "id": "geon.territorial.list",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:read:tenant"
+      ]
+    },
+    {
+      "id": "geon.territorial.search",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:read:tenant"
+      ]
+    },
+    {
+      "id": "geon.territorial.ancestors",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:read:tenant"
+      ]
+    },
+    {
+      "id": "geon.territorial.byPoint",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:read:tenant"
+      ]
+    },
+    {
+      "id": "geon.territorial.listKinds",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:read:tenant"
+      ]
+    },
+    {
+      "id": "geon.postalCodes.create",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:manage:platform"
+      ]
+    },
+    {
+      "id": "geon.postalCodes.get",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:territorial:read:tenant"
+      ]
+    },
+    {
       "id": "geon.geocoding.forward",
       "version": "1.0.0",
       "permissions": [
@@ -151,6 +214,14 @@
       "version": "1.0.0",
       "permissions": [
         "geon:geocoding:use:tenant"
+      ]
+    },
+    {
+      "id": "geon.geocoding.reverseEnriched",
+      "version": "1.0.0",
+      "permissions": [
+        "geon:geocoding:use:tenant",
+        "geon:territorial:read:tenant"
       ]
     },
     {
@@ -185,9 +256,12 @@
     "geon:area:update:tenant",
     "geon:geocoding:use:tenant",
     "geon:routing:use:tenant",
-    "geon:distance:calculate:tenant"
+    "geon:distance:calculate:tenant",
+    "geon:territorial:read:tenant",
+    "geon:territorial:manage:platform"
   ],
   "events": [
+    "geon.territorial.created",
     "geon.place.created",
     "geon.place.updated",
     "geon.place.archived",

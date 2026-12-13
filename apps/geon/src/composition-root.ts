@@ -16,6 +16,12 @@ import type { Router } from "@mosaix/sdk";
 import { GeonDomainService } from "./application/geon.service.js";
 import { PostgresGeonRepository } from "./infrastructure/postgres-repository.js";
 import { createTracedNoopEventPort } from "./infrastructure/geon-service-provider.js";
+import { NominatimGeocodingProvider } from "./infrastructure/providers/nominatim-geocoding-provider.js";
+import { OsrmRoutingProvider } from "./infrastructure/providers/osrm-routing-provider.js";
+import type {
+  GeocodingProviderPort,
+  RoutingProviderPort,
+} from "./application/ports/geon-ports.js";
 import { createGeonDescriptor } from "./presentation/geon-view.js";
 import { registerGeonRoutes } from "./presentation/http/geon-routes.js";
 
@@ -26,19 +32,51 @@ export { createGeonDescriptor };
  * Shell direct), l'eventPort est le NOOP tracé du provider : les
  * événements sont consignés, jamais inventés vers un bus absent.
  */
+/**
+ * Fournisseurs externes : surcharge par variable d'environnement
+ * (`GEON_NOMINATIM_BASE_URL`, `GEON_OSRM_BASE_URL`, `GEON_GEOCODING_USER_AGENT`
+ * optionnel), sinon instances publiques de démonstration
+ * (nominatim.openstreetmap.org / router.project-osrm.org, profil driving
+ * seul pour OSRM public). En production, une instance auto-hébergée
+ * DOIT être configurée (politique d'usage Nominatim, profils OSRM).
+ */
+const DEFAULT_NOMINATIM_BASE_URL = "https://nominatim.openstreetmap.org";
+const DEFAULT_OSRM_BASE_URL = "https://router.project-osrm.org";
+
+function createEnvProviders(): {
+  geocoding: Map<string, GeocodingProviderPort>;
+  routing: Map<string, RoutingProviderPort>;
+} {
+  const geocoding = new Map<string, GeocodingProviderPort>();
+  const nominatim = new NominatimGeocodingProvider({
+    baseUrl: process.env.GEON_NOMINATIM_BASE_URL?.trim() || DEFAULT_NOMINATIM_BASE_URL,
+    userAgent: process.env.GEON_GEOCODING_USER_AGENT?.trim() || undefined,
+  });
+  geocoding.set(nominatim.providerId, nominatim);
+  const routing = new Map<string, RoutingProviderPort>();
+  const osrm = new OsrmRoutingProvider({
+    baseUrl: process.env.GEON_OSRM_BASE_URL?.trim() || DEFAULT_OSRM_BASE_URL,
+  });
+  routing.set(osrm.providerId, osrm);
+  return { geocoding, routing };
+}
+
 export function createGeonWiredService(db: DatabasePort): GeonDomainService {
   const repository = new PostgresGeonRepository({ databasePort: db });
+  const providers = createEnvProviders();
   return new GeonDomainService(
     repository,
     repository,
     repository,
     repository,
     repository,
-    new Map(),
-    new Map(),
+    providers.geocoding,
+    providers.routing,
     "nominatim",
     "osrm",
     createTracedNoopEventPort(),
+    repository,
+    repository,
   );
 }
 

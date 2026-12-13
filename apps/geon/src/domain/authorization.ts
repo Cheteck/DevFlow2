@@ -58,6 +58,23 @@ function isPlaceOwner(place: Place, auth: AuthorizationContext): boolean {
   return place.ownerId !== undefined && place.ownerId === auth.userId;
 }
 
+/**
+ * Portée de lisibilité dérivée du contexte d'autorisation, poussée au
+ * repository pour filtrer AVANT pagination (critère d'activation 12-11).
+ * Même sémantique que `canReadPlace`.
+ */
+export function readableScopeFor(auth: AuthorizationContext): {
+  userId: UUID;
+  spaceId?: UUID;
+  transverse: boolean;
+} {
+  return {
+    userId: auth.userId,
+    spaceId: auth.spaceId,
+    transverse: hasExplicitTransverseRight(auth),
+  };
+}
+
 /** Règle de lecture d'un lieu selon sa visibilité (pure, G1). */
 export function canReadPlace(place: Place, auth: AuthorizationContext): boolean {
   switch (place.visibility) {

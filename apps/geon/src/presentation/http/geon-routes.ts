@@ -34,6 +34,11 @@ import {
   parseCalculateMatrixInput,
   parseSearchLocationsNearbyOptions,
   parseByEntityInput,
+  parseCreateTerritorialEntityInput,
+  parseListTerritorialEntitiesInput,
+  parseCreatePostalCodeInput,
+  parsePostalCodeLookupInput,
+  parseReverseEnrichedInput,
 } from "../../application/geon-schemas.js";
 
 const unauthorized = () => ({ statusCode: 401, body: { error: "auth_required" } });
@@ -458,6 +463,137 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
     });
 
     // ============================================================
+    // TERRITORIAL ENTITIES (référentiel v1.003)
+    // ============================================================
+    const territorialFiltersRaw = (req: HttpRequest): Record<string, unknown> => {
+      const raw: Record<string, unknown> = {};
+      if (req.query?.countryCode) raw.countryCode = req.query.countryCode;
+      if (req.query?.parentId) raw.parentId = req.query.parentId;
+      if (req.query?.kind) raw.kind = req.query.kind;
+      if (req.query?.status) raw.status = req.query.status;
+      if (req.query?.q) raw.query = req.query.q;
+      const limit = optionalInt(req.query?.limit, "limit");
+      if (limit !== undefined) raw.limit = limit;
+      const offset = optionalInt(req.query?.offset, "offset");
+      if (offset !== undefined) raw.offset = offset;
+      return raw;
+    };
+
+    router.get("/territorial-entities/search", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const result = await svc.listTerritorialEntities(
+          parseListTerritorialEntitiesInput(territorialFiltersRaw(req)),
+          auth,
+        );
+        return { statusCode: 200, body: result };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.get("/territorial-entities/by-point", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const point = parseCoordinates(centerFromQuery(req.query));
+        const entities = await svc.findTerritorialEntitiesByPoint(point, auth);
+        return { statusCode: 200, body: entities };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.get("/territorial-kinds", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const kinds = await svc.listTerritorialKinds(auth);
+        return { statusCode: 200, body: kinds };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.post("/territorial-entities", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const entity = await svc.createTerritorialEntity(parseCreateTerritorialEntityInput(req.body), auth);
+        return { statusCode: 201, body: entity };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.get("/territorial-entities", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const result = await svc.listTerritorialEntities(
+          parseListTerritorialEntitiesInput(territorialFiltersRaw(req)),
+          auth,
+        );
+        return { statusCode: 200, body: result };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.get("/territorial-entities/:id/ancestors", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const ancestors = await svc.getTerritorialAncestors(requireParam(req, "id"), auth);
+        return { statusCode: 200, body: ancestors };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.get("/territorial-entities/:id", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const entity = await svc.getTerritorialEntity(requireParam(req, "id"), auth);
+        if (!entity) return { statusCode: 404, body: { error: "territorial_entity_not_found" } };
+        return { statusCode: 200, body: entity };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    // ============================================================
+    // POSTAL CODES
+    // ============================================================
+    router.post("/postal-codes", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const postalCode = await svc.createPostalCode(parseCreatePostalCodeInput(req.body), auth);
+        return { statusCode: 201, body: postalCode };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.get("/postal-codes/:countryCode/:code", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const envelope = parsePostalCodeLookupInput({
+          countryCode: requireParam(req, "countryCode"),
+          code: requireParam(req, "code"),
+        });
+        const postalCodes = await svc.getPostalCodes(envelope.countryCode, envelope.code, auth);
+        return { statusCode: 200, body: postalCodes };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    // ============================================================
     // GEOCODING
     // ============================================================
     router.post("/geocoding/forward", async (req: HttpRequest) => {
@@ -478,6 +614,22 @@ export function registerGeonRoutes(router: Router, svc: GeonDomainService): void
       try {
         const envelope = parseReverseGeocodeInput(req.body);
         const result = await svc.reverseGeocode(envelope.coordinates, envelope.options, envelope.providerId);
+        return { statusCode: 200, body: result };
+      } catch (err) {
+        return badRequest(err);
+      }
+    });
+
+    router.post("/geocoding/reverse-enriched", async (req: HttpRequest) => {
+      const auth = authOf(req);
+      if (!auth) return unauthorized();
+      try {
+        const envelope = parseReverseEnrichedInput(req.body);
+        const result = await svc.reverseGeocodeEnriched(envelope.coordinates, {
+          ...(envelope.language !== undefined ? { language: envelope.language } : {}),
+          ...(envelope.postalRadiusMeters !== undefined ? { postalRadiusMeters: envelope.postalRadiusMeters } : {}),
+          ...(envelope.countryCode !== undefined ? { countryCode: envelope.countryCode } : {}),
+        }, auth);
         return { statusCode: 200, body: result };
       } catch (err) {
         return badRequest(err);

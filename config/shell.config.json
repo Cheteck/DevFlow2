@@ -71,6 +71,17 @@
       ]
     },
     {
+      "id": "geon",
+      "order": 35,
+      "name": "Geon",
+      "route": "/geon",
+      "visibleInNavigation": true,
+      "audience": "authenticated",
+      "actions": [
+        { "id": "geo-places", "label": "Lieux", "icon": "place", "route": "/geon", "type": "navigate", "permission": "geon:place:read:tenant" }
+      ]
+    },
+    {
       "id": "spaces",
       "order": 40,
       "name": "Espaces",

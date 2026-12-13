@@ -598,8 +598,18 @@ describe("geonCapabilityInputSchemas", () => {
     "geon.areas.get": { id: "area-1" },
     "geon.areas.contains": { id: "area-1", center: coordinates },
     "geon.areas.listByEntity": { entityType: "space", entityId: "space-1" },
+    "geon.territorial.create": { kind: "city", name: "Mila", countryCode: "DZ" },
+    "geon.territorial.get": { id: "terr-1" },
+    "geon.territorial.list": {},
+    "geon.territorial.search": { query: "mil" },
+    "geon.territorial.ancestors": { id: "terr-1" },
+    "geon.territorial.byPoint": coordinates,
+    "geon.territorial.listKinds": {},
+    "geon.postalCodes.create": { countryCode: "DZ", code: "43000" },
+    "geon.postalCodes.get": { countryCode: "DZ", code: "43000" },
     "geon.geocoding.forward": { address: { locality: "Alger" } },
     "geon.geocoding.reverse": { coordinates },
+    "geon.geocoding.reverseEnriched": { coordinates },
     "geon.distance.calculate": {
       params: { from: coordinates, to: { longitude: 4, latitude: 37 } },
     },
@@ -608,10 +618,10 @@ describe("geonCapabilityInputSchemas", () => {
     },
   };
 
-  it("couvre exactement les 21 capabilities du manifeste (19 + 2 listByEntity G2)", () => {
+  it("couvre exactement les 31 capabilities du manifeste (30 + reverseEnriched T3)", () => {
     const manifestIds = MANIFEST.capabilities.map((c) => c.id).sort();
     const schemaIds = Object.keys(geonCapabilityInputSchemas).sort();
-    expect(schemaIds).toHaveLength(21);
+    expect(schemaIds).toHaveLength(31);
     expect(schemaIds).toEqual(manifestIds);
   });
 

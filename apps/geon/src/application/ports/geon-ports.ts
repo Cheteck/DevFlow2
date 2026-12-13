@@ -23,6 +23,10 @@ import type {
   Coordinates,
   RadiusMeters,
   StructuredAddress,
+  TerritorialEntity,
+  TerritorialKind,
+  TerritorialName,
+  PostalCode,
 } from "../../domain/types.js";
 
 /**
@@ -234,6 +238,65 @@ export interface ExternalReferenceRepositoryPort {
 
   /** Supprime une référence. */
   deleteReference(id: UUID): Promise<boolean>;
+}
+
+/**
+ * Port pour la persistance des entités territoriales et de leur catalogue
+ * de types (référentiel géographique global, v1.003).
+ */
+export interface TerritorialEntityRepositoryPort {
+  /** Crée une entité et ses noms dans la même transaction (verrou racine + acyclicité). */
+  createTerritorialEntity(entity: TerritorialEntity, names: readonly TerritorialName[]): Promise<void>;
+
+  /** Récupère une entité (noms hydratés) par son ID. */
+  getTerritorialEntity(id: UUID): Promise<TerritorialEntity | undefined>;
+
+  /** Liste les entités avec filtres et pagination (recherche préfixe sur nameAscii si query). */
+  listTerritorialEntities(filters: {
+    countryCode?: string;
+    parentId?: UUID;
+    kind?: string;
+    status?: TerritorialEntity["status"];
+    query?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ entities: TerritorialEntity[]; total: number }>;
+
+  /** Ancêtres de l'entité (racine en premier, entité elle-même exclue). */
+  getTerritorialAncestors(id: UUID): Promise<TerritorialEntity[]>;
+
+  /** Entités territoriales contenant un point (via leurs géométries liées). */
+  findTerritorialEntitiesByPoint(point: Coordinates): Promise<TerritorialEntity[]>;
+
+  /** Type territorial du catalogue par son code. */
+  getTerritorialKind(code: string): Promise<TerritorialKind | undefined>;
+
+  /** Catalogue complet des types territoriaux. */
+  listTerritorialKinds(): Promise<TerritorialKind[]>;
+
+  /** Lie une géométrie (zone) à une entité territoriale (limite principale par défaut). */
+  addAreaToTerritorialEntity(territorialEntityId: UUID, areaId: UUID, isPrimary?: boolean): Promise<void>;
+}
+
+/**
+ * Port pour la persistance des codes postaux.
+ */
+export interface PostalCodeRepositoryPort {
+  /** Crée un code postal. */
+  createPostalCode(postalCode: PostalCode): Promise<void>;
+
+  /** Codes postaux d'un pays pour un code donné (plusieurs localités possibles). */
+  getPostalCodesByCountryAndCode(countryCode: string, code: string): Promise<PostalCode[]>;
+
+  /** Codes postaux rattachés à une entité territoriale. */
+  listPostalCodesByTerritorialEntity(territorialEntityId: UUID): Promise<PostalCode[]>;
+
+  /** Code postal géolocalisé le plus proche d'un point (dans le rayon), si existant. */
+  findNearestPostalCode(
+    point: Coordinates,
+    radiusMeters: number,
+    countryCode?: string,
+  ): Promise<PostalCode | undefined>;
 }
 
 /**

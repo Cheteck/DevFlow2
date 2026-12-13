@@ -70,6 +70,10 @@ réutilisables : CRUD lieux/adresses, géocodage, recherche spatiale, calcul de 
 | `GeoArea`     | `geon_areas`                        | Zone ou géométrie géographique (cercle, polygone, multipolygone) |
 | `PlaceType`   | `geon_place_types`                  | Catalogue de classification (clé naturelle `code`) |
 | `ExternalRef` | `geon_external_references`          | Référence vers une entité métier ou source externe |
+| `TerritorialEntity` | `geon_territorial_entities`    | Entité territoriale hiérarchique (pays, wilaya, commune, ville, quartier…) — distincte d'un `Place` |
+| `TerritorialKind` | `geon_territorial_kinds`       | Catalogue des types territoriaux (clé naturelle `code`, FK depuis les entités) |
+| `TerritorialName` | `geon_territorial_names`       | Noms alternatifs/localisés/historiques d'une entité territoriale |
+| `PostalCode` | `geon_postal_codes`            | Code postal rattaché optionnellement à une entité territoriale |
 
 ## Références externes
 
@@ -104,6 +108,13 @@ réutilisables : CRUD lieux/adresses, géocodage, recherche spatiale, calcul de 
 - `geon.geocoding.reverse` — géocodage inverse (coordonnées → adresse)
 - `geon.distance.calculate` — calculer une distance (géodésique ou routière)
 - `geon.routing.getRoute` — obtenir un itinéraire
+- `geon.territorial.create` — créer une entité territoriale (`geon:territorial:manage:platform`)
+- `geon.territorial.get` / `list` / `search` — consulter/lister/rechercher (préfixe `nameAscii`)
+- `geon.territorial.ancestors` — chaîne d'ancêtres (racine → parent)
+- `geon.territorial.byPoint` — entités contenant un point (via leurs géométries liées)
+- `geon.territorial.listKinds` — catalogue des types territoriaux
+- `geon.postalCodes.create` / `geon.postalCodes.get` — codes postaux
+- `geon.geocoding.reverseEnriched` — géocodage inverse enrichi : entités territoriales contenantes + pays déduit + code postal le plus proche, complété par le fournisseur si câblé (résultat local complet sans fournisseur)
 
 ## Événements publiés
 
@@ -137,6 +148,8 @@ réutilisables : CRUD lieux/adresses, géocodage, recherche spatiale, calcul de 
 | `geon:area:update:tenant`     | Modifier une zone                        |
 | `geon:geocoding:use:tenant`   | Utiliser le géocodage                    |
 | `geon:routing:use:tenant`     | Utiliser le routage                      |
+| `geon:territorial:read:tenant` | Lire le référentiel territorial (consommation tenant) |
+| `geon:territorial:manage:platform` | Administrer le référentiel territorial global (scope plateforme, ADR-0043) |
 
 ## Modèle conceptuel (extrait)
 
@@ -147,17 +160,23 @@ Place * ── 1 PlaceType
 Place * ── * ExternalReference (vers entité métier)
 GeoArea 1 ── * ExternalReference (vers Space ou entité métier)
 GeoLocation (temporaire) peut exister sans Place
+TerritorialEntity 1 ── * TerritorialEntity (parentId, rattachement courant)
+TerritorialEntity 1 ── * TerritorialName / * PostalCode
+TerritorialEntity * ── * GeoArea (limites datées, jointure territorial_areas)
+TerritorialEntity 1 ── * Place / * Address (territorialEntityId nullable)
+TerritorialKind 1 ── * TerritorialEntity (kind, FK catalogue)
 ```
 
 ## Fournisseurs (adaptateurs interchangeables)
 
-- **Cartographie / Géocodage** : OpenStreetMap / Nominatim (instance hébergée recommandée), fournisseurs commerciaux
-- **Routage** : OSRM, Valhalla, fournisseurs commerciaux
+- **Cartographie / Géocodage** : adaptateur Nominatim livré (`infrastructure/providers/nominatim-geocoding-provider.ts`), prouvé en réel — instance publique par défaut (`nominatim.openstreetmap.org`), surchargeable par `GEON_NOMINATIM_BASE_URL` (+ `GEON_GEOCODING_USER_AGENT`) ; en production, instance auto-hébergée requise (politique d'usage Nominatim)
+- **Routage** : adaptateur OSRM livré (`infrastructure/providers/osrm-routing-provider.ts`), prouvé en réel — serveur public par défaut (`router.project-osrm.org`, driving seul), surchargeable par `GEON_OSRM_BASE_URL` (instance adaptée pour foot/bike)
 - **Principe** : aucun fournisseur ne devient dépendance métier directe ; quotas, coûts, licences, cache maîtrisés ; timeouts, limites débit, observabilité, repli
 
 ## Stockage
 
 - PostgreSQL : coordonnées en colonnes `longitude`/`latitude` (`REAL`), géométries de zone en `JSONB`
+- Référentiel territorial (migration `geon.schema.v1.003`, appliquée en dev) : table unique auto-référencée `geon_territorial_entities` (FK `kind` → catalogue), noms en `geon_territorial_names`, limites via `geon_territorial_areas` → `geon_areas` datées ; rattachement `territorialEntityId` nullable sur places/adresses/références externes. Conception et arbitrage : `.project/reports/GEON-TARGET-ARCHITECTURE-2026-12-13.md` §§12-14. Seed Algérie appliqué en dev (source Admin : data-dz / GeoAlgeria, script `seed-territorial-data-dz.mts` idempotent) : 1 pays + 69 wilayas (loi 26-06 du 4 avril 2026) + 551 daïras + 1 541 communes + 1 540 codes postaux. Licence source mixte : compilation administrative MIT importée ; phase géométries (ODbL, attribution © OpenStreetMap contributors dans les métadonnées des zones) : 69 polygones wilayas + 1 541 polygones communes importés via `--geometries` et liés (`geon_territorial_areas`), vérifiés par reverse enrichi réel.
 - Recherche proximité : distance de haversine calculée en SQL (portable, sans extension) ; appartenance/intersection de zones testées sur les géométries JSON
 - PostGIS reste une option d'accélération future (index spatiaux à grande échelle), pas une dépendance du socle
 - Convention échange : WGS 84 (EPSG:4326)

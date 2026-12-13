@@ -29,14 +29,24 @@ import type {
   RadiusMeters,
   AddressType,
   PrivacyLevel,
+  TerritorialEntity,
+  TerritorialKind,
+  TerritorialName,
+  PostalCode,
 } from "../domain/types.js";
-import { createCoordinates } from "../domain/types.js";
+import {
+  createCoordinates,
+  TerritorialCycleError,
+  TerritorialEntityNotFoundError,
+} from "../domain/types.js";
 import type {
   PlaceRepositoryPort,
   AddressRepositoryPort,
   LocationRepositoryPort,
   AreaRepositoryPort,
   ExternalReferenceRepositoryPort,
+  TerritorialEntityRepositoryPort,
+  PostalCodeRepositoryPort,
 } from "../application/ports/geon-ports.js";
 import type { GeonAdapters } from "./geon-adapters.js";
 import {
@@ -50,6 +60,14 @@ import {
   locationModelToDomain,
   areaModelToDomain,
   externalReferenceModelToDomain,
+  TerritorialKindModel,
+  TerritorialEntityModel,
+  TerritorialNameModel,
+  PostalCodeModel,
+  territorialKindModelToDomain,
+  territorialEntityModelToDomain,
+  territorialNameModelToDomain,
+  postalCodeModelToDomain,
 } from "./geon-orm-models.js";
 import {
   isPointInAreaGeometry,
@@ -58,6 +76,7 @@ import {
   calculateBearing,
   calculateGeodesicDistance,
   toDistanceMeters,
+  toAsciiName,
 } from "../domain/models.js";
 import type { AreaType } from "../domain/types.js";
 
@@ -80,6 +99,7 @@ const PLACE_PATCH_COLUMNS = [
   "visibility",
   "primaryAddressId",
   "primaryLocationId",
+  "territorialEntityId",
   "spaceId",
   "ownerId",
   "metadata",
@@ -101,6 +121,7 @@ const ADDRESS_PATCH_COLUMNS = [
   "thoroughfareType",
   "dependentLocality",
   "locality",
+  "territorialEntityId",
   "dependentAdministrativeArea",
   "administrativeArea",
   "postalCode",
@@ -205,12 +226,26 @@ class PlaceAreaModel extends Model {
   areaId!: UUID;
 }
 
+class TerritorialAreaModel extends Model {
+  static override tableName = "geon_territorial_areas";
+  territorialEntityId!: UUID;
+  areaId!: UUID;
+  isPrimary?: boolean;
+}
+
 /**
  * Implémentation des ports de persistance pour Geon via DatabasePort.
  * Le schéma physique (tables, index, colonnes) est défini par les migrations.
  */
 export class PostgresGeonRepository
-  implements PlaceRepositoryPort, AddressRepositoryPort, LocationRepositoryPort, AreaRepositoryPort, ExternalReferenceRepositoryPort
+  implements
+    PlaceRepositoryPort,
+    AddressRepositoryPort,
+    LocationRepositoryPort,
+    AreaRepositoryPort,
+    ExternalReferenceRepositoryPort,
+    TerritorialEntityRepositoryPort,
+    PostalCodeRepositoryPort
 {
   private readonly db: DatabasePort;
   private readonly schema: string;
@@ -222,6 +257,11 @@ export class PostgresGeonRepository
   private readonly extRefs: Repository<ExternalReferenceModel>;
   private readonly placeLocations: Repository<PlaceLocationModel>;
   private readonly placeAreas: Repository<PlaceAreaModel>;
+  private readonly territorialKinds: Repository<TerritorialKindModel>;
+  private readonly territorialEntities: Repository<TerritorialEntityModel>;
+  private readonly territorialNames: Repository<TerritorialNameModel>;
+  private readonly territorialAreas: Repository<TerritorialAreaModel>;
+  private readonly postalCodes: Repository<PostalCodeModel>;
 
   constructor(config: PostgresRepositoryConfig) {
     if (!config.databasePort) {
@@ -237,6 +277,30 @@ export class PostgresGeonRepository
     this.extRefs = new Repository<ExternalReferenceModel>(this.db, ExternalReferenceModel, "geon_external_references", "id");
     this.placeLocations = new Repository<PlaceLocationModel>(this.db, PlaceLocationModel, "geon_place_locations");
     this.placeAreas = new Repository<PlaceAreaModel>(this.db, PlaceAreaModel, "geon_place_areas");
+    this.territorialKinds = new Repository<TerritorialKindModel>(
+      this.db,
+      TerritorialKindModel,
+      "geon_territorial_kinds",
+      "code",
+    );
+    this.territorialEntities = new Repository<TerritorialEntityModel>(
+      this.db,
+      TerritorialEntityModel,
+      "geon_territorial_entities",
+      "id",
+    );
+    this.territorialNames = new Repository<TerritorialNameModel>(
+      this.db,
+      TerritorialNameModel,
+      "geon_territorial_names",
+      "id",
+    );
+    this.territorialAreas = new Repository<TerritorialAreaModel>(
+      this.db,
+      TerritorialAreaModel,
+      "geon_territorial_areas",
+    );
+    this.postalCodes = new Repository<PostalCodeModel>(this.db, PostalCodeModel, "geon_postal_codes", "id");
   }
 
   /**
@@ -447,6 +511,7 @@ export class PostgresGeonRepository
       visibility: place.visibility,
       primaryAddressId: place.primaryAddressId ?? null,
       primaryLocationId: place.primaryLocationId ?? null,
+      territorialEntityId: place.territorialEntityId ?? null,
       spaceId: place.spaceId ?? null,
       ownerId: place.ownerId ?? null,
       metadata: JSON.stringify(place.metadata ?? {}),
@@ -501,6 +566,26 @@ export class PostgresGeonRepository
    * Filtres communs `listPlaces`/`countPlaces` sur un QueryBuilder lieux
    * frais : égalités, ANY(text[]) et EXISTS (tags JSONB, rayon haversine).
    */
+  /**
+   * Filtre de lisibilité SQL (avant pagination) — traduction de
+   * `canReadPlace` : public, ou propriétaire, ou (space ET même Space).
+   * Le porteur d'un droit transverse n'est pas filtré.
+   */
+  private applyReadableFilter(
+    qb: QueryBuilder<Record<string, unknown>>,
+    readableBy?: SpatialSearchParams["readableBy"],
+  ): void {
+    if (!readableBy || readableBy.transverse) return;
+    if (readableBy.spaceId) {
+      qb.whereExpression(
+        `("visibility" = ? OR "ownerId" = ? OR ("visibility" = ? AND "spaceId" = ?))`,
+        ["public", readableBy.userId, "space", readableBy.spaceId],
+      );
+    } else {
+      qb.whereExpression(`("visibility" = ? OR "ownerId" = ?)`, ["public", readableBy.userId]);
+    }
+  }
+
   private applyPlaceFilters(
     qb: QueryBuilder<Record<string, unknown>>,
     filters: {
@@ -510,8 +595,10 @@ export class PostgresGeonRepository
       tags?: readonly string[];
       center?: Coordinates;
       radius?: RadiusMeters;
+      readableBy?: SpatialSearchParams["readableBy"];
     },
   ): void {
+    this.applyReadableFilter(qb, filters.readableBy);
     if (filters.spaceId) qb.where("spaceId", "=", filters.spaceId);
     if (filters.placeTypes?.length) qb.whereAny("type", [...filters.placeTypes]);
     if (filters.visibility?.length) qb.whereAny("visibility", [...filters.visibility]);
@@ -595,6 +682,7 @@ export class PostgresGeonRepository
     if (placeIds.length === 0) return [];
 
     const qb = this.places.query().whereIn("id", placeIds);
+    this.applyReadableFilter(qb, params?.readableBy);
     if (params?.spaceId) qb.where("spaceId", "=", params.spaceId);
     if (params?.placeTypes?.length) qb.whereIn("type", [...params.placeTypes]);
     if (params?.visibility?.length) qb.whereIn("visibility", [...params.visibility]);
@@ -634,6 +722,7 @@ export class PostgresGeonRepository
     if (matching.size === 0) return [];
 
     const qb = this.places.query().whereIn("id", [...matching]);
+    this.applyReadableFilter(qb, params?.readableBy);
     if (params?.spaceId) qb.where("spaceId", "=", params.spaceId);
     if (params?.placeTypes?.length) qb.whereIn("type", [...params.placeTypes]);
     if (params?.visibility?.length) qb.whereIn("visibility", [...params.visibility]);
@@ -655,6 +744,7 @@ export class PostgresGeonRepository
       tags: filters.tags,
       center: filters.withinRadius?.center,
       radius: filters.withinRadius?.radius,
+      readableBy: filters.readableBy,
     });
     if (filters.withinArea) {
       const areaId = filters.withinArea;
@@ -746,6 +836,7 @@ export class PostgresGeonRepository
       id: reference.id,
       placeId,
       areaId: reference.areaId ?? null,
+      territorialEntityId: reference.territorialEntityId ?? null,
       entityType: reference.entityType,
       entityId: reference.entityId,
       relationship: reference.relationship,
@@ -778,6 +869,7 @@ export class PostgresGeonRepository
       thoroughfareType: address.thoroughfareType ?? null,
       dependentLocality: address.dependentLocality ?? null,
       locality: address.locality ?? null,
+      territorialEntityId: address.territorialEntityId ?? null,
       dependentAdministrativeArea: address.dependentAdministrativeArea ?? null,
       administrativeArea: address.administrativeArea ?? null,
       postalCode: address.postalCode ?? null,
@@ -1122,6 +1214,7 @@ export class PostgresGeonRepository
       id: reference.id,
       placeId: reference.placeId ?? null,
       areaId: reference.areaId ?? null,
+      territorialEntityId: reference.territorialEntityId ?? null,
       entityType: reference.entityType,
       entityId: reference.entityId,
       relationship: reference.relationship,
@@ -1173,6 +1266,309 @@ export class PostgresGeonRepository
 
   async deleteReference(id: UUID): Promise<boolean> {
     return this.extRefs.delete(id);
+  }
+
+  // ============================================================
+  // TERRITORIAL ENTITIES (référentiel v1.003)
+  // ============================================================
+
+  /** Charge les noms d'un lot d'entités, groupés par territorialEntityId. */
+  private async loadTerritorialNames(
+    entityIds: readonly UUID[],
+  ): Promise<Map<UUID, TerritorialName[]>> {
+    const byEntity = new Map<UUID, TerritorialName[]>();
+    if (entityIds.length === 0) return byEntity;
+    const models = await this.territorialNames.executeQuery(
+      this.territorialNames.query().whereAny("territorialEntityId", [...entityIds]),
+    );
+    for (const model of models) {
+      const name = territorialNameModelToDomain(model);
+      const list = byEntity.get(name.territorialEntityId) ?? [];
+      list.push(name);
+      byEntity.set(name.territorialEntityId, list);
+    }
+    return byEntity;
+  }
+
+  /** Hydrate des lignes d'entités avec leurs noms. */
+  private async hydrateTerritorialEntities(
+    models: readonly TerritorialEntityModel[],
+  ): Promise<TerritorialEntity[]> {
+    const names = await this.loadTerritorialNames(models.map((m) => String(m.id)));
+    return models.map((model) =>
+      territorialEntityModelToDomain(model, names.get(String(model.id)) ?? []),
+    );
+  }
+
+  /** Remonte la chaîne de parents (visited-set) ; lève sur cycle ou chaîne corrompue. */
+  private async walkTerritorialChain(
+    repo: Repository<TerritorialEntityModel>,
+    startId: UUID,
+    selfId: UUID,
+  ): Promise<TerritorialEntityModel[]> {
+    const chain: TerritorialEntityModel[] = [];
+    const seen = new Set<string>([selfId]);
+    let cursor: string | undefined = startId;
+    while (cursor) {
+      if (seen.has(cursor)) {
+        throw new TerritorialCycleError(
+          `Cycle détecté dans la hiérarchie territoriale (nœud répété: ${cursor})`,
+          { entityId: selfId, repeatedId: cursor },
+        );
+      }
+      seen.add(cursor);
+      if (chain.length > 32) {
+        throw new TerritorialCycleError(
+          "Chaîne territoriale anormalement profonde (corruption probable)",
+          { entityId: selfId, depth: chain.length },
+        );
+      }
+      const row = await repo.findById(cursor);
+      if (!row) throw new TerritorialEntityNotFoundError(cursor);
+      chain.push(row);
+      cursor = row.parentId;
+    }
+    return chain;
+  }
+
+  async createTerritorialEntity(
+    entity: TerritorialEntity,
+    names: readonly TerritorialName[],
+  ): Promise<void> {
+    await this.territorialEntities.transactionWith(async (repoFor, tx) => {
+      const txEntities = repoFor(TerritorialEntityModel, "geon_territorial_entities", "id");
+      const txNames = repoFor(TerritorialNameModel, "geon_territorial_names", "id");
+
+      let countryCode = entity.countryCode;
+      if (entity.parentId) {
+        // Phase 1 : remonter jusqu'à la racine pour la verrouiller.
+        const firstWalk = await this.walkTerritorialChain(txEntities, entity.parentId, entity.id);
+        const root = firstWalk[firstWalk.length - 1];
+        if (root && this.db.capabilities.dialect === "postgres") {
+          const lockQb = txEntities.query().where("id", "=", String(root.id)).lockForUpdate();
+          const { sql, params } = lockQb.toSQL();
+          await tx.execute(sql, params);
+        }
+        // Phase 2 : re-valider la chaîne sous verrou, hériter le countryCode de la racine.
+        const chain = await this.walkTerritorialChain(txEntities, entity.parentId, entity.id);
+        const validatedRoot = chain[chain.length - 1];
+        countryCode = validatedRoot?.countryCode;
+      }
+
+      await txEntities.create({
+        id: entity.id,
+        parentId: entity.parentId ?? null,
+        mergedIntoId: entity.mergedIntoId ?? null,
+        countryCode: countryCode ?? null,
+        kind: entity.kind,
+        code: entity.code ?? null,
+        codeAuthority: entity.codeAuthority ?? null,
+        name: entity.name,
+        nameAscii: entity.nameAscii,
+        slug: entity.slug,
+        status: entity.status,
+        population: entity.population ?? null,
+        populationYear: entity.populationYear ?? null,
+        timezone: entity.timezone ?? null,
+        centroidLongitude: entity.centroid?.longitude ?? null,
+        centroidLatitude: entity.centroid?.latitude ?? null,
+        bbox: entity.bbox ? JSON.stringify(entity.bbox) : null,
+        iso3166Alpha3: entity.iso3166Alpha3 ?? null,
+        iso3166Numeric: entity.iso3166Numeric ?? null,
+        capitalName: entity.capitalName ?? null,
+        phoneCode: entity.phoneCode ?? null,
+        currencyCode: entity.currencyCode ?? null,
+        tld: entity.tld ?? null,
+        flagEmoji: entity.flagEmoji ?? null,
+        continentCode: entity.continentCode ?? null,
+        languages: entity.languages ? JSON.stringify(entity.languages) : null,
+        provenance: entity.provenance ?? null,
+        providerId: entity.providerId ?? null,
+        providerEntityId: entity.providerEntityId ?? null,
+        confidence: entity.confidence ?? null,
+        verifiedAt: entity.verifiedAt ?? null,
+        verifiedBy: entity.verifiedBy ?? null,
+        validFrom: entity.validFrom ?? null,
+        validUntil: entity.validUntil ?? null,
+        metadata: JSON.stringify(entity.metadata ?? {}),
+        createdAt: entity.createdAt,
+        updatedAt: entity.updatedAt,
+      });
+      for (const name of names) {
+        await txNames.create({
+          id: name.id,
+          territorialEntityId: name.territorialEntityId,
+          language: name.language,
+          script: name.script ?? null,
+          name: name.name,
+          nameAscii: name.nameAscii,
+          nameType: name.type,
+          isPreferred: name.isPreferred,
+          createdAt: name.createdAt,
+        });
+      }
+    });
+  }
+
+  async getTerritorialEntity(id: UUID): Promise<TerritorialEntity | undefined> {
+    const row = await this.territorialEntities.findById(id);
+    if (!row) return undefined;
+    const [entity] = await this.hydrateTerritorialEntities([row]);
+    return entity;
+  }
+
+  async listTerritorialEntities(filters: {
+    countryCode?: string;
+    parentId?: UUID;
+    kind?: string;
+    status?: TerritorialEntity["status"];
+    query?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ entities: TerritorialEntity[]; total: number }> {
+    const applyFilters = (qb: QueryBuilder<Record<string, unknown>>) => {
+      if (filters.countryCode) qb.where("countryCode", "=", filters.countryCode);
+      if (filters.parentId) qb.where("parentId", "=", filters.parentId);
+      if (filters.kind) qb.where("kind", "=", filters.kind);
+      if (filters.status) qb.where("status", "=", filters.status);
+    };
+
+    let qb = this.territorialEntities.query();
+    applyFilters(qb);
+
+    if (filters.query) {
+      const prefix = `${toAsciiName(filters.query)}%`;
+      const nameModels = await this.territorialNames.executeQuery(
+        this.territorialNames.query().where("nameAscii", "LIKE", prefix).limit(500),
+      );
+      const nameEntityIds = [...new Set(nameModels.map((m) => String(m.territorialEntityId)))];
+      const byNameQb = this.territorialEntities.query().where("nameAscii", "LIKE", prefix);
+      applyFilters(byNameQb);
+      const byNameModels = await this.territorialEntities.executeQuery(byNameQb.limit(500));
+      const ids = new Set<string>([
+        ...byNameModels.map((m) => String(m.id)),
+        ...nameEntityIds,
+      ]);
+      if (ids.size === 0) return { entities: [], total: 0 };
+      qb = this.territorialEntities.query().whereIn("id", [...ids]);
+      applyFilters(qb);
+    }
+
+    // Comptage AVANT tout ORDER BY : un clone ordonné ferait échouer
+    // l'agrégat PostgreSQL (colonne hors GROUP BY) — même patron que listPlaces.
+    const countModels = await this.queryRows<{ cnt: string }>(qb.clone().count("*", "cnt"));
+    const total = Number(countModels[0]?.cnt ?? 0);
+    qb.orderBy("nameAscii", "ASC");
+    if (filters.limit !== undefined) qb.limit(filters.limit);
+    if (filters.offset !== undefined) qb.offset(filters.offset);
+    const models = await this.territorialEntities.executeQuery(qb);
+    return { entities: await this.hydrateTerritorialEntities(models), total };
+  }
+
+  async getTerritorialAncestors(id: UUID): Promise<TerritorialEntity[]> {
+    const entity = await this.territorialEntities.findById(id);
+    if (!entity?.parentId) return [];
+    const chain = await this.walkTerritorialChain(this.territorialEntities, entity.parentId, id);
+    const ancestors = [...chain].reverse();
+    const names = await this.loadTerritorialNames(ancestors.map((m) => String(m.id)));
+    return ancestors.map((model) =>
+      territorialEntityModelToDomain(model, names.get(String(model.id)) ?? []),
+    );
+  }
+
+  async findTerritorialEntitiesByPoint(point: Coordinates): Promise<TerritorialEntity[]> {
+    const links = await this.territorialAreas.findAll();
+    if (links.length === 0) return [];
+    const containingIds = new Set<string>();
+    for (const link of links) {
+      const areaModel = await this.areas.findById(link.areaId);
+      if (!areaModel) continue;
+      const area = areaModelToDomain(areaModel);
+      if (isPointInAreaGeometry(point, area.geometry)) {
+        containingIds.add(String(link.territorialEntityId));
+      }
+    }
+    if (containingIds.size === 0) return [];
+    const models = await this.territorialEntities.executeQuery(
+      this.territorialEntities.query().whereIn("id", [...containingIds]),
+    );
+    return this.hydrateTerritorialEntities(models);
+  }
+
+  async getTerritorialKind(code: string): Promise<TerritorialKind | undefined> {
+    const row = await this.territorialKinds.findById(code);
+    return row ? territorialKindModelToDomain(row) : undefined;
+  }
+
+  async listTerritorialKinds(): Promise<TerritorialKind[]> {
+    const models = await this.territorialKinds.findAll();
+    return models.map((model) => territorialKindModelToDomain(model));
+  }
+
+  async addAreaToTerritorialEntity(
+    territorialEntityId: UUID,
+    areaId: UUID,
+    isPrimary = true,
+  ): Promise<void> {
+    await this.territorialAreas.upsert(
+      { territorialEntityId, areaId, isPrimary, createdAt: new Date().toISOString() } as never,
+      { conflictColumns: ["territorialEntityId", "areaId"], updateColumns: ["isPrimary"] },
+    );
+  }
+
+  // ============================================================
+  // POSTAL CODES
+  // ============================================================
+
+  async createPostalCode(postalCode: PostalCode): Promise<void> {
+    await this.postalCodes.create({
+      id: postalCode.id,
+      countryCode: postalCode.countryCode,
+      code: postalCode.code,
+      territorialEntityId: postalCode.territorialEntityId ?? null,
+      label: postalCode.label ?? null,
+      latitude: postalCode.coordinates?.latitude ?? null,
+      longitude: postalCode.coordinates?.longitude ?? null,
+      accuracy: postalCode.accuracy ?? null,
+      provenance: postalCode.provenance ?? null,
+      providerId: postalCode.providerId ?? null,
+      metadata: JSON.stringify(postalCode.metadata ?? {}),
+      createdAt: postalCode.createdAt,
+    });
+  }
+
+  async getPostalCodesByCountryAndCode(countryCode: string, code: string): Promise<PostalCode[]> {
+    const models = await this.postalCodes.findWhere({ countryCode, code });
+    return models.map((model) => postalCodeModelToDomain(model));
+  }
+
+  async listPostalCodesByTerritorialEntity(territorialEntityId: UUID): Promise<PostalCode[]> {
+    const models = await this.postalCodes.findWhere({ territorialEntityId });
+    return models.map((model) => postalCodeModelToDomain(model));
+  }
+
+  async findNearestPostalCode(
+    point: Coordinates,
+    radiusMeters: number,
+    countryCode?: string,
+  ): Promise<PostalCode | undefined> {
+    // Référentiel postal : les lignes géolocalisées sont peu nombreuses
+    // (seed différé) — haversine en mémoire après filtre pays SQL.
+    const qb = this.postalCodes.query().whereNotNull("latitude").whereNotNull("longitude");
+    if (countryCode) qb.where("countryCode", "=", countryCode);
+    const models = await this.postalCodes.executeQuery(qb);
+    let nearest: PostalCode | undefined;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const model of models) {
+      const postal = postalCodeModelToDomain(model);
+      if (!postal.coordinates) continue;
+      const distance = calculateGeodesicDistance(point, postal.coordinates);
+      if (distance <= radiusMeters && distance < nearestDistance) {
+        nearest = postal;
+        nearestDistance = distance;
+      }
+    }
+    return nearest;
   }
 
   // ============================================================
